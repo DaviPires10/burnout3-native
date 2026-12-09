@@ -4,6 +4,7 @@
 #ifndef B3NATIVE_STATS_SIGNALS_LOGIC_H
 #define B3NATIVE_STATS_SIGNALS_LOGIC_H
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -47,6 +48,12 @@ inline float acceleration(float torque, float first, float final_gear, float mas
 inline float grip(float downforce, float max_angle) {
     return 0.15f + 0.85f * (0.6f * downforce / 3.0f + 0.4f * (max_angle - 10.0f) / 17.0f);
 }
+// carstatsx: the game's own two stats from a car's values, as func_00434FF0 does from the car viewer's (Max Speed In
+// Boost (v - 140) / 65, Mass (Kg) (v - 500) / 2000, each between `floor` and 1): for a car with a donor, from the donor's
+inline float game_speed(float v, float floor) { return std::min(std::max((v - 140.0f) / 65.0f, floor), 1.0f); }
+inline float game_weight(float v, float floor) { return std::min(std::max((v - 500.0f) / 2000.0f, floor), 1.0f); }
+// The car whose values a car's stats are worked out from: its donor's (an extra car, a TRAFFIC series vehicle: 0 = none)
+inline std::uint64_t stats_source(std::uint64_t id, std::uint64_t donor) { return donor ? donor : id; }
 }  // namespace car_stats_detail
 
 namespace turn_signals_detail {

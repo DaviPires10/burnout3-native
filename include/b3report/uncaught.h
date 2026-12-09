@@ -21,6 +21,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <initializer_list>
 #include <exception>
 #include <string>
 #include <system_error>
@@ -45,6 +47,10 @@ inline std::string demangled(const char* name) {
     char* d = abi::__cxa_demangle(name, nullptr, nullptr, &status);
     std::string s = status == 0 && d ? d : name;
     std::free(d);
+    // libc++ (macOS, the lcx cross check) keeps the standard library in an inline ABI namespace: "std::__1::system_error";
+    // the report names it as libstdc++ does, "std::system_error"
+    for (const char* abi_ns : {"std::__1::", "std::__2::"})
+        for (std::size_t k; (k = s.find(abi_ns)) != std::string::npos;) s.replace(k, std::strlen(abi_ns), "std::");
     return s;
 }
 

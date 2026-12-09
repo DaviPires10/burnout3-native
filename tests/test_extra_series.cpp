@@ -7,11 +7,14 @@
 #include "../src/native/disc_alias.h"
 #include "../src/b3replay/records.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -50,6 +53,166 @@ TEST(car_files_the_game_can_load) {
     CHECK(extra_car_file_problem(car_file(0x17, 0x17E0, 0x6E000, true)).empty());   // BETA's import: its meshes kept 256-aligned
     CHECK(extra_car_has_sound(car_file(0x17, 0x16F0, 0x6E000, true)));
     CHECK(!extra_car_has_sound(car_file(0x17, 0x16F0, 0x6E000, false)));
+}
+
+// carsound (issue #38): a car file with engine sound models at `hi` / `lo` naming the given waves (high: {id, type})
+std::vector<std::uint8_t> sound_car(std::size_t size, std::uint32_t hi, const std::vector<std::pair<std::uint64_t, int>>& high,
+                                    std::uint32_t lo, const std::vector<std::uint64_t>& low, std::uint8_t fill) {
+    std::vector<std::uint8_t> b = car_file(0x17, 0x16F0, size, false);
+    for (std::size_t i = 0x1700; i < std::min<std::size_t>(hi, lo); ++i) b[i] = fill;   // the model's own bytes
+    auto put = [&](std::size_t o, std::uint32_t v) { for (int k = 0; k < 4; ++k) b[o + std::size_t(k)] = std::uint8_t(v >> (8 * k)); };
+    auto model = [&](std::uint32_t m, const std::vector<std::pair<std::uint64_t, int>>& e) {
+        put(m + 0x3C, 0x50);   // the entries' offset from the model
+        b[m + 0x40] = std::uint8_t(e.size());
+        for (std::size_t i = 0; i < e.size(); ++i) {
+            for (int k = 0; k < 8; ++k) b[m + 0x50 + 16 * i + std::size_t(k)] = std::uint8_t(e[i].first >> (8 * k));
+            b[m + 0x50 + 16 * i + 0xD] = std::uint8_t(e[i].second);
+        }
+    };
+    std::vector<std::pair<std::uint64_t, int>> l;
+    for (std::uint64_t id : low) l.push_back({id, 0});
+    model(hi, high);
+    model(lo, l);
+    put(0x16DC, hi);
+    put(0x16E0, lo);
+    return b;
+}
+
+TEST(an_engine_sound_its_donors_banks_hold) {
+    const std::uint64_t eng = gtid_compress("eng_5585"), ex = gtid_compress("ex_2441"), turbo = gtid_compress("turbine");
+    const std::uint64_t other = gtid_compress("eng_3085"), other_low = gtid_compress("ex_2410");
+    // the donor: high {none, turbo, eng, ex}, low {eng, ex}
+    const auto donor = sound_car(0x6E000, 0x6BDE0, {{0, 1}, {turbo, 2}, {eng, 0}, {ex, 0}}, 0x6D9F0, {eng, ex}, 0xDD);
+    CHECK((extra_sound_waves(donor, true) == std::vector<std::uint64_t>{eng, ex}));   // real voices only
+    CHECK((extra_sound_waves(donor, false) == std::vector<std::uint64_t>{eng, ex}));
+    CHECK(extra_sound_waves(car_file(0x17, 0x16F0, 0x6E000, false), true).empty());
+    // the donor's own models, or some of their waves: they fit; a turbo the donor lacks has the game's fallback
+    CHECK(extra_sound_fits_donor(donor, donor));
+    CHECK(extra_sound_fits_donor(sound_car(0x6C000, 0x6A000, {{eng, 0}, {gtid_compress("turbo2"), 2}}, 0x6B000, {ex}, 0xCC), donor));
+    // another car's models (#38: a prototype's SUPR/CAR4 with SUPR/CAR10's banks): high or low alone is enough
+    CHECK(!extra_sound_fits_donor(sound_car(0x6C000, 0x6A000, {{other, 0}, {eng, 0}}, 0x6B000, {eng}, 0xCC), donor));
+    CHECK(!extra_sound_fits_donor(sound_car(0x6C000, 0x6A000, {{eng, 0}}, 0x6B000, {other_low}, 0xCC), donor));
+    CHECK(extra_sound_fits_donor(car_file(0x17, 0x16F0, 0x6E000, false), donor));   // none: the donor's are added
+    // a model past the file: no waves read, and it does not fit (the review's: an unreadable model is not "fits")
+    auto cut = donor;
+    cut[0x6BDE0 + 0x3C] = 0xF0, cut[0x6BDE0 + 0x3D] = 0xFF;
+    bool readable = true;
+    CHECK(extra_sound_waves(cut, true, &readable).empty() && !readable && !extra_sound_fits_donor(cut, donor));
+    auto back = donor;   // the entries' offset negative (signed, as extra_sound_block reads it): before the model
+    for (int k = 0, v = -0x40; k < 4; ++k) back[0x6BDE0 + 0x3C + std::size_t(k)] = std::uint8_t(unsigned(v) >> (8 * k));
+    CHECK(extra_sound_waves(back, true, &readable).empty() && !readable && !extra_sound_fits_donor(back, donor));
+    auto low_past = donor;   // a model offset past the file
+    for (int k = 0, v = 0x7F000; k < 4; ++k) low_past[0x16E0 + std::size_t(k)] = std::uint8_t(v >> (8 * k));
+    CHECK(!extra_sound_fits_donor(low_past, donor));
+    CHECK(extra_sound_waves(donor, false, &readable).size() == 2 && readable);
+
+    // the car with the donor's models in their place: the whole car kept, the donor's block appended (moved: every
+    // pointer in it is relative), the two offsets pointing there
+    const auto car = sound_car(0x6C000, 0x6A000, {{other, 0}}, 0x6B000, {other_low}, 0xCC);
+    std::size_t from = 0;
+    CHECK(extra_sound_block(donor, &from) && from == 0x6BDE0);
+    const std::size_t block = 0x6E000 - 0x6BDE0;
+    const auto m = extra_donor_sound(car, donor);
+    CHECK(m.size() == 0x6C000 + block);
+    CHECK(std::equal(car.begin(), car.begin() + 0x16DC, m.begin()) && std::equal(car.begin() + 0x16E4, car.end(), m.begin() + 0x16E4));
+    CHECK(std::equal(donor.begin() + 0x6BDE0, donor.end(), m.begin() + 0x6C000));
+    auto u32 = [](const std::vector<std::uint8_t>& b, std::size_t o) {
+        return std::uint32_t(b[o]) | std::uint32_t(b[o + 1]) << 8 | std::uint32_t(b[o + 2]) << 16 | std::uint32_t(b[o + 3]) << 24;
+    };
+    CHECK(u32(m, 0x16DC) == 0x6C000 && u32(m, 0x16E0) == 0x6C000 + (0x6D9F0 - 0x6BDE0));
+    CHECK(u32(m, 0x08) == 0x6C000);   // the header (the renderer's key) unchanged
+    CHECK((extra_sound_waves(m, true) == std::vector<std::uint64_t>{eng, ex}) && extra_sound_fits_donor(m, donor));
+    // its own models not the file's tail (data after them): everything after them kept too
+    auto mid = sound_car(0x6C000, 0x5000, {{other, 0}}, 0x6000, {ex}, 0xCC);
+    std::fill(mid.begin() + 0x7000, mid.end(), 0x5A);   // the car's other data, after its models
+    const auto kept = extra_donor_sound(mid, donor);
+    CHECK(kept.size() == 0x6C000 + block && std::equal(mid.begin() + 0x16E4, mid.end(), kept.begin() + 0x16E4) &&
+          kept[0x6BFFF] == 0x5A && u32(kept, 0x16DC) == 0x6C000 && extra_sound_fits_donor(kept, donor));
+    // the donor's block kept at its alignment in 16
+    auto odd = donor;
+    odd.insert(odd.begin() + 0x1800, 8, 0);
+    for (const std::size_t o : {std::size_t(0x16DC), std::size_t(0x16E0)})
+        for (int k = 0, v = int(u32(odd, o)) + 8; k < 4; ++k) odd[o + std::size_t(k)] = std::uint8_t(v >> (8 * k));
+    const auto aligned = extra_donor_sound(car, odd);
+    CHECK(u32(aligned, 0x16DC) == 0x6C008 && aligned[0x6C000] == 0 && extra_sound_fits_donor(aligned, donor));
+    // past the game's room for a car, or a pointer out of the block (a graph before it): none
+    CHECK(extra_donor_sound(sound_car(0x70000, 0x6F000, {{other, 0}}, 0x6F800, {ex}, 0xCC), donor).empty());   // 0x70000 + block
+    auto stray = donor;
+    const std::size_t e = 0x6BDE0 + 0x50 + 16 * 2;   // the high model's eng entry: one graph, pointing far back
+    stray[e + 0xC] = 1;
+    for (int k = 0, v = 0x40; k < 4; ++k) stray[e + 8 + std::size_t(k)] = std::uint8_t(v >> (8 * k));
+    for (int k = 0, v = -0x10000; k < 4; ++k) stray[e + 0x40 + std::size_t(k)] = std::uint8_t(unsigned(v) >> (8 * k));
+    CHECK(!extra_sound_block(stray, &from) && extra_donor_sound(car, stray).empty());
+    stray[e + 0x40] = 0x10, stray[e + 0x41] = stray[e + 0x42] = stray[e + 0x43] = 0;   // within it: whole
+    CHECK(extra_sound_block(stray, &from));
+}
+
+// carsetup: a car file without a car.ini, set up with a donor guessed from the file
+TEST(a_car_file_without_a_car_ini) {
+    namespace fs = std::filesystem;
+    const fs::path d = fs::path("build") / "test_extra_series_setup";
+    std::error_code ec;
+    fs::remove_all(d, ec);
+    auto put = [](const fs::path& f, const std::vector<std::uint8_t>& b) {
+        fs::create_directories(f.parent_path());
+        std::ofstream(f, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size()));
+    };
+    const std::vector<std::uint8_t> good = car_file(0x17, 0x16F0, 0x2000, true);
+    put(d / "Black Elite Racer" / "CAR1.bgv", good);        // a pack's extra car: a folder of its own, no car.ini
+    put(d / "pack" / "COMP" / "CAR7.BGV", good);            // a pack laid out as the game's folders...
+    put(d / "pack" / "extra.bgv", good);                    // ...with a loose file beside: not its own folder
+    put(d / "two" / "a.bgv", good);
+    put(d / "two" / "b.bgv", good);                         // two in one folder: neither its own
+    put(d / "Loose Car.BGV", good);                         // loose in the cars folder
+    put(d / "bad" / "CAR1.BGV", car_file(0x15, 0x16E0, 0x2000, false));   // refused for the file, not offered
+    ExtraScan s = extra_scan(d);
+    CHECK(s.cars.size() == 1 && s.loose.size() == 5);
+    std::map<std::string, bool> own;
+    for (const ExtraLoose& l : s.loose) own[l.what] = l.own_folder;
+    CHECK(own.size() == 5 && own.at("Black Elite Racer/CAR1.bgv") && !own.at("pack/extra.bgv") && !own.at("two/a.bgv") &&
+          !own.at("Loose Car.BGV"));
+    CHECK(own.count("bad/CAR1.BGV") == 0);
+    for (const ExtraLoose& l : s.loose) {
+        if (l.what == "Black Elite Racer/CAR1.bgv") CHECK(extra_setup_car(l, "CUPE", "CAR1").empty());
+        if (l.what == "Loose Car.BGV") CHECK(extra_setup_car(l, "HEVY", "CAR36").empty());
+        if (l.what == "two/a.bgv") CHECK(!extra_setup_car(l, "TRAF", "CAR1").empty());   // not a race car: nothing written
+    }
+    CHECK(!fs::exists(d / "two" / "car.ini"));
+    s = extra_scan(d);
+    CHECK(s.cars.size() == 3 && s.loose.size() == 3);
+    bool elite = false, moved = false;
+    for (const ExtraCar& c : s.cars) {
+        elite = elite || (c.source == "Black Elite Racer/car.ini" && c.name == "BLACK ELITE RACER" && c.donor_name() == "CUPECAR1");
+        moved = moved || (c.source == "Loose Car/car.ini" && c.name == "LOOSE CAR" && c.donor_name() == "HEVYCAR36");
+    }
+    CHECK(elite && moved && fs::is_regular_file(d / "Loose Car" / "Loose Car.BGV") && !fs::exists(d / "Loose Car.BGV"));
+    for (const ExtraLoose& l : s.loose)   // a second setup of the same: its car.ini kept
+        if (l.what == "pack/extra.bgv") CHECK(extra_setup_car(l, "COMP", "CAR1").empty() && fs::is_directory(d / "pack" / "extra"));
+    CHECK(extra_parse_ini(extra_setup_ini("A", "SPRT", "CAR3", "x.bgv")).problem.empty());
+
+    // the guess: the cars it sounds right with, then the most equal header words
+    const std::uint64_t e1 = gtid_compress("eng_1"), e2 = gtid_compress("eng_2"), x1 = gtid_compress("ex_1"), x2 = gtid_compress("ex_2");
+    auto cand = [&](const char* cls, const char* car, std::vector<std::uint64_t> w, std::uint8_t fill) {
+        ExtraDonorCandidate c{cls, car, std::move(w), {}};
+        std::vector<std::uint8_t> h = sound_car(0x6C000, 0x6A000, {}, 0x6B000, {}, fill);
+        std::fill(h.begin() + 0x60, h.begin() + 0x1600, fill);   // its body's values
+        c.words = extra_header_words(h);
+        return c;
+    };
+    const std::vector<ExtraDonorCandidate> cands = {cand("COMP", "CAR1", {e1, x1}, 0x11), cand("CUPE", "CAR1", {e1, x1}, 0x22),
+                                                    cand("CUPE", "CAR2", {e2, x2}, 0x33)};
+    auto file = [&](std::uint64_t e, std::uint64_t x, std::uint8_t fill) {
+        std::vector<std::uint8_t> f = sound_car(0x6C000, 0x6A000, {{e, 0}}, 0x6B000, {x}, fill);
+        std::fill(f.begin() + 0x60, f.begin() + 0x1000, fill);   // most of its body's values as that car's
+        return f;
+    };
+    ExtraDonorGuess g = extra_guess_donor(file(e1, x1, 0x22), cands);   // its waves: COMP/CAR1, CUPE/CAR1; its body CUPE/CAR1's
+    CHECK(g.cls == "CUPE" && g.car == "CAR1" && g.family == 2 && g.same > 0);
+    g = extra_guess_donor(file(e1, x1, 0x33), cands);                   // a body like CUPE/CAR2's, but it sounds right only with 2
+    CHECK(g.family == 2 && !(g.cls == "CUPE" && g.car == "CAR2"));
+    g = extra_guess_donor(file(gtid_compress("eng_9"), x1, 0x33), cands);   // no car has its waves: the body decides
+    CHECK(g.family == 0 && g.cls == "CUPE" && g.car == "CAR2");
+    CHECK(extra_guess_donor(file(e1, x1, 0x22), {}).cls.empty());
 }
 
 TEST(a_mod_named_after_the_car_it_replaces) {
@@ -107,7 +270,8 @@ TEST(the_folder_as_players_leave_it) {
     for (const auto& [w, why] : s.refused) what.insert(w + ": " + why.substr(0, 12));
     CHECK(what.count("MSCL/CAR2.BGV: a prototype ") == 1);
     CHECK(what.count("MSCL/FAST.BGV: not named af") == 1);
-    CHECK(what.count("CAR9.BGV: a car file n") == 1);
+    CHECK(what.count("CAR9.BGV: no car.ini s") == 1);
+    CHECK(s.loose.size() == 1 && s.loose[0].what == "CAR9.BGV" && !s.loose[0].own_folder);
     CHECK(what.count("nodonor/car.ini: car.ini name") == 1);
     CHECK(what.count("SPRT/CAR4.BGV: its sound ba") == 1);
     CHECK(what.count("esc/car.ini: car.ini's \".") == 1);

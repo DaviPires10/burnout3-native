@@ -252,6 +252,7 @@ const b3settings::Settings& settings_now() {
 B3R_EXPORT int b3r_extras() { return int(b3settings::extras_bits(settings_now())); }
 B3R_EXPORT int b3r_car_stats() { return settings_now().car_stats != 0 ? 1 : 0; }
 B3R_EXPORT int b3r_turn_signals() { return settings_now().turn_signals != 0 ? 1 : 0; }
+B3R_EXPORT int b3r_headlight_damage() { return settings_now().headlight_damage != 0 ? 1 : 0; }   // gh37
 B3R_EXPORT int b3r_road_rage_parts() { return settings_now().road_rage_parts != 0 ? 1 : 0; }
 // rumble1: the game's motors on the pad in `port` (0 / 1) for this VBlank: small 0 / 1, large 0-255
 B3R_EXPORT void b3r_rumble(int port, int small, int large) {
@@ -370,6 +371,11 @@ B3R_EXPORT int b3r_game_options() {
 // trafficcheck (tools/native/traffic_check.h): PC SETTINGS > GAME > GAMEPLAY > TRAFFIC CHECKING (0 Off, 1 Revenge, 2 Every
 // car), read by native_play when a race starts
 B3R_EXPORT int b3r_traffic_check() { return std::clamp(settings_now().traffic_check, 0, 2); }
+// wttraffic: EXTRAS > WORLD TOUR's TRAFFIC (the page's order, 0 Off .. 2 Normal .. 5 Extreme) | TRAFFIC CHECK << 8
+B3R_EXPORT int b3r_wt_traffic() {
+    const auto& s = settings_now();
+    return std::clamp(s.world_tour_traffic, 0, 5) | std::clamp(s.world_tour_traffic_check, 0, 2) << 8;
+}
 B3R_EXPORT int b3r_fast_loading() { return settings_now().fast_loading ? 1 : 0; }
 // autosave1 (tools/native/save_screens.h): PC SETTINGS > SAVES > SAVE SCREENS, Hide (1, default) / Show (0)
 B3R_EXPORT int b3r_hide_save_screens() { return settings_now().hide_save_screens ? 1 : 0; }

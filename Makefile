@@ -383,6 +383,10 @@ TESTS += $(BUILD)/test_settings
 $(BUILD)/test_settings: tests/test_settings.cpp tests/test.h include/b3settings/settings.h include/b3settings/page.h include/b3settings/i18n.h include/b3settings/safemode.h src/b3settings/settings.cpp src/b3settings/page.cpp src/b3settings/menu.cpp src/b3settings/safemode.cpp src/native/input_bindings.h src/native/input_bindings.cpp src/native/input_keys.h src/native/input_keys.cpp src/native/input_report.cpp
 	$(CXX) -Iinclude -Isrc/native $(REQFLAGS) $(CXXFLAGS) $< src/b3settings/settings.cpp src/b3settings/page.cpp src/b3settings/menu.cpp src/b3settings/safemode.cpp src/native/input_bindings.cpp src/native/input_keys.cpp src/native/input_report.cpp -o $@
 # effects2 (src/b3replay/sparks.h): the particle effects' levels on hand-made captures (sparks, popcorn)
+# spawnsafe (1.4.1): b3port/spawn.h, the work done on the calling thread when the system refuses a thread
+TESTS += $(BUILD)/test_spawn
+$(BUILD)/test_spawn: tests/test_spawn.cpp tests/test.h include/b3port/spawn.h $(B3ASSET_OBJ)
+	$(CXX) -Iinclude $(CXXFLAGS) $< $(B3ASSET_OBJ) -pthread -o $@
 TESTS += $(BUILD)/test_effect_levels
 $(BUILD)/test_effect_levels: tests/test_effect_levels.cpp tests/test.h src/b3replay/sparks.cpp src/b3replay/sparks.h src/b3replay/capture.h $(B3ASSET_OBJ) $(VU_STAMP)
 	$(CXX) -Iinclude -Isrc/b3replay -Isrc/b3gfx $(RENDER_FLAGS) $(CXXFLAGS) $(VU_DEFS) $< src/b3replay/sparks.cpp $(B3ASSET_OBJ) -o $@
@@ -434,10 +438,13 @@ $(BUILD)/test_rain_audio: tests/test_rain_audio.cpp tests/test.h src/b3replay/ra
 	$(CXX) -Iinclude -Isrc/b3replay $(REQFLAGS) $(CXXFLAGS) $< -pthread -o $@
 # finishcam1: the set pieces after the finish (src/b3replay/finishcam.h): VDB.XML's offsets, the shot timeline, the camera
 TESTS += $(BUILD)/test_finishcam
+TESTS += $(BUILD)/test_mat_lerp
 # replaycams: the replay viewer's cameras (their maths)
 TESTS += $(BUILD)/test_replaycams
 $(BUILD)/test_replaycams: tests/test_replaycams.cpp tests/test.h src/b3replay/replaycams.cpp src/b3replay/replaycams.h src/b3replay/finishcam.cpp src/b3replay/finishcam.h src/b3replay/trackrays.cpp src/b3replay/trackrays.h src/b3replay/capture.h $(B3ASSET_OBJ)
 	$(CXX) -Iinclude -Isrc/b3replay $(REQFLAGS) $(CXXFLAGS) $< src/b3replay/replaycams.cpp src/b3replay/finishcam.cpp src/b3replay/trackrays.cpp $(B3ASSET_OBJ) -lz -pthread -o $@
+$(BUILD)/test_mat_lerp: tests/test_mat_lerp.cpp tests/test.h src/b3replay/mat_lerp.h src/b3replay/capture.h
+	$(CXX) -Iinclude -Isrc/b3replay $(REQFLAGS) $(CXXFLAGS) $< -o $@
 $(BUILD)/test_finishcam: tests/test_finishcam.cpp tests/test.h src/b3replay/finishcam.cpp src/b3replay/finishcam.h src/b3replay/capture.h $(B3ASSET_OBJ)
 	$(CXX) -Iinclude -Isrc/b3replay $(REQFLAGS) $(CXXFLAGS) $< src/b3replay/finishcam.cpp $(B3ASSET_OBJ) -lz -pthread -o $@
 # photohud1: photo mode's UI rendered over a picture into a PNG, offscreen (tools/native/photohud_preview.cpp); not a test
@@ -534,6 +541,14 @@ $(BUILD)/test_relaunch: tests/test_relaunch.cpp tests/test.h tools/native/relaun
 TESTS += $(BUILD)/test_paint_select
 $(BUILD)/test_paint_select: tests/test_paint_select.cpp tests/test.h tools/native/paint_select.h tools/native/car_select.h tools/native/race_time.h
 	$(CXX) -Itools/native $(REQFLAGS) $(CXXFLAGS) $< -o $@
+# gh35: RIVAL PAINT's schemes and their assignment (src/b3replay/rivalpaint.h)
+TESTS += $(BUILD)/test_rivalpaint
+$(BUILD)/test_rivalpaint: tests/test_rivalpaint.cpp tests/test.h src/b3replay/rivalpaint.h
+	$(CXX) -Isrc/b3replay $(REQFLAGS) $(CXXFLAGS) $< -o $@
+# gh37: HEADLIGHT DAMAGE's rule (src/b3replay/lampdamage.h)
+TESTS += $(BUILD)/test_lampdamage
+$(BUILD)/test_lampdamage: tests/test_lampdamage.cpp tests/test.h src/b3replay/lampdamage.h
+	$(CXX) -Isrc/b3replay $(REQFLAGS) $(CXXFLAGS) $< -o $@
 # xboxglow: TUNNEL LIGHTS' Xbox looks -- the setting's value, the lamps, the glow masks (src/b3replay/xboxglow.h)
 TESTS += $(BUILD)/test_xboxglow
 $(BUILD)/test_xboxglow: tests/test_xboxglow.cpp tests/test.h src/b3replay/xboxglow.h include/b3asset/model.h
@@ -602,11 +617,32 @@ TESTS += $(BUILD)/test_speedrun
 $(BUILD)/test_speedrun: tests/test_speedrun.cpp tests/test.h src/b3replay/speedrun.cpp src/b3replay/speedrun.h src/b3replay/capture.h include/b3host/ps2float.h include/b3host/ps2float_ref.h
 	@mkdir -p $(BUILD)
 	$(CXX) -Iinclude -Isrc/b3replay $(REQFLAGS) $(CXXFLAGS) $< src/b3replay/speedrun.cpp -o $@
+# issue #23 (trail_blend.h): the skid marks' newest ends between two ticks, with the interpolated cars
+TESTS += $(BUILD)/test_trail_blend
+$(BUILD)/test_trail_blend: tests/test_trail_blend.cpp tests/test.h src/b3replay/trail_blend.h src/b3replay/capture.h
+	@mkdir -p $(BUILD)
+	$(CXX) -Iinclude -Isrc/b3replay -Isrc/b3gfx $(REQFLAGS) $(CXXFLAGS) $< -o $@
+
 # traffic-popin (view.h): traffic fading in where it appears, out where it is removed and at the 275 m draw radius
 TESTS += $(BUILD)/test_traffic_fade
 $(BUILD)/test_traffic_fade: tests/test_traffic_fade.cpp tests/test.h src/b3replay/trafficfade.cpp src/b3replay/view.h src/b3replay/capture.h
 	@mkdir -p $(BUILD)
 	$(CXX) -Iinclude -Isrc/b3replay -Isrc/b3gfx $(REQFLAGS) $(CXXFLAGS) $< src/b3replay/trafficfade.cpp -o $@
+# customvanilla (include/b3live/extra_vehicles.h): the race's extra cars by their vehicle data, for the renderer
+TESTS += $(BUILD)/test_extra_vehicles
+$(BUILD)/test_extra_vehicles: tests/test_extra_vehicles.cpp tests/test.h include/b3live/extra_vehicles.h
+	@mkdir -p $(BUILD)
+	$(CXX) -Iinclude $(REQFLAGS) $(CXXFLAGS) $< -o $@
+# fovtraffic (src/b3replay/chase_box.h): the chase camera's eye kept out of the driven vehicle's box
+TESTS += $(BUILD)/test_chase_box
+$(BUILD)/test_chase_box: tests/test_chase_box.cpp tests/test.h src/b3replay/chase_box.h src/b3replay/capture.h
+	@mkdir -p $(BUILD)
+	$(CXX) -Iinclude -Isrc/b3replay -Isrc/b3gfx $(REQFLAGS) $(CXXFLAGS) $< -o $@
+# nightlights1 (src/b3replay/night_lights.h): night mode's lights from the track (shared by View and b3view --lights)
+TESTS += $(BUILD)/test_night_lights
+$(BUILD)/test_night_lights: tests/test_night_lights.cpp tests/test.h src/b3replay/night_lights.cpp src/b3replay/night_lights.h src/b3replay/lights_file.cpp src/b3replay/lights_file.h src/b3replay/capture.h src/b3replay/coronas.h
+	@mkdir -p $(BUILD)
+	$(CXX) -Iinclude -Isrc/b3replay -Isrc/b3gfx $(REQFLAGS) $(CXXFLAGS) $< src/b3replay/night_lights.cpp src/b3replay/lights_file.cpp -o $@
 # splitlayout1 (src/b3replay/splitlayout.h): the split screen's layouts -- views, projections, HUD placement, the setting
 TESTS += $(BUILD)/test_split_layout
 $(BUILD)/test_split_layout: tests/test_split_layout.cpp tests/test.h src/b3replay/splitlayout.cpp src/b3replay/splitlayout.h include/b3settings/settings.h include/b3settings/page.h src/b3settings/settings.cpp src/b3settings/page.cpp
@@ -681,6 +717,14 @@ TESTS += $(BUILD)/test_launcher_oneclick
 $(BUILD)/test_launcher_oneclick: tests/test_launcher_oneclick.cpp tests/test.h src/b3launcher/oneclick.h src/b3launcher/oneclick.cpp src/b3launcher/sign.cpp src/b3launcher/update.cpp src/b3launcher/update_key.h
 	@mkdir -p $(BUILD)
 	$(CXX) $(CPPFLAGS) $(REQFLAGS) $(CXXFLAGS) $< src/b3launcher/oneclick.cpp src/b3launcher/sign.cpp src/b3launcher/update.cpp -o $@
+# getmods: the launcher's GET MODS page (src/b3launcher/getmods.h: the port's mod list mods/catalogue.ini, the allowed
+# hosts, the SHA-256 checked before b3mod's safe unpack). test_launcher_getmods: canned answers and test-made archives
+LAUNCHER_SRC += src/b3launcher/getmods.cpp
+GETMODS_TEST_SRC := src/b3launcher/getmods.cpp src/b3launcher/sign.cpp src/b3mod/archive.cpp src/b3mod/mods.cpp src/b3report/zip.cpp
+TESTS += $(BUILD)/test_launcher_getmods
+$(BUILD)/test_launcher_getmods: tests/test_launcher_getmods.cpp tests/test.h src/b3launcher/getmods.h src/b3launcher/getmods_testlist.h src/b3launcher/sign.h src/b3launcher/update_key.h src/b3launcher/update.h include/b3mod/archive.h include/b3mod/mods.h src/native/sha256.h $(GETMODS_TEST_SRC)
+	@mkdir -p $(BUILD)
+	$(CXX) $(CPPFLAGS) $(REQFLAGS) $(CXXFLAGS) $< $(GETMODS_TEST_SRC) -lz -o $@
 TESTS += $(BUILD)/test_launcher_update
 $(BUILD)/test_launcher_update: tests/test_launcher_update.cpp tests/test.h src/b3launcher/update.h src/b3launcher/update.cpp include/b3port/file_url.h
 	@mkdir -p $(BUILD)
@@ -914,7 +958,7 @@ $(B3VIEW_OBJ): RENDER_CPPFLAGS = $(SDL3_CFLAGS) -Isrc/b3gfx
 $(BUILD)/b3view: $(B3VIEW_OBJ) $(B3ASSET_OBJ)
 	$(CXX) $(CXXFLAGS) $^ $(SDL3_LIBS) -o $@
 # b3replay (docs/native-renderer.md §12): a recorded race from a scene capture in the native renderer.
-B3REPLAY_SRC := src/b3gfx/b3gfx_sdl.cpp src/b3view/scene.cpp src/b3view/carscene.cpp src/b3view/crashscene.cpp src/b3view/sun.cpp src/b3replay/capture.cpp src/b3replay/hud.cpp src/b3replay/effects.cpp src/b3replay/coronas.cpp src/b3replay/sparks.cpp src/b3replay/globe.cpp src/b3replay/view.cpp src/b3replay/trafficfade.cpp src/b3replay/splitlayout.cpp src/b3replay/live.cpp src/b3replay/livefeed.cpp src/b3replay/nativepad.cpp src/b3replay/pcpage.cpp src/b3replay/nativeaudio.cpp src/native/input_keys.cpp src/native/input_report.cpp src/native/input_bindings.cpp src/b3replay/fpspanel.cpp src/b3replay/skiphint.cpp src/b3replay/racetime.cpp src/b3replay/paintsel.cpp src/b3replay/hudmods.cpp src/b3replay/prompts.cpp src/b3replay/glyphdraw.cpp src/b3replay/menumouse.cpp src/b3replay/pcsettings.cpp src/b3settings/settings.cpp src/b3settings/safemode.cpp src/b3settings/page.cpp src/b3settings/menu.cpp src/b3replay/notice.cpp src/b3replay/photomode.cpp src/b3replay/garagecam.cpp src/b3replay/orbitcam.cpp src/b3replay/trackrays.cpp src/b3replay/finishcam.cpp src/b3replay/replaycams.cpp src/b3replay/photohud.cpp src/b3replay/a11y.cpp src/b3replay/ghost.cpp src/b3replay/speedrun.cpp src/b3replay/speedrunpanel.cpp src/b3replay/tuneconsole.cpp src/b3replay/carlook.cpp src/b3replay/carlookpanel.cpp $(REPORT_SRC) src/b3report/sysinfo.cpp src/b3mod/mods.cpp src/b3mod/codemod.cpp src/b3replay/modoverlay.cpp src/b3replay/main.cpp
+B3REPLAY_SRC := src/b3gfx/b3gfx_sdl.cpp src/b3view/scene.cpp src/b3view/carscene.cpp src/b3view/crashscene.cpp src/b3view/sun.cpp src/b3replay/capture.cpp src/b3replay/hud.cpp src/b3replay/effects.cpp src/b3replay/coronas.cpp src/b3replay/sparks.cpp src/b3replay/globe.cpp src/b3replay/view.cpp src/b3replay/night_lights.cpp src/b3replay/lights_file.cpp src/b3replay/trafficfade.cpp src/b3replay/splitlayout.cpp src/b3replay/live.cpp src/b3replay/livefeed.cpp src/b3replay/nativepad.cpp src/b3replay/pcpage.cpp src/b3replay/nativeaudio.cpp src/native/input_keys.cpp src/native/input_report.cpp src/native/input_bindings.cpp src/b3replay/fpspanel.cpp src/b3replay/skiphint.cpp src/b3replay/racetime.cpp src/b3replay/paintsel.cpp src/b3replay/hudmods.cpp src/b3replay/prompts.cpp src/b3replay/glyphdraw.cpp src/b3replay/menumouse.cpp src/b3replay/pcsettings.cpp src/b3settings/settings.cpp src/b3settings/safemode.cpp src/b3settings/page.cpp src/b3settings/menu.cpp src/b3replay/notice.cpp src/b3replay/photomode.cpp src/b3replay/garagecam.cpp src/b3replay/orbitcam.cpp src/b3replay/trackrays.cpp src/b3replay/finishcam.cpp src/b3replay/replaycams.cpp src/b3replay/photohud.cpp src/b3replay/a11y.cpp src/b3replay/ghost.cpp src/b3replay/speedrun.cpp src/b3replay/speedrunpanel.cpp src/b3replay/tuneconsole.cpp src/b3replay/carlook.cpp src/b3replay/carlookpanel.cpp $(REPORT_SRC) src/b3report/sysinfo.cpp src/b3mod/mods.cpp src/b3mod/codemod.cpp src/b3replay/modoverlay.cpp src/b3replay/main.cpp
 B3REPLAY_OBJ := $(B3REPLAY_SRC:%.cpp=$(BUILD)/render/%.o)
 $(B3REPLAY_OBJ): RENDER_CPPFLAGS = $(SDL3_CFLAGS) -Isrc/b3gfx
 $(B3REPLAY_OBJ): $(wildcard src/b3replay/*.h include/b3settings/*.h include/b3report/*.h include/b3mod/*.h include/b3tune/*.h include/b3asset/discfs.h) src/native/input_keys.h src/native/input_keys_sdl.h src/native/input_bindings.h src/native/pad_gyro.h src/native/pad_triggers.h   # explicit targets: a recipe-less pattern rule cancels the implicit rule instead of adding prerequisites
@@ -970,13 +1014,15 @@ shaders:
 # $(BUILD)/mac-tests/summary.txt. Optional real-data checks: RETAIL_ELF=<disc>/SLUS_210.50 (libm / eeasm / platform
 # against retail code in tests/r5900_mini.h), GAME=<disc folder> (test_b3asset's real-file checks).
 # RUN= prefixes every test (the Linux cross check, tools/mac/cross_check.sh: RUN=qemu-aarch64).
+# MAC_NO_ZLIB=1 (cross_check's a64 stage, whose sysroot has no zlib): a test that is not built and whose link line takes
+# -lz shows SKIP with that reason instead of NOT BUILT (any other build failure still fails).
 #   exactness: the PS2 float model (b3fp / ps2f), Ps2FloatEnv, GtMathPs2 (VU0 model) in both modes, b3libm, b3asm, b3host
 #   other: the renderer's decoders / shading models, HUD / capture readers, settings, clocks, audio DSP, native backend
 MAC_TESTS_EXACT := test_ps2float test_fenv test_vufloat test_gtmath_ps2 test_gtmath_fast test_libm test_libm_more test_overrides \
                    test_libm_cost test_eeasm_ps2 test_eeasm_fast test_b3host test_abi
-MAC_TESTS_OTHER := test_b3asset test_hdpack test_xboximport test_carpaint test_sparkshade test_popcornshade test_hud test_capture test_livelap \
+MAC_TESTS_OTHER := test_mat_lerp test_b3asset test_hdpack test_spawn test_xboximport test_carpaint test_sparkshade test_popcornshade test_hud test_capture test_livelap \
                    test_settings test_effect_levels test_carlook test_clock test_perf4 test_inproc test_rwa_iop test_spu2_mixer test_b3route \
-                   test_native_backend test_native_platform test_gameview_native test_save_card test_relaunch test_input_keys test_input_bindings test_pad_motion test_a11y test_skip_hint test_prompts test_photomode test_garagecam test_orbitcam test_rain test_rain_audio test_fpspanel test_panel_epoch test_page_hold test_pause_rows test_paint_select test_carousel_models test_thumb_release test_render_load test_ghost test_speedrun test_traffic_fade test_split_layout test_menu_input test_save_formats test_save_stats test_launcher test_launcher_installer test_portable test_launcher_steam test_discfs test_report test_mods test_modtool test_replay_file test_showroom test_fast_load test_race_time test_race_options test_hudmods test_xboxglow test_takedown_pitch test_eliminator_rows test_more_rivals test_heavy_series test_game_options test_title_fast test_finishcam test_bit_owners test_driver_labels test_stats_signals test_traffic_check test_traffic_series test_betaimport test_carpack test_boot_boost test_game_limits test_carmatch test_settings_back test_boost_start test_extra_series test_taillights test_replaycams test_pad_context
+                   test_native_backend test_native_platform test_gameview_native test_save_card test_relaunch test_input_keys test_input_bindings test_pad_motion test_a11y test_skip_hint test_prompts test_photomode test_garagecam test_orbitcam test_rain test_rain_audio test_fpspanel test_panel_epoch test_page_hold test_pause_rows test_paint_select test_carousel_models test_thumb_release test_render_load test_ghost test_speedrun test_traffic_fade test_trail_blend test_chase_box test_extra_vehicles test_night_lights test_split_layout test_menu_input test_save_formats test_save_stats test_launcher test_launcher_getmods test_launcher_installer test_portable test_launcher_steam test_discfs test_report test_mods test_modtool test_replay_file test_showroom test_fast_load test_race_time test_race_options test_hudmods test_xboxglow test_takedown_pitch test_eliminator_rows test_more_rivals test_heavy_series test_game_options test_title_fast test_finishcam test_bit_owners test_driver_labels test_stats_signals test_traffic_check test_traffic_series test_betaimport test_carpack test_boot_boost test_game_limits test_carmatch test_settings_back test_boost_start test_extra_series test_taillights test_replaycams test_pad_context
 MAC_TESTS := $(MAC_TESTS_EXACT) $(MAC_TESTS_OTHER)
 RUN ?=
 mac-tests-build:
@@ -988,7 +1034,9 @@ mac-tests: mac-tests-build
 	for g in exactness:"$(MAC_TESTS_EXACT)" other:"$(MAC_TESTS_OTHER)"; do \
 	  grp=$${g%%:*}; for t in $${g#*:}; do \
 	    log=$(BUILD)/mac-tests/$$t.log; \
-	    if [ ! -x $(BUILD)/$$t ]; then line="NOT BUILT"; fail=1; \
+	    if [ ! -x $(BUILD)/$$t ] && [ -n "$(MAC_NO_ZLIB)" ] && $(MAKE) --no-print-directory -n $(BUILD)/$$t 2>/dev/null | grep -q -- ' -lz\b'; then \
+	      line="SKIP  (links zlib: none in this toolchain's sysroot; MAC_NO_ZLIB)"; \
+	    elif [ ! -x $(BUILD)/$$t ]; then line="NOT BUILT"; fail=1; \
 	    else start=$$(date +%s); $(RUN) $(BUILD)/$$t > $$log 2>&1; rc=$$?; secs=$$(( $$(date +%s) - start )); \
 	      if [ $$rc = 0 ] && grep -q ' 0 checks, 0 failures' $$log; then line="SKIP  (no checks ran: needs RETAIL_ELF / GAME)"; \
 	      elif [ $$rc = 0 ]; then line="PASS  $$(tail -1 $$log)"; else line="FAIL rc=$$rc  $$(grep -m1 -E 'FAIL|failures' $$log)"; fail=1; fi; \
@@ -1195,6 +1243,11 @@ $(NOBJ)/obj/%.o: %.cpp | $(NATIVE_GEN)/functions.h $(NGEN)/manifest.tsv
 # write; not only "the programs are called through a pointer". No LTO is used anywhere (it would need the same flag).
 VU0_FP_ENV := -frounding-math
 $(NOBJ)/obj/gen/native/vu0/vu0_aot_gen.o: FP_ENV_FLAGS = $(VU0_FP_ENV)
+# vu0cap (1.4.1): re-run captured VU0 launches (B3_VU0_CAPTURE) on this build's generated programs (tools/native/vu0_replay.cpp;
+# tools/mac/cross_check.sh vu0 runs it for aarch64 under qemu). Self-contained: the generated programs and their runtime only.
+$(BUILD)/vu0_replay: tools/native/vu0_replay.cpp $(VU0_AOT_GEN) src/native/vu0_capture.h src/native/vu0_aot_rt.h include/b3host/fenv.h include/b3host/ps2float.h include/b3host/ps2float_hw.h
+	@mkdir -p $(BUILD)
+	$(CXX) $(CPPFLAGS) $(REQFLAGS) $(CXXFLAGS) $(VU0_FP_ENV) -DB3_PS2_FLOAT=1 -Isrc/native $< $(VU0_AOT_GEN) -o $@
 $(NOBJ)/obj/src/native/vu0_unit.o: FP_ENV_FLAGS = $(VU0_FP_ENV) -DB3_VU0_INTERP=$(VU0_INTERP)
 $(NOBJ)/obj/src/native/vu0_unit.o: $(VU0_INTERP_STAMP)
 # lua6: the Lua unit (the vendored source, compiled as it is: no warnings shown)

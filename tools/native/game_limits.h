@@ -187,7 +187,7 @@ private:
     }
     static void records(const b3host::CallArgs& c, b3host::CallResult& r) {
         GameLimits& m = *instance();
-        if (!m.held_) { m.next_records_(c, r); return; }
+        if (!m.held_ || extras_count()) { m.next_records_(c, r); return; }   // (extrascount: counted)
         records_without_kinds(m.next_records_, c, r);
         std::printf("game_limits: END VERY LONG EVENTS off: this event ran past the game's limit, its records are not kept\n");
         std::fflush(stdout);
@@ -195,7 +195,7 @@ private:
     static void profile_counts(const b3host::CallArgs& c, b3host::CallResult& r) {   // 0x136F30: the race counts for the profile
         GameLimits& m = *instance();
         m.next_profile_(c, r);
-        if (!m.held_ || (r.v0.w[0] & 0xFFu) == 0) return;
+        if (!m.held_ || (r.v0.w[0] & 0xFFu) == 0 || extras_count()) return;   // (extrascount: counted)
         r.v0 = u_long128{};
         std::printf("game_limits: END VERY LONG EVENTS off: this event ran past the game's limit, it does not count for the profile\n");
         std::fflush(stdout);

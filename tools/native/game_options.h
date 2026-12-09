@@ -419,7 +419,7 @@ inline void GameOptions::records(const b3host::CallArgs& a, b3host::CallResult& 
     GameOptions* p = instance();
     p->refresh();
     static const bool trace = std::getenv("B3_GAMEOPT_RECORDS_TRACE") != nullptr;   // tests: every update, its result
-    if (p->record_bits() == 0) {
+    if (p->record_bits() == 0 || extras_count()) {   // (extrascount: counted)
         p->records_(a, r);
         if (trace)
             std::printf("game_options: records update: kinds %llu, a new record %u (type %u)\n",
@@ -440,7 +440,7 @@ inline void GameOptions::profile_counts(const b3host::CallArgs& a, b3host::CallR
     p->profile_counts_(a, r);
     if ((r.v0.w[0] & 0xFFu) == 0) return;
     p->refresh();
-    if (p->record_bits() == 0) return;
+    if (p->record_bits() == 0 || extras_count()) return;   // (extrascount: counted)
     if (p->counts_.profile_skipped++ == 0) {
         std::printf("game_options: a race with %s: the profile's totals and unlocks left as they were\n",
                     game_options_name(p->record_bits()).c_str());

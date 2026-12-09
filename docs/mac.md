@@ -194,7 +194,9 @@ Not checkable here: Apple clang / ld64 / Mach-O, macOS's ucontext on arm64, SDL3
 windowless Metal path.
 
 On Linux: `tools/mac/cross_check.sh [a64|lcx|lcx17|all]` repeats these checks (toolchain:
-`tools/mac/toolchain-linux.sha256`; `RETAIL_ELF=<disc>/SLUS_210.50` for the oracle).
+`tools/mac/toolchain-linux.sha256`; `RETAIL_ELF=<disc>/SLUS_210.50` for the oracle). `VU0_CAPTURE=<file>
+tools/mac/cross_check.sh vu0` replays captured VU0 launches on the generated programs built for aarch64
+(docs/vu0-micro.md, vu0cap); on a Mac, `make build/vu0_replay` and `build/vu0_replay <file>` do the same natively.
 
 ## 8. The M1 runs (2026-11-07) and their fixes (branch mac3)
 

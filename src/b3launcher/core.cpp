@@ -73,6 +73,7 @@ std::string config_to_ini(const Config& c) {
     if (!c.steam_logo.empty()) o << "steam_logo = " << c.steam_logo << "\n";
     for (const std::string& n : c.unsaved_left) o << "unsaved_left = " << n << "\n";   // saveflow
     if (c.showroom_series >= 0) o << "showroom_series = " << c.showroom_series << "\n";   // showroom2
+    if (!c.mod_catalogue) o << "mod_catalogue = 0\n";   // getmods
     return o.str();
 }
 
@@ -94,6 +95,7 @@ Config config_from_ini(std::string_view text) {
         else if (key == "steam_logo") c.steam_logo = std::string(val);
         else if (key == "unsaved_left") { if (!val.empty()) c.unsaved_left.emplace_back(val); }   // saveflow
         else if (key == "showroom_series") c.showroom_series = std::atoi(std::string(val).c_str());   // showroom2
+        else if (key == "mod_catalogue") c.mod_catalogue = val != "0";   // getmods
         else update::read_ini_key(c.update, key, val);   // update1
     }
     return c;

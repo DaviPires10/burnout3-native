@@ -58,6 +58,9 @@ std::vector<Entry> list_dir(const std::filesystem::path& dir);
 // `dir` / `relative` with each component of `relative` ('/' or '\' separated) matched ASCII-case-insensitively against
 // list_dir. Empty when a component is missing or ambiguous (two names differing only in case), or for "." / "..".
 std::filesystem::path resolve_ci(const std::filesystem::path& dir, const std::string& relative);
+// perf15: resolve_ci keeps each host folder's listing (again when the folder's modification time changes). `on`: the
+// folders do not change while this program runs (native_play's disc): a kept listing is used without that check.
+void set_static_folders(bool on);
 
 // One open file: a host file or a file in an image. Copies share it; reads may come from any thread.
 class File {

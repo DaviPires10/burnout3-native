@@ -221,9 +221,21 @@ private:
     static void lookup(const b3host::CallArgs& a, b3host::CallResult& r);
     static void save_image(const b3host::CallArgs& a, b3host::CallResult& r);
     static void page_rows(const b3host::CallArgs& a, b3host::CallResult& r);
+    // gh30 (issue #30: a menu song's first seconds missing after a World Tour event, FAST LOADING and SAVE SCREENS Hide):
+    // native_play mutes the game's sound while it runs a load (or the hidden AUTOSAVE page) faster than real time
+    // (fast_load.h AudioGate); the game starts the menu's song under that loading screen, and the player mixed on into
+    // the muted output, so the song's opening was played unheard (~2 s: the load's VBlanks). While held, the song does
+    // not move on: it is heard from where it was when the muting began (the game's VBlanks, its sound and the save are
+    // as before; only the custom song's own position waits). native_play sets it with the gate (both on the game thread)
+    static void set_held(bool on) { held() = on; }
+    static bool& held() { static bool h = false; return h; }
     static void mix(std::int16_t* lr, std::size_t frames) {
         CustomSoundtrack* p = instance();
         if (!p) return;
+        if (held()) {
+            if (p->player_.open()) p->held_frames_ += frames;   // (counted only with a song to hold)
+            return;
+        }
         p->player_.mix(lr, frames);
         // debugging: B3NATIVE_MUSIC_RMS=<first>-<last> -- the RMS and peak of the whole output (game + custom song) over
         // those VBlanks, to compare a custom song's level with the game's own stream of the same song
@@ -314,6 +326,7 @@ private:
     static std::string loudness_file();
     float logged_vol_ = -1.0f, logged_cat_ = -1.0f, logged_user_ = -1.0f;   // B3NATIVE_MUSIC_LOG: the gain last logged
     bool logged_virtual_ = false;
+    std::uint64_t held_frames_ = 0;   // gh30: output frames the song waited through (set_held)
     std::string folder_;                       // the folder scanned
     std::vector<b3music::Track> tracks_;       // its songs (at most kMaxCustom)
     std::size_t found_ = 0;                    // the files found there (tracks_ is the first kMaxCustom)
@@ -345,6 +358,12 @@ inline CustomSoundtrack::~CustomSoundtrack() {
                     static_cast<unsigned long long>(songs_played_), static_cast<unsigned long long>(popups_),
                     static_cast<unsigned long long>(player_.frames_mixed()), double(player_.frames_mixed()) / b3music::kOutputRate,
                     static_cast<unsigned long long>(player_.peak()));
+    if (held_frames_)   // gh30
+        std::printf("custom_music: the song held through muted fast loads / hidden save pages: %llu frames (%.1f s)\n",
+                    static_cast<unsigned long long>(held_frames_), double(held_frames_) / b3music::kOutputRate);
+    if (const b3music::Mp3SeekCounts sc = b3music::mp3_seek_counts(); sc.indexed || sc.scanned)   // gh34
+        std::printf("custom_music: MP3 songs started at a position: %llu with the seek index, %llu decoded from the start\n",
+                    static_cast<unsigned long long>(sc.indexed), static_cast<unsigned long long>(sc.scanned));
     if (player_.limiter().limited())   // musicvol1: the limiter at work (a loud song at a high gain)
         std::printf("custom_music: limiter: %llu frames turned down (%.1f s), lowest gain %.3f\n",
                     static_cast<unsigned long long>(player_.limiter().limited()), double(player_.limiter().limited()) / b3music::kOutputRate,
@@ -892,7 +911,15 @@ inline void CustomSoundtrack::prepare(const b3host::CallArgs& a, b3host::CallRes
         std::string why = "not a song of the music folder now";
         p->player_.close();
         if (p->current_ >= int(p->tracks_.size())) p->current_ = kSkip;   // robust2: never past the list (a folder change)
+        const b3music::Mp3SeekCounts before = b3music::mp3_seek_counts();   // gh34
+        const auto t0 = std::chrono::steady_clock::now();
         if (p->current_ >= 0 && !p->player_.start(p->tracks_[std::size_t(p->current_)], at, &why)) p->player_.close();
+        if (at != 0 && p->player_.open()) {   // gh34: a resume (after a crash): its cost on the game thread
+            const b3music::Mp3SeekCounts after = b3music::mp3_seek_counts();
+            std::printf("custom_music: VBlank %llu: resumed at frame %u in %.1f ms%s\n", static_cast<unsigned long long>(vb()), at,
+                        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(),
+                        after.indexed != before.indexed ? " (MP3 seek index)" : after.scanned != before.scanned ? " (MP3 decoded from the start: no index yet)" : "");
+        }
         p->virtual_ = stream;
         p->playing_ = p->current_;
         if (!p->player_.open()) {   // the song ends at once (Update: status 4), the game goes on to its next

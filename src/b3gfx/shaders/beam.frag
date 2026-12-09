@@ -44,7 +44,33 @@ layout(set = 3, binding = 0) uniform BeamUniforms {
     vec4 bshape;      // billboard floodlights (nightfix): x / y cos of the cone's inner / outer half angle, z gain, w count
     vec4 bpos[16];    // xyz the fixture (1 m in front of the board's bottom edge); w the board's height (m)
     vec4 bdir[16];    // xyz the fixture's axis (up and back towards the board); w its gain (the fade at the cap)
+    // nightlights2 (the lights file; the block stays within SDL_GPU's 4 KB push): per lamp its pool's axis (xyz;
+    // straight down unless the file turns it) and cone (the cos of the inner / outer angle from it: sshape's unless the
+    // file sets one; two lamps per vec4, xy / zw); per floodlight its cone (two per vec4) and tint (rgb: the warm white
+    // unless the file sets one)
+    vec4 sdir[32];
+    vec4 scone[16];
+    vec4 bcone[8];
+    vec4 bcol[16];
 };
+// nightlights3: the second block (slot 1): per lamp its lens' half extents as vectors (0: a point); the long lights
+// (strips, rects): x the count; per light its centre (w range), half-extent vectors u and v (0: a strip), the side it
+// lights (face); its tint x gain in the w of u, v and face
+layout(set = 3, binding = 1) uniform BeamUniforms2 {
+    vec4 slu[32];
+    vec4 slv[32];
+    vec4 ashape;
+    vec4 acen[16];
+    vec4 au[16];
+    vec4 av[16];
+    vec4 aface[16];
+    // nightlights5: the far tier: x the count, y the distance from the eye its pixels start at; per lamp as spos / scol
+    vec4 fshape;
+    vec4 fpos[32];
+    vec4 fcol[32];
+};
+vec2 lamp_cone(int i) { vec4 c = scone[i >> 1]; return (i & 1) == 0 ? c.xy : c.zw; }
+vec2 board_cone(int i) { vec4 c = bcone[i >> 1]; return (i & 1) == 0 ? c.xy : c.zw; }
 #include "sun_shadow.glsl"
 
 vec3 world_at(vec2 frag, float z) {
@@ -71,14 +97,49 @@ float beam_e(int i, vec3 P, out vec3 l) {
 // (scol.w), faded at the cap (spos.w)
 float street_e(int i, vec3 P, out vec3 l) {
     vec3 L = P - spos[i].xyz;
+    if (slu[i].w > 0.5) {
+        // nightwin2 (the owner's ask: a lights file's head lights down in its own shape): a square pool -- across the
+        // lens' two sides (u, v) the head's half size plus the cone's spread over the drop, soft between the inner and
+        // outer spread -- so it widens with the drop as a round pool does, but square, turned as the head
+        float sc = scol[i].w, d = length(L);
+        l = L / max(d, 1e-4);
+        float t = dot(L, sdir[i].xyz);   // (the drop along the pool's axis)
+        if (t < 0.05 || d > srange.y * sc) return 0.0;
+        float lu = length(slu[i].xyz), lv = length(slv[i].xyz);
+        float a = abs(dot(L, slu[i].xyz)) / max(lu, 1e-4), b = abs(dot(L, slv[i].xyz)) / max(lv, 1e-4);
+        // (the spread per metre of drop, inner / outer: a globe 0.35 / 0.8, a beam 0.15 / 0.45 -- a square clear under
+        //  each lamp, not one wash between them)
+        float ti = slu[i].w > 1.5 ? 0.15 : 0.35, to = slu[i].w > 1.5 ? 0.45 : 0.8;
+        float k = (1.0 - smoothstep(lu + t * ti, lu + t * to, a)) * (1.0 - smoothstep(lv + t * ti, lv + t * to, b));
+        if (k <= 0.0) return 0.0;
+        float r = d / (sshape.z * sc);
+        return spos[i].w * sshape.w * k * (1.0 - smoothstep(srange.x * sc, srange.y * sc, d)) / (1.0 + r * r);
+    }
+    // nightlights3: a lens (a rectangular head) lights from its point nearest P; a point lamp skips this
+    float lu = dot(slu[i].xyz, slu[i].xyz), lv = dot(slv[i].xyz, slv[i].xyz);
+    if (lu > 0.0) L -= clamp(dot(L, slu[i].xyz) / lu, -1.0, 1.0) * slu[i].xyz;
+    if (lv > 0.0) L -= clamp(dot(L, slv[i].xyz) / lv, -1.0, 1.0) * slv[i].xyz;
     float d = length(L);
     l = L / max(d, 1e-4);
     float sc = scol[i].w;
     if (d < 0.05 || d > srange.y * sc) return 0.0;
-    float c = -l.y;   // the cosine from straight down
+    float c = dot(l, sdir[i].xyz);   // the cosine from the pool's axis (straight down: -l.y)
+    vec2 cn = lamp_cone(i);
+    if (c <= cn.y) return 0.0;
+    float r = d / (sshape.z * sc);
+    return spos[i].w * sshape.w * smoothstep(cn.y, cn.x, c) * (1.0 - smoothstep(srange.x * sc, srange.y * sc, d)) / (1.0 + r * r);
+}
+// nightlights5: a far-tier lamp's pool (as street_e: straight down, the shared cone, no lens)
+float far_e(int i, vec3 P, out vec3 l) {
+    vec3 L = P - fpos[i].xyz;
+    float d = length(L);
+    l = L / max(d, 1e-4);
+    float sc = fcol[i].w;
+    if (d < 0.05 || d > srange.y * sc) return 0.0;
+    float c = -l.y;
     if (c <= sshape.y) return 0.0;
     float r = d / (sshape.z * sc);
-    return spos[i].w * sshape.w * smoothstep(sshape.y, sshape.x, c) * (1.0 - smoothstep(srange.x * sc, srange.y * sc, d)) / (1.0 + r * r);
+    return fpos[i].w * sshape.w * smoothstep(sshape.y, sshape.x, c) * (1.0 - smoothstep(srange.x * sc, srange.y * sc, d)) / (1.0 + r * r);
 }
 // billboard floodlights (nightfix): a narrow fan from each fixture up the board's face, bright at the bottom edge,
 // falling off upwards and between fixtures (round 3d: the falloff over 0.25 x the board's height, 2..6 m)
@@ -89,9 +150,34 @@ float board_e(int i, vec3 P, out vec3 l) {
     float sz = bpos[i].w;
     if (d < 0.05 || d > 1.2 * sz) return 0.0;
     float c = dot(l, bdir[i].xyz);
-    if (c <= bshape.y) return 0.0;
+    vec2 cn = board_cone(i);
+    if (c <= cn.y) return 0.0;
     float r = d / clamp(0.25 * sz, 2.0, 6.0);
-    return bdir[i].w * bshape.z * smoothstep(bshape.y, bshape.x, c) * (1.0 - smoothstep(0.9 * sz, 1.2 * sz, d)) / (1.0 + r * r);
+    return bdir[i].w * bshape.z * smoothstep(cn.y, cn.x, c) * (1.0 - smoothstep(0.9 * sz, 1.2 * sz, d)) / (1.0 + r * r);
+}
+// nightlights2: a long light (a strip, a rect) from its point nearest P (the representative point: P's offset from the
+// centre clamped to the half extents along u and v), lighting only the side its face turns to (soft at a grazing
+// angle), the pools' falloff over 0.3 x its range and gain, faded out from 0.6 x its range
+float area_e(int i, vec3 P, out vec3 l) {
+    vec3 D = P - acen[i].xyz;
+    vec3 U = au[i].xyz, V = av[i].xyz;
+    float uu = dot(U, U), vv = dot(V, V);
+    float s = uu > 1e-8 ? clamp(dot(D, U) / uu, -1.0, 1.0) : 0.0;
+    float t = vv > 1e-8 ? clamp(dot(D, V) / vv, -1.0, 1.0) : 0.0;
+    vec3 L = D - s * U - t * V;
+    float d = length(L);
+    l = L / max(d, 1e-4);
+    float R = acen[i].w;
+    if (d < 0.05 || d > R) return 0.0;
+    float em = dot(l, aface[i].xyz);
+    if (em <= 0.0) return 0.0;
+    float r = d / max(0.3 * R, 0.5);
+    float g = max(au[i].w, max(av[i].w, aface[i].w));   // its gain (the tint's brightest channel x gain)
+    return g * sshape.w * smoothstep(0.0, 0.35, em) * (1.0 - smoothstep(0.6 * R, R, d)) / (1.0 + r * r);
+}
+vec3 area_tint(int i) {
+    vec3 t = vec3(au[i].w, av[i].w, aface[i].w);
+    return t / max(max(t.r, max(t.g, t.b)), 1e-4);
 }
 
 // weather (§38): a light's glint on the wet ground it lights: the mirror direction of its ray off an upward face towards
@@ -114,7 +200,8 @@ void main() {
     // the tunnel's share
     float t = tun.x * (1.0 - smoothstep(tun.y, tun.z, dist));
     float keep = 1.0;   // prod(1 - a_i)
-    int n = int(eye.w + 0.5), ns = int(srange.z + 0.5), nb = int(bshape.w + 0.5);
+    int n = int(eye.w + 0.5), ns = int(srange.z + 0.5), nb = int(bshape.w + 0.5), na = int(ashape.x + 0.5);
+    int nf = dist > fshape.y ? int(fshape.x + 0.5) : 0;   // nightlights5: the far tier, on far pixels only
     float m = 1.0;   // the moon shadow's factor on the graded frame (SUN SHADOWS at night)
     // first whether any light reaches (cheap); the normal (four more depth taps) and the shading only where one does
     bool any = false;
@@ -122,6 +209,8 @@ void main() {
     for (int i = 0; i < n && !any; ++i) any = beam_e(i, P, l) > 1e-4;
     for (int i = 0; i < ns && !any; ++i) any = street_e(i, P, l) > 1e-4;
     for (int i = 0; i < nb && !any; ++i) any = board_e(i, P, l) > 1e-4;
+    for (int i = 0; i < na && !any; ++i) any = area_e(i, P, l) > 1e-4;
+    for (int i = 0; i < nf && !any; ++i) any = far_e(i, P, l) > 1e-4;
     vec3 tsum = vec3(0.0);   // the lights' tints weighted by their strength
     float esum = 0.0;
     vec3 glint = vec3(0.0);   // weather: the wet ground's mirror of the lamps (added light, frame units)
@@ -164,7 +253,7 @@ void main() {
                 // the board's face, not its back (the fan grazes the face: lit nearly fully from a few degrees)
                 float facing = smoothstep(-0.02, 0.06, ndl) * (0.75 + 0.25 * max(ndl, 0.0));
                 keep *= exp(-e * facing);
-                tsum += e * facing * vec3(1.3, 1.15, 0.95);   // warm, a little above the daytime colour near the fixture
+                tsum += e * facing * bcol[i].rgb;   // warm, a little above the daytime colour near the fixture (1.3, 1.15, 0.95)
                 esum += e * facing;
             }
             for (int i = 0; i < ns; ++i) {
@@ -176,6 +265,25 @@ void main() {
                 tsum += e * facing * scol[i].rgb;
                 esum += e * facing;
                 if (tun.w > 0.0) glint += wet_glint(e, l, N, P) * scol[i].rgb;
+            }
+            for (int i = 0; i < nf; ++i) {   // nightlights5: the far tier
+                float e = far_e(i, P, l);
+                if (e <= 1e-4) continue;
+                float ndl = dot(N, -l);
+                float facing = smoothstep(-0.25, 0.05, ndl) * (0.55 + 0.45 * max(ndl, 0.0));
+                keep *= exp(-e * facing);
+                tsum += e * facing * fcol[i].rgb;
+                esum += e * facing;
+            }
+            for (int i = 0; i < na; ++i) {   // nightlights2: the long lights
+                float e = area_e(i, P, l);
+                if (e <= 1e-4) continue;
+                float ndl = dot(N, -l);
+                float facing = smoothstep(-0.25, 0.05, ndl) * (0.55 + 0.45 * max(ndl, 0.0));
+                keep *= exp(-e * facing);
+                tsum += e * facing * area_tint(i);
+                esum += e * facing;
+                if (tun.w > 0.0) glint += wet_glint(e, l, N, P) * area_tint(i);
             }
         }
     }

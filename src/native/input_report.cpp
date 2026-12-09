@@ -126,9 +126,10 @@ std::array<std::uint8_t, 32> gamepad_sample(const GamepadState& g, const Gamepad
     pedal(g.west, brk, Ds2::Square, 1.0f);
     if (stick_y != 0.0f) s[3] = stick_y_byte(std::clamp(stick_y, -1.0f, 1.0f));
 
-    // the left stick (SDL's y: down positive, as the report's)
+    // the left stick (SDL's y: down positive, as the report's). deadzone (1.4.1): the tuning's zone is the steering's
+    // (driving: this report's); the vertical axis keeps the fixed zone, as the bindings path's
     s[4] = stick_x_byte(stick_axis(g.left_x, z));
-    s[5] = stick_y_byte(stick_axis(g.left_y, z));
+    s[5] = stick_y_byte(stick_axis(g.left_y, kFixedStickZone));
     return s;
 }
 

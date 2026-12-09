@@ -12,7 +12,9 @@
 #   saves-100), EXPLORE_RETAIL (functions run as retail, empty by default; needs a NATIVE_FALLBACK=1 native_play, as
 #   MOVIES=standin does), SHOTS / RENDER_EXTRA (more screenshots /
 #   renderer options), MOVIES=standin (the exploration movie
-#   stand-ins; default: native movies), VBLANKS (the end, default 23400).
+#   stand-ins; default: native movies), VBLANKS (the end, default 23400). The shots draw what the game streamed, culled by
+#   its camera (the golden's pictures); B3_SHOT_WHOLE_TRACK=1 (wfwalls) draws them as the window does (DRAW DISTANCE
+#   Whole track: every unit, culled by the view), for checks of what players see.
 #
 # Verdict (last line): "race_check: PASS ..." when native_play exits 0 at the VBlank limit, one track was loaded, and
 # the race shots (polls 10700 and 11500) show the race with a route and vehicles; else "race_check: FAIL <why>" (a
@@ -35,6 +37,22 @@ SAVES=${SAVES:-}
 # `road_rage_parts = 1`). The log must show the Road Rage taken with its records kept apart (the records word's bit 25,
 # "-loose-parts"; none of it with road_rage_parts = 0).
 XROWS=""
+# SCENARIO=nightroutes (nightlights6, the owner's crash): the racetime scenario's two races (US/C2_V2, then C2_V1: a second
+# track load) at night (B3_NIGHT=1) with a lights file of every kind of texture line (window rects, signs, lamp heads,
+# night opacity) and `generated off`, written into the run's folder. A track load clears the device's resources; the
+# windows' tables kept from the first route named the second route's textures (a null sampler, a crash on its first
+# frame). The verdict: both loads, the file read on each, the second race drawn at night, no crash.
+NIGHTROUTES=0
+if [ "${SCENARIO:-race}" = nightroutes ]; then
+  NIGHTROUTES=1; SCENARIO=racetime
+  mkdir -p "$OUT/nightlights/US"
+  printf '%s\n' '# b3lights 1' 'generated off' \
+    'texture Chgo_UpT_04_Frame = windows rects=0.1,0.1,0.3,0.3;0.5,0.1,0.7,0.3:e;0.1,0.5,0.3,0.7:a signs=0.5,0.5,0.9,0.9' \
+    'texture Chgo_words = neon rects=none signs=0,0,1,1 night_alpha=opaque' \
+    'texture Chgo_GrnLpst_03 = default heads=0.215,0.234,0.405,0.371 lampcolour=sodium' \
+    'texture Chgo_TunLght = default heads=0.14,0.34,0.88,0.66 light=beam' > "$OUT/nightlights/US/C2.lights"
+  export B3_NIGHT=1 B3_NIGHT_LIGHT_FILES_DIR="$OUT/nightlights"
+fi
 if [ "${SCENARIO:-race}" = blinkers ]; then XROWS=blinkers; SCENARIO=race; export B3_TURN_SIGNALS_TEST_PLAYER=1 B3_TURN_SIGNALS_LOG=1; fi
 if [ "${SCENARIO:-race}" = rrparts ]; then XROWS=rrparts; SCENARIO=roadrage; VBLANKS=${VBLANKS:-27000}; fi
 # SCENARIO=trafficcheck (checkfix, tools/native/traffic_check.h): raceopts' path with TRAFFIC Extreme (Down x3, Right x3),
@@ -54,6 +72,70 @@ if [ "${SCENARIO:-race}" = profilename ]; then SAVES=$OUT/emptycard; rm -rf "$SA
 VBL=${VBLANKS:-23400}
 mkdir -p "$OUT/shots" "$OUT/card"
 rm -f "$OUT"/shots/live_*.png   # vu0n: this run's shots only (their hashes are printed)
+# SCENARIO=wttraffic (wttraffic): EXTRAS > WORLD TOUR's TRAFFIC IN WORLD TOUR / TRAFFIC CHECK IN WORLD TOUR through
+# B3NATIVE_WT_TRAFFIC (default "5,2": Extreme, Extreme) on worldtour's path, the race finished by the test: the verdict
+# needs the event's latch ("this event's traffic Extreme, traffic check Extreme"), the traffic check on with World Tour's
+# counting, the race shots fuller than the game's traffic (more than 20 vehicles; plain worldtour: 15), no records kept
+# apart, no records or profile counts skipped, and the profile saved (World Tour's progress and records count)
+WTT=0
+if [ "${SCENARIO:-race}" = wttraffic ]; then
+  WTT=1; SCENARIO=worldtour
+  export B3NATIVE_WT_TRAFFIC=${B3NATIVE_WT_TRAFFIC:-5,2} B3_RACEOPTS_TEST_FINISH=${B3_RACEOPTS_TEST_FINISH:-400} B3_TEST_FINISH_ANY=1
+  VBLANKS=${VBLANKS:-30000}; VBL=$VBLANKS
+fi
+# SCENARIO=wtextra (wtextra, tools/native/extra_cars.h): EXTRAS > EXTRA CARS IN WORLD TOUR. worldtour's path (its first
+# event: a Compact race on the saves-100 card) with a CUSTOM car of COMP donor (WTX_CARS, else a copy of the disc's own
+# PVEH/COMP/CAR7.BGV as COMP/CAR7: a disc folder needed), B3NATIVE_EXTRAS ELIMINATOR + CUSTOM CARS + the row (0x20110000);
+# on SELECT CAR WT_CAR_DOWNS (10: past the class's own driveable cars) to it, the race taken with it and finished by the
+# test (B3_RACEOPTS_TEST_FINISH, B3_TEST_FINISH_ANY): the verdict needs the class's list joined with it, the race's car
+# XCUS/CAR1, its records kept apart (no records, options-extracars), the event counted for the profile, the profile saved,
+# and the card without the extra car's id (either byte order) or "XCUS"
+# WTX_JUNCTION=1 (Fable's review of wtextra): then on through the results and the map to Waterfront's first Crash junction
+# (Marina Mayhem, VBlank ~27500), which never opens SELECT CAR (its car from GetDriverCarID): the junction must load as
+# the game's own race though XCUS/CAR1 is still the remembered car -- one extra car's race in the log, not two (keys
+# timed for WT_CAR_DOWNS=10; to VBlank 29000)
+WTX=0
+if [ "${SCENARIO:-race}" = wtextra ]; then
+  WTX=1; SCENARIO=worldtour
+  if [ -z "${WTX_CARS:-}" ]; then
+    [ -f "$GAME/PVEH/COMP/CAR7.BGV" ] || { echo "race_check: FAIL SCENARIO=wtextra needs a disc folder or WTX_CARS (a cars folder)"; exit 1; }
+    mkdir -p "$OUT/wtcars/COMP"; cp "$GAME/PVEH/COMP/CAR7.BGV" "$OUT/wtcars/COMP/CAR7.BGV"
+  fi
+  export B3_CUSTOM_CARS=${WTX_CARS:-$OUT/wtcars} B3NATIVE_EXTRAS=${B3NATIVE_EXTRAS:-0x20110000}
+  export B3_RACEOPTS_TEST_FINISH=${B3_RACEOPTS_TEST_FINISH:-400} B3_TEST_FINISH_ANY=1
+  WT_CAR_DOWNS=${WT_CAR_DOWNS:-10}; VBLANKS=${VBLANKS:-$([ "${WTX_JUNCTION:-0}" = 1 ] && echo 29000 || echo 34000)}; VBL=$VBLANKS
+  SHOTS=${SHOTS:-10306,11100}
+fi
+# SCENARIO=soundguard (carsound, 1.4.1: the 1.4.0 race-start crashes of issue #38 and a report with a community car
+# pack): car files whose engine sound models name waves their banks lack, made here from the disc folder's own files
+# (nothing kept in the tree), on customseries' path. Two CUSTOM cars of donor SUPR/CAR10, each SUPR/CAR4's file by
+# car.ini: "sg-a" with no banks of its own (#38: extra_cars.h gives it its donor's engine sound models in place of its
+# own) and "sg-b" with copies of the donor's banks as its own (its models kept: sound_guard.h repairs the high model as
+# the race starts); SG_CAR=1 (default) races sg-a, 2 sg-b. And a mod (MODS_DIR $OUT/sgmods) giving each SUPR/CAR1..9 the
+# next one's .BGV (the donor's own left as it is): the rivals' (the donor's class) low models, repaired by sound_guard.
+# The verdict adds those repairs. SG_OFF=1 (with SG_CAR=2 only): the guard off (B3NATIVE_SOUND_GUARD=0, 1.4.0's behaviour):
+# PASS only when the race's start crashes in CGtSoundRealVoice::Start (#38's fault; EXPECT_CRASH below)
+SG=0
+if [ "${SCENARIO:-race}" = soundguard ]; then
+  SG=1; SCENARIO=customseries
+  [ -f "$GAME/PVEH/SUPR/CAR10.BGV" ] || { echo "race_check: FAIL SCENARIO=soundguard needs a disc folder (B3_GAME_DIR, not an image)"; exit 1; }
+  rm -rf "$OUT/sgcars" "$OUT/sgmods"
+  mkdir -p "$OUT/sgcars/sg-a" "$OUT/sgcars/sg-b" "$OUT/sgmods/sg-mismatch/data/PVEH/SUPR"
+  for c in sg-a sg-b; do
+    cp "$GAME/PVEH/SUPR/CAR4.BGV" "$OUT/sgcars/$c/car.bgv"
+    printf 'name = %s\ndonor = SUPR/CAR10\nmodel = car.bgv\n' "$c" > "$OUT/sgcars/$c/car.ini"
+  done
+  cp "$GAME/PVEH/SUPR/CAR10.HWD" "$OUT/sgcars/sg-b/car.hwd"; cp "$GAME/PVEH/SUPR/CAR10.LWD" "$OUT/sgcars/sg-b/car.lwd"
+  printf 'hwd = car.hwd\nlwd = car.lwd\n' >> "$OUT/sgcars/sg-b/car.ini"
+  printf '[mod]\nid = sg-mismatch\nname = sound_guard check\nversion = 1\napi = 1\n' > "$OUT/sgmods/sg-mismatch/mod.ini"
+  for n in $(seq 1 9); do cp "$GAME/PVEH/SUPR/CAR$((n % 9 + 1)).BGV" "$OUT/sgmods/sg-mismatch/data/PVEH/SUPR/CAR$n.BGV"; done
+  export B3_CUSTOM_CARS=$OUT/sgcars
+  MODS=sg-mismatch; MODS_DIR=$OUT/sgmods; CUSTOM_CAR_DOWNS=$(( ${SG_CAR:-1} - 1 ))
+  if [ "${SG_OFF:-0}" = 1 ]; then   # (the high model's fault, at the race's start: sg-b's; the rivals' is not certain to fault)
+    [ "${SG_CAR:-1}" = 2 ] || { echo "race_check: FAIL SG_OFF=1 is for SG_CAR=2 (sg-b, whose high model faults at the race's start)"; exit 1; }
+    export B3NATIVE_SOUND_GUARD=0 EXPECT_CRASH=${EXPECT_CRASH:-Start__17CGtSoundRealVoice}
+  fi
+fi
 [ -x "$NP" ] || { echo "race_check: FAIL no $NP"; exit 1; }
 # iso1: GAME may be the disc image itself (.iso / .bin / .chd, read in place: include/b3asset/discfs.h)
 [ -f "$GAME/SLUS_210.50" ] || [ -f "$GAME" ] || { echo "race_check: FAIL no disc folder or image ($GAME)"; exit 1; }
@@ -232,11 +314,26 @@ if [ "${SCENARIO:-race}" = camroll ]; then
 fi
 # SCENARIO=worldtour (mac5): World Tour (the main menu's first item) instead of Single Event, then Cross every 400 to
 # 21600 (the globe, the event, its intro) and accelerate (the Mac crash of 2026-11-08 entering a World Tour race)
+# WT_CAR_DOWNS=n (wtextra): on World Tour's SELECT CAR (up at ~19130) n Downs 60 VBlanks apart from 19700 before its
+# Cross, everything after moved on by the same (the race's car the class's row n: past its own cars, an extra car)
 if [ "${SCENARIO:-race}" = worldtour ]; then
   K="9000:41:1,9010:41:0"
   for v in $(seq 15500 800 16300); do K="$K,$v:29:1,$((v+10)):29:0"; done
-  for v in $(seq 17900 400 21600); do K="$K,$v:29:1,$((v+10)):29:0"; done
-  K="$K,22000:29:1"
+  WTD=0
+  if [ -n "${WT_CAR_DOWNS:-}" ]; then
+    WTD=$((600 + 60 * WT_CAR_DOWNS))
+    for k in $(seq 1 "$WT_CAR_DOWNS"); do v=$((19640 + 60 * k)); K="$K,$v:81:1,$((v+10)):81:0"; done
+    VBL=${VBLANKS:-$((23400 + WTD))}
+  fi
+  for v in $(seq 17900 400 21600); do [ "$v" -gt 19100 ] && v=$((v + WTD)); K="$K,$v:29:1,$((v+10)):29:0"; done
+  if [ "$WTX" = 1 ] && [ "${WTX_JUNCTION:-0}" = 1 ]; then   # (no accelerator: the results, the points, the map)
+    K="$K,24400:29:1,24410:29:0,26000:29:1,26010:29:0"
+    for v in 26300 26450 26600 26750; do K="$K,$v:79:1,$((v+10)):79:0"; done   # (Right x4: Waterfront)
+    K="$K,27000:29:1,27010:29:0,27500:29:1,27510:29:0"   # (Waterfront; its first event, Marina Mayhem)
+  else
+    K="$K,$((22000 + WTD)):29:1"
+  fi
+  K="$(echo "$K" | tr ',' '\n' | sort -t: -k1,1n | paste -sd, -)"   # (the keys in VBlank order)
 fi
 # SCENARIO=timeattack / roadrage / eliminator / crash (mac5; elim1): SINGLE EVENT > SELECT MODE (RACE, TIME ATTACK, ROAD RAGE,
 # ELIMINATOR, CRASH) with one / two / three / four Downs before the mode's Cross at 19100 (four: 80 VBlanks apart from
@@ -281,6 +378,17 @@ fi
 # RACEOPTS_WANT="t2 l0 r0 d0 m1"; SHIFT UP is U, scancode 24, e.g. EXTRA_KEYS="21000:24:1,21010:24:0")
 # RACEOPTS_WANT: the options the race must take (default "t0 l1 r0 d0"); the verdict also needs the stage's lap count
 # given, the profile and records left alone, and (Traffic Off) the race shots with the six race cars only.
+# SCENARIO=extrascount (extrascount, records_guard.h extras_count): raceopts' race (TRAFFIC Off, LAPS 1: kept apart by
+# default) with EXTRAS COUNT FOR PROGRESS on ($B3NATIVE_EXTRAS_COUNT, default 1), finished by the test, then Crosses to the
+# front end's autosave: the records word counted, no record kinds held back, the profile's totals left to the game, the
+# profile saved (a race kept apart leaves the game nothing to save). B3NATIVE_EXTRAS_COUNT=0: the race kept apart (no save)
+EC=0
+if [ "${SCENARIO:-race}" = extrascount ]; then
+  EC=1; SCENARIO=raceopts; VBLANKS=${VBLANKS:-27600}; VBL=$VBLANKS
+  export B3NATIVE_EXTRAS_COUNT=${B3NATIVE_EXTRAS_COUNT:-1} B3_RACEOPTS_TEST_FINISH=${B3_RACEOPTS_TEST_FINISH:-400} B3_TEST_FINISH_ANY=1
+  ECK=""; for v in $(seq 25000 400 26600); do ECK="$ECK,$v:29:1,$((v+10)):29:0"; done
+  EXTRA_KEYS="${ECK#,}${EXTRA_KEYS:+,$EXTRA_KEYS}"
+fi
 if [ "${SCENARIO:-race}" = raceopts ]; then
   n=${RACEOPTS_MODE:-0}
   D=""; for k in $(seq 1 $n); do [ "$n" = 0 ] && break; v=$((18700 + 100 * k)); D="$D,$v:81:1,$((v+10)):81:0"; done
@@ -347,10 +455,22 @@ fi
 #   multiplayer   MULTIPLAYER (with a second controller, native_play --keys2): the setup pages of ROAD RAGE, TEAM CRUSH,
 #                 DOUBLE IMPACT and PARTY CRASH, CHANGE NAMES, then RACE: options, G1 / G2 SELECT CAR (each player's
 #                 Cross), the split-screen race start (both accelerating)
+#                 MP_RESULTS=1 (gh40): both players' laps completed by the test (B3_RACEOPTS_TEST_FINISH with
+#                 B3_TEST_FINISH_P2), on to RACE RESULTS (shot 18500): the results' car name read as retail
+#                 (results_name_fix.h), no guest read outside RAM, the run to its VBlank limit
 #   partycrash    MULTIPLAYER > PARTY CRASH (one controller, passed round): setup, car, the junction, a crash
+#   teamcrush     issue #28: MULTIPLAYER > TEAM CRUSH (two controllers): Trailer Trash, G1 / G2 SELECT CAR, then every
+#                 1500 VBlanks both players' Continue, Cross and boost held 900 VBlanks and the CRASHBREAKER (E, R2)
+#                 tapped by both: a round's breaker goes off and player 2's pop-up is taken down (1.4.0: a fatal guest
+#                 pointer in func_003A3250, the draft's scene stride). The log must show crash_style_fix's line for
+#                 player 2 and no crash. B3NATIVE_CRASH_STYLE_FIX=0 (the draft's): PASS only when it crashes in
+#                 func_003A3250 (EXPECT_CRASH)
 #   online        ONLINE: the no-adapter message box (string 105; native: no PS2 network adapter, platform_sif.cpp
 #                 sceSifLoadModule) with the port's "Online play is coming soon." (online_message.h), OK; then the main
 #                 menu's SETTINGS row: the PC SETTINGS page opened and closed
+#   textfit       textfit (1.4.1): the online tour's way to PC SETTINGS with B3_TEXT_AUDIT=$OUT/textfit.tsv: every tab, row,
+#                 value and description of the page, the paint panel and the next-start question, in English and every
+#                 imported language, measured with the game's fonts against their boxes; PASS: 0 wider (the file lists them)
 #   ddrewards     DRIVER DETAILS > PROGRESS (4 views), REWARDS (TROPHIES with an award presentation, YOUR GARAGE's car
 #                 pages, SIGNATURE TAKEDOWNS, SPECIAL EVENTS, CRASH HEADLINES)
 #   ddrecords     DRIVER DETAILS > RECORDS (RACING / CRASH / TEAM CRUSH tables), PROFILE (LOAD PROFILE from the card,
@@ -365,6 +485,9 @@ fi
 #                 races / off lines) and Back's restore
 #   crashnav      WORLD TOUR's Crash Nav: the regions, a location, its event list, an ELIMINATOR event driven to its
 #                 end (crashes, eliminated), the results, the BURNOUT POINTS page
+#   crashicons    i19: Crash Nav's SELECT LOCATION with the cursor stepped across the Far East's locations (a shot each),
+#                 then into Dockside (a Crash location): its SELECT EVENT page's map shows the junction's camera icon
+#                 (CRASHICONS_STEPS, default 8)
 #   carselect     SINGLE EVENT > RACE: the car select's series / car pages and the paint (Square: Color), then the race
 #   garagecam     garagecam1 (src/b3replay/garagecam.h): the carselect path's SELECT CAR with a scripted pad
 #                 (B3NATIVE_TEST_PAD=$PAD, default xbox; no buttons of it used: the keys drive the menus): the game's
@@ -395,7 +518,8 @@ fi
 #   customseries  customseries (tools/native/extra_cars.h): trafficseries' path on to CUSTOM (CUSTOM_RIGHTS=9 from the first
 #                 series: TRAFFIC, TRAFFIC SPECIAL, CUSTOM), CUSTOM_CAR_DOWNS (default 1: the second car), B3_CUSTOM_CARS (the
 #                 cars folder, needed: e.g. COMP/CAR2.BGV). The log must show SELECT CAR on CUSTOM and an extra car's race
-#                 (records kept apart, its tuning its donor's)
+#                 (records kept apart, its tuning its donor's). SCENARIO=soundguard (above) is this tour with car files
+#                 whose engine sound models name waves their banks lack (made from the disc folder's own files)
 #   heavyseries   heavyseries (tools/native/heavy_race.h): SINGLE EVENT > RACE (HEAVY_MODE=timeattack / roadrage / eliminator:
 #                 one / two / three Downs on SELECT MODE) with Right x7 on SELECT CAR (to the last series, HEAVYWEIGHTS: the 100 % card
 #                 has them unlocked), HEAVY_CAR_DOWNS (default 10: the City Bus) Downs to a car, the race driven with boost
@@ -425,7 +549,7 @@ fe_keys() {   # fe_keys <vblank>:<scancode> (a 10-VBlank tap) or <vblank>:<scanc
 }
 FE=""
 case "${SCENARIO:-race}" in
-  restart|multiplayer|partycrash|online|ddrewards|ddrecords|ddsettings|eatrax|crashnav|carselect|thumbsweep|carseries|garagecam|crashresults|nfsdemo|racetime|paintsel|heavyseries|trafficseries|customseries|retail) FE=$SCENARIO ;;
+  restart|multiplayer|partycrash|teamcrush|online|textfit|ddrewards|ddrecords|ddsettings|eatrax|crashnav|crashicons|carselect|thumbsweep|carseries|garagecam|crashresults|nfsdemo|racetime|paintsel|heavyseries|trafficseries|customseries|retail) FE=$SCENARIO ;;
 esac
 if [ -n "$FE" ]; then
   K="9000:41:1,9010:41:0,15500:29:1,15510:29:0,16300:29:1,16310:29:0"
@@ -438,7 +562,26 @@ if [ -n "$FE" ]; then
       18800:$DN 19200:$X 20000:$BK 20400:$DN 20800:$X 21600:$BK 22000:$DN 22400:$X 23200:$BK 23600:$DN 24000:$X 24800:$BK \
       25200:$SQ 26000:$BK 26400:$UP 26500:$UP 26600:$UP 26700:$UP 27100:$X 27900:$X 28700:$X 30500:$X 31000:$X:1
     KEYS2=${KEYS2:-29500:29:1,29510:29:0,31000:29:1}
+    if [ "${MP_RESULTS:-0}" = 1 ]; then   # gh40: both players finish, RACE RESULTS (poll 18500)
+      VBL=${VBLANKS:-36000}
+      export B3_RACEOPTS_TEST_FINISH=${B3_RACEOPTS_TEST_FINISH:-200} B3_TEST_FINISH_ANY=1 B3_TEST_FINISH_P2=1
+      FE_SHOTS=${FE_SHOTS:-9400,9800,10600,11400,12200,12750,13750,14250,14500,15500,16000,17000,18500}
+    fi
     FE_SHOTS=${FE_SHOTS:-9400,9800,10600,11400,12200,12750,13750,14250,14500,15500,16000,17000}
+    ;;
+  teamcrush)   # issue #28 (see the list above); the keys timed from the multiplayer tour's front end
+    VBL=${VBLANKS:-33000}
+    fe_keys 17900:$DN 18000:$DN 18300:$X 18800:$DN 18900:$DN 19300:$X 19800:$DN 20200:$X 20800:$X 21400:$X 22000:$X
+    TC2="22600:$X:1,22610:$X:0,23200:$X:1,23210:$X:0"; TCK=""
+    for r in $(seq 23600 1500 $((VBL - 1500))); do   # a round: Continue (both, twice), drive with boost, the breaker tapped
+      TCK="$TCK $r:$X:1 $((r+10)):$X:0 $((r+200)):$X:1 $((r+210)):$X:0 $((r+400)):$X:1 $((r+450)):225:1 $((r+1300)):$X:0 $((r+1300)):225:0"
+      TC2="$TC2,$((r+3)):$X:1,$((r+13)):$X:0,$((r+203)):$X:1,$((r+213)):$X:0,$((r+400)):$X:1,$((r+450)):225:1,$((r+1300)):$X:0,$((r+1300)):225:0"
+      for v in $(seq $((r+500)) 24 $((r+1400))); do TCK="$TCK $v:8:1 $((v+10)):8:0"; TC2="$TC2,$((v+12)):8:1,$((v+22)):8:0"; done
+    done
+    K="$K,$(echo $TCK | tr ' ' '\n' | sort -t: -k1,1n -s | paste -sd, -)"
+    KEYS2=${KEYS2:-$(echo "$TC2" | tr ',' '\n' | sort -t: -k1,1n -s | paste -sd, -)}
+    FE_SHOTS=${FE_SHOTS:-9900,10450,10750,11950}
+    [ "${B3NATIVE_CRASH_STYLE_FIX:-1}" = 0 ] && export EXPECT_CRASH=${EXPECT_CRASH:-func_003A3250}   # (1.4.0's fault: see the list)
     ;;
   partycrash)
     VBL=${VBLANKS:-30000}
@@ -454,6 +597,13 @@ if [ -n "$FE" ]; then
     RS_ANSWER=${RS_ANSWER-20800:$DN}   # (RS_ANSWER= : KEEP, no restart: the box in the shots)
     fe_keys 17900:$DN 18000:$DN 18100:$DN 18200:$DN 18300:$DN 18700:$X 19200:21 19600:$DN 20000:$RT 20400:$BK $RS_ANSWER 21200:$X
     FE_SHOTS=${FE_SHOTS:-9800,10100,10300}
+    ;;
+  textfit)   # textfit (1.4.1): the online tour's way to PC SETTINGS with B3_TEXT_AUDIT: every text of the page in every
+    # language against its box (pcpage.cpp text_audit); the page closed late (the check holds its first frame)
+    VBL=${VBLANKS:-24000}
+    export B3_TEXT_AUDIT=$OUT/textfit.tsv
+    fe_keys 17900:$DN 18000:$DN 18100:$DN 18300:$X 19100:$X 19500:$DN 19600:$DN 20000:$X 23000:$BK
+    FE_SHOTS=${FE_SHOTS:-10400}
     ;;
   online)
     VBL=${VBLANKS:-21600}
@@ -494,6 +644,16 @@ if [ -n "$FE" ]; then
     for k in $(seq 0 43); do fe_keys $((28500 + 40 * k)):$DN; done
     fe_keys 30600:$RT 31000:$BK
     FE_SHOTS=${FE_SHOTS:-10600,11800,12100,12350,12750,13250,14100,15200,15400,16200}
+    ;;
+  crashicons)   # i19: Crash Nav's SELECT LOCATION, the cursor stepped right over the locations (a shot after each step),
+    # then ENTER (CRASHICONS_STEPS steps, default 8) and the location's SELECT EVENT page
+    VBL=${VBLANKS:-25500}
+    KS="17900:$X"; v=18800; for k in $(seq 1 ${CRASHICONS_DOWNS:-2}); do KS="$KS $v:$DN"; v=$((v + 200)); done   # (the region: 2 FAR EAST, 0 USA)
+    KS="$KS 19400:$X"; v=19900; SH=",$(( 19800 / 2 ))"
+    for k in $(seq 1 ${CRASHICONS_STEPS:-8}); do KS="$KS $v:$RT"; SH="$SH,$(( (v + 200) / 2 ))"; v=$((v + 300)); done
+    KS="$KS $((v + 200)):$X"; SH="$SH,$(( (v + 900) / 2 )),$(( (v + 1600) / 2 ))"
+    fe_keys $KS
+    FE_SHOTS=${FE_SHOTS:-${SH#,}}
     ;;
   crashnav)
     VBL=${VBLANKS:-37000}
@@ -571,6 +731,9 @@ if [ -n "$FE" ]; then
     if [ "$FE" = customseries ]; then
       [ -n "${B3_CUSTOM_CARS:-}" ] || { echo "race_check: FAIL SCENARIO=customseries needs B3_CUSTOM_CARS (a cars folder)"; exit 1; }
       FE=trafficseries; CUSTOM=1; TRAFFIC_RIGHTS=${CUSTOM_RIGHTS:-9}; TRAFFIC_CAR_DOWNS=${CUSTOM_CAR_DOWNS:-1}
+      # extrarivals (1.4.1): the race finished by the test (B3_RACEOPTS_TEST_FINISH) and Crosses through the results to the
+      # front end's autosave (the profile update counts the race now; the card is scanned for the car below)
+      export B3_RACEOPTS_TEST_FINISH=${B3_RACEOPTS_TEST_FINISH:-400} B3_TEST_FINISH_ANY=1; HEAVY_WEAVE_END=${HEAVY_WEAVE_END:-25600}
       CDB=$((20700 + 200 * TRAFFIC_RIGHTS + 300))   # (carpacks: CUSTOM 2, 3, ... are more Rights)
     fi
     # trafficseries: Rights to TRAFFIC (TRAFFIC_RIGHTS, default 7 from the first series; 8: TRAFFIC SPECIAL) and TRAFFIC_CAR_DOWNS (default 7: the tuk tuk)
@@ -579,12 +742,14 @@ if [ -n "$FE" ]; then
     RTS=""; for k in $(seq 1 "$([ "$FE" = trafficseries ] && echo "${TRAFFIC_RIGHTS:-7}" || echo 6)"); do RTS="$RTS $((20700 + 200 * k)):$RT"; done
     MD=""; [ "${HEAVY_MODE:-race}" = timeattack ] && MD="18800:$DN"; [ "${HEAVY_MODE:-race}" = roadrage ] && MD="18800:$DN 18900:$DN"
     [ "${HEAVY_MODE:-race}" = eliminator ] && MD="18800:$DN 18900:$DN 19000:$DN"
+    [ "${HEAVY_MODE:-race}" = crash ] && MD="18760:$DN 18840:$DN 18920:$DN 19000:$DN"   # (tallcam: the game's own heavyweights in a Crash junction)
     CD=""; for k in $(seq 1 "${HEAVY_CAR_DOWNS:-10}"); do CD="$CD $((CDB + ${CUSTOM_DOWN_GAP:-60} * k)):$DN"; done   # (carpacks: CUSTOM_DOWN_GAP, down a page of 20)
     # HEAVY_OPTS_KEYS: SELECT OPTIONS keys before its Continue at 19900 (raceopts' rows), e.g. TRAFFIC Off:
     # "19500:81 19550:81 19600:81 19650:80 19700:80"
     fe_keys 17900:$DN 18300:$X $MD 19100:$X ${HEAVY_OPTS_KEYS:-} 19900:$X $RTS \
       $CD 23700:$X 24500:$X 24600:$X:1 25200:225:1
     for v in $(seq 25400 300 $((${HEAVY_WEAVE_END:-$VBL} - 300))); do K="$K,$v:80:1,$((v+40)):80:0,$((v+150)):79:1,$((v+190)):79:0"; done
+    if [ "${CUSTOM:-0}" = 1 ]; then for v in $(seq 26000 400 26800); do K="$K,$v:$X:1,$((v+10)):$X:0"; done; fi   # (extrarivals)
     FE_SHOTS=${FE_SHOTS:-11000,11250,11800,13000,14000}
     ;;
   paintsel)   # paintsel: P = CAR PAINT PANEL (scancode 19); Backspace closes the panel (Back); V = Square (the game's colour)
@@ -891,6 +1056,17 @@ RC=$?
 why=""
 [ "$RC" = 0 ] || why="native_play exit $RC"
 grep -q '^crash:' "$LOG" && why="${why:+$why; }crash: $(grep -m1 '^crash: \(signal\|exception\|uncaught\)' "$LOG" | cut -c1-200)"
+# EXPECT_CRASH=<grep pattern> (a check's own proof that it reaches a fault a fix removes: SCENARIO=soundguard with SG_OFF=1,
+# SCENARIO=teamcrush with B3NATIVE_CRASH_STYLE_FIX=0 set it): PASS when the run crashed and its crash lines match the
+# pattern, FAIL when it did not crash or crashed elsewhere
+if [ -n "${EXPECT_CRASH:-}" ]; then
+  if grep -q '^crash:' "$LOG" && grep '^crash: \|^fatal' "$LOG" | grep -q -- "$EXPECT_CRASH"; then
+    echo "race_check: PASS the expected crash ($EXPECT_CRASH): $(grep -m1 '^crash: \(signal\|exception\)' "$LOG" | cut -c1-160) (log $LOG)"
+    exit 0
+  fi
+  echo "race_check: FAIL expected a crash matching $EXPECT_CRASH: ${why:-the run did not crash} (log $LOG)"
+  exit 1
+fi
 # nofallback1: a function with no native version (no fallback in this build, or STRICT=1) stopped the game
 grep -q '^native_play: STOPPED:' "$LOG" && why="${why:+$why; }stopped: no native code for $(sed -n 's/^native_play: STOPPED: the game called \(.*\), which has no native code.*/\1/p' "$LOG" | head -1 | cut -c1-160)"
 grep -q 'ended after .* virtual VBlanks\|VBlank limit' "$LOG" || why="${why:+$why; }no VBlank limit reached"
@@ -952,6 +1128,41 @@ if [ "${SCENARIO:-race}" = crashbreaker ] || [ "${SCENARIO:-race}" = mirror ]; t
     fi
   fi
 fi
+if [ "$WTT" = 1 ]; then   # wttraffic (above)
+  grep -q "World Tour: this event's traffic Extreme, traffic check Extreme" "$LOG" || why="${why:+$why; }the event did not take its traffic / traffic check"
+  grep -q 'traffic_check: TRAFFIC CHECKING in this race: Extreme (World Tour: its records and progress count)' "$LOG" || why="${why:+$why; }no World Tour traffic check"
+  NV=$(grep -oE 'shot poll (10700|11500) .* race, route .*, [0-9]+ vehicles' "$LOG" | grep -oE '[0-9]+ vehicles' | awk '{print $1}' | sort -n | tail -1)
+  [ "${NV:-0}" -gt 20 ] || why="${why:+$why; }the race's traffic not Extreme (${NV:-no} vehicles in a race shot)"
+  grep -q 'records word [0-9A-Fa-f]* (options' "$LOG" && why="${why:+$why; }records kept apart"
+  grep -qE 'not written|left as they were' "$LOG" && why="${why:+$why; }records or the profile's counts skipped"
+  grep -q '\[save\] profile 1 saved' "$LOG" || why="${why:+$why; }the profile not saved after the event"
+  GOPT="${GOPT:-}; TRAFFIC / TRAFFIC CHECK IN WORLD TOUR: Extreme / Extreme, ${NV:-?} vehicles, records and progress counted"
+fi
+if [ "$WTX" = 1 ]; then   # wtextra (above)
+  grep -q 'extra_cars: the vehicle list: [0-9]* entries (the disc.s [0-9]* and [0-9]* extra: XCUS/CAR1' "$LOG" || why="${why:+$why; }World Tour's SELECT CAR did not join the class's extra car"
+  grep -q 'extra_cars: World Tour: car 0 of the race: XCUS/CAR1' "$LOG" || why="${why:+$why; }the race did not take the extra car"
+  grep -q 'records word [0-9a-f]* (options-extracars)' "$LOG" || why="${why:+$why; }its records not kept apart (options-extracars)"
+  grep -q "extra_cars: an extra car's race: no records kept" "$LOG" || why="${why:+$why; }the game's records not left alone"
+  grep -q "extra_cars: World Tour: an extra car's event counts for the profile" "$LOG" || why="${why:+$why; }the event did not count for the profile"
+  grep -q '\[save\] profile 1 saved' "$LOG" || why="${why:+$why; }the profile not saved after the event"
+  if ! python3 -I - "$OUT/card" <<'PY'
+import os, struct, sys
+ids = [struct.pack(o, 0xd3da702d78eb4000) for o in ('<Q', '>Q')] + [b'XCUS', b'xcus']   # XCUS/CAR1's GtID
+bad = [os.path.join(d, f) for d, _, fs in os.walk(sys.argv[1]) for f in fs
+       if any(p in open(os.path.join(d, f), 'rb').read() for p in ids)]
+print("\n".join(bad))
+sys.exit(1 if bad else 0)
+PY
+  then why="${why:+$why; }the extra car's id is on the card"; fi
+  GOPT="${GOPT:-}; EXTRA CARS IN WORLD TOUR: XCUS/CAR1 raced in a Compact event, records apart, the event counted, the card clean"
+  if [ "${WTX_JUNCTION:-0}" = 1 ]; then
+    grep -q 'movie tracks.Waterfr3.m2v' "$LOG" || why="${why:+$why; }Waterfront not reached"
+    [ "$(grep -c 'loading screen up (kind 2)' "$LOG")" -ge 2 ] || why="${why:+$why; }the Crash junction not loaded"
+    [ "$(grep -c "extra_cars: an extra car's race: records kept apart" "$LOG")" = 1 ] || why="${why:+$why; }the Crash junction taken as an extra car's race"
+    [ "$(grep -c 'extra_cars: World Tour: car 0 of the race' "$LOG")" = 1 ] || why="${why:+$why; }the extra car joined the Crash junction"
+    GOPT="$GOPT; then Waterfront's Crash junction as the game's (its own car)"
+  fi
+fi
 RUMB=""
 if [ "${RUMBLE:-0}" = 1 ]; then   # rumble1: acknowledging from the start, the requests counted at the end
   grep -q 'native_play: VBlank [0-9]*: rumble on' "$LOG" || why="${why:+$why; }rumble not on"
@@ -973,10 +1184,24 @@ if [ -n "$FE" ]; then   # fe1: the front-end tours' verdict (no race needed)
   RACE=$(grep -cE 'b3live\] shot poll [0-9]+ .* race, (split screen, )?route .*[1-9][0-9]* vehicles' "$LOG")
   SPLIT=$(grep -c 'b3live\] shot poll [0-9]* .* race, split screen, route' "$LOG")
   case $FE in
+  teamcrush)   # issue #28: player 2's Crashbreaker pop-up taken down in its own scene, no crash
+    grep -q 'a second controller (port 2)' "$LOG" || why="${why:+$why; }no second controller"
+    [ "$SPLIT" -ge 1 ] || why="${why:+$why; }no split-screen shot"
+    TCF=$(grep -c "crash_style_fix: player 2's CRASHBREAKER pop-up taken down" "$LOG")
+    [ "$TCF" -ge 1 ] || why="${why:+$why; }player 2's Crashbreaker pop-up never taken down (no crash_style_fix line)"
+    EATX="; player 2's pop-up taken down $TCF time(s)" ;;
   multiplayer)
     grep -q 'a second controller (port 2)' "$LOG" || why="${why:+$why; }no second controller"
     [ "${TL:-0}" = 1 ] || why="${why:+$why; }track loads ${TL:-0}, not 1"
-    [ "$SPLIT" -ge 2 ] || why="${why:+$why; }split-screen race shots $SPLIT, not 2 or more" ;;
+    [ "$SPLIT" -ge 2 ] || why="${why:+$why; }split-screen race shots $SPLIT, not 2 or more"
+    if [ "${MP_RESULTS:-0}" = 1 ]; then   # gh40
+      for w in "the player's" "player 2's"; do
+        grep -q "race_options: TEST: $w lap [0-9]* completed by the test (laps [0-9]*, finish state 1)" "$LOG" || why="${why:+$why; }$w race not finished"
+      done
+      grep -q 'results_name_fix: the results. car name of player [12] read as retail' "$LOG" || why="${why:+$why; }the results' car name not read as retail"
+      grep -q 'outside RAM' "$LOG" && why="${why:+$why; }a guest read outside RAM"
+      EATX="; both players finished, RACE RESULTS shown (the car name read as retail)"
+    fi ;;
   trafficseries)   # trafficseries: SELECT CAR on TRAFFIC, a traffic vehicle's race with its records kept apart
     if [ "${CUSTOM:-0}" = 1 ]; then   # customseries: SELECT CAR on CUSTOM, an extra car's race (records apart, the donor's tuning)
     [ "${TL:-0}" -ge 1 ] || why="${why:+$why; }no track load"
@@ -984,7 +1209,41 @@ if [ -n "$FE" ]; then   # fe1: the front-end tours' verdict (no race needed)
     grep -Eq 'extra_cars: SELECT CAR shows (CUSTOM|BETA)' "$LOG" || why="${why:+$why; }SELECT CAR never on CUSTOM"
     grep -q 'extra_cars: an extra car.s race: records kept apart' "$LOG" || why="${why:+$why; }no extra car's race"
     grep -Eq 'extra_cars: ../Export/ValueDB/VehiclePhysics/X(CUS|BET)CAR[0-9]*.cfg registers as' "$LOG" || why="${why:+$why; }its tuning not its donor's"
-    EATX="; $(grep -Eo 'SELECT CAR shows (CUSTOM|BETA), car [0-9]* \([^)]*\)' "$LOG" | tail -1), $(grep -m1 -Eo 'car 0 of the race: X(CUS|BET)/CAR[0-9]*, [^ ]*' "$LOG")"
+    # extrarivals: the rivals of the donor's class (1.4.0: always Compacts), the race counted for the profile, the profile
+    # saved, and the card without the car's GtID (either byte order) or its "XCUS" / "XBET" name
+    RV=$(grep -m1 -Eo 'the rivals of an extra car: race cars of class [0-9]+ \([A-Z]+/CAR[0-9]+, donor [A-Z]+' "$LOG")
+    DC=$(echo "$RV" | grep -Eo 'donor [A-Z]{4}' | cut -c7-); RC=$(echo "$RV" | grep -Eo 'class [0-9]+' | cut -c7-)
+    WANT=$(echo "COMP MSCL CUPE SPRT SUPR HSPC HEVY" | tr ' ' '\n' | grep -nx "${DC:-none}" | cut -d: -f1)
+    [ -n "$RV" ] && [ -n "$WANT" ] && [ "$RC" = $((WANT - 1)) ] || why="${why:+$why; }the rivals not of the donor's class (${RV:-no rivals line})"
+    grep -q "extra_cars: SINGLE EVENT: an extra car's race counts for the profile" "$LOG" || why="${why:+$why; }the race did not count for the profile"
+    grep -q '\[save\] profile 1 saved' "$LOG" || why="${why:+$why; }the profile not saved after the race"
+    XID=$(grep -m1 -Eo "an extra car's race: records kept apart \(car [0-9a-f]+" "$LOG" | grep -Eo '[0-9a-f]+$')
+    if [ -n "$XID" ] && ! python3 -I - "$OUT/card" "$XID" <<'PY'
+import os, struct, sys
+x = int(sys.argv[2], 16)
+ids = [struct.pack(o, x) for o in ('<Q', '>Q')] + [b'XCUS', b'xcus', b'XBET', b'xbet']
+bad = [os.path.join(d, f) for d, _, fs in os.walk(sys.argv[1]) for f in fs
+       if any(p in open(os.path.join(d, f), 'rb').read() for p in ids)]
+print("\n".join(bad))
+sys.exit(1 if bad else 0)
+PY
+    then why="${why:+$why; }the extra car's id is on the card"; fi
+    EATX="; $(grep -Eo 'SELECT CAR shows (CUSTOM|BETA), car [0-9]* \([^)]*\)' "$LOG" | tail -1), $(grep -m1 -Eo 'car 0 of the race: X(CUS|BET)/CAR[0-9]*, [^ ]*' "$LOG"); rivals of class ${RC:-?} (donor ${DC:-?}), counted, card clean"
+    if [ "$SG" = 1 ]; then   # soundguard: the player's car's engine models (swapped or repaired), a rival's low model repaired
+      SGH=$(grep -c 'sound_guard: car XCUSCAR[0-9]*: engine wave .* not in its high bank' "$LOG")
+      SGL=$(grep -c 'sound_guard: car SUPRCAR[0-9]*: engine wave .* not in its low bank' "$LOG")
+      SGV=$(grep -c 'sound_guard: a .* voice started with no wave' "$LOG")
+      SGS=$(grep -c "extra_cars: sg-a/car.ini: SUPRCAR10's engine sound models in place of its own" "$LOG")   # (also on sg-b's way)
+      if [ "${SG_CAR:-1}" = 1 ]; then
+        [ "$SGS" -ge 1 ] || why="${why:+$why; }sg-a not given its donor's engine sound models"
+        [ "$SGH" = 0 ] || why="${why:+$why; }sg-a's high model still repaired by the guard ($SGH waves)"
+      else
+        ! grep -q "extra_cars: sg-b/car.ini: SUPRCAR10's engine sound models in place" "$LOG" || why="${why:+$why; }sg-b's own models swapped though it has banks"
+        [ "$SGH" -ge 1 ] || why="${why:+$why; }sg-b's high model not repaired (no sound_guard line for its car)"
+      fi
+      [ "$SGL" -ge 1 ] || why="${why:+$why; }no rival's low model repaired (no sound_guard line for a SUPR car)"
+      EATX="$EATX; carsound: donor's models in place $SGS, sound_guard $SGH high / $SGL low waves replaced, $SGV voices without a wave"
+    fi
     else
     [ "${TL:-0}" -ge 1 ] || why="${why:+$why; }no track load"
     [ "$RACE" -ge 1 ] || why="${why:+$why; }no race shot"
@@ -1091,6 +1350,14 @@ PY
   racetime)   # todrace: held back (1.3.x): no label, the presses ignored, the races by day; the row (B3_RACE_TIME_ROW=1):
     # Night on SELECT OPTIONS, the race at night, the main menu's reset, the next race by day -- no label either way
     [ "${TL:-0}" -ge 2 ] || why="${why:+$why; }track loads ${TL:-0}, not 2"
+    if [ "$NIGHTROUTES" = 1 ]; then   # (nightroutes: the lights file on both loads, the second race at night; its own verdict)
+      LF=$(grep -c '\[b3night\] lights file .*nightlights/US/C2.lights: .* generated lights off' "$LOG")
+      [ "$LF" -ge 2 ] || why="${why:+$why; }the lights file read $LF times, not 2"
+      grep -q '\[b3night\] lamp heads Chgo_TunLght: [1-9]' "$LOG" || why="${why:+$why; }no lamp heads on Chgo_TunLght"
+      grep -q "shot poll 18300: drawn at night" "$LOG" || why="${why:+$why; }the second race's shot 18300 not at night"
+      [ -z "$why" ] && { echo "race_check: PASS nightroutes: two night routes with a lights file ($LF reads), no crash"; exit 0; }
+      echo "race_check: FAIL nightroutes: $why"; exit 1
+    fi
     [ "$RACE" -ge 4 ] || why="${why:+$why; }race shots $RACE, not 4"
     TP=$(grep -c '\[b3pad\] time of day: a press' "$LOG")
     [ "$TP" = 0 ] || why="${why:+$why; }$TP time of day presses taken, not 0"
@@ -1151,6 +1418,14 @@ PY
     echo "$SER" | awk '{ok = 0; for (i = 1; i + 4 <= NF; ++i) if ($(i+1) == $i + 1 && $(i+2) == $i + 2 && $(i+3) == $i + 1 && $(i+4) == $i + 2) ok = 1; exit !ok}' ||
       why="${why:+$why; }the carousel's series '${SER}', not s s+1 s+2 s+1 s+2"
     grep -q '\[prompts\] car series: .* L1 / R1 drawn beside the series arrows' "$LOG" || why="${why:+$why; }no glyphs drawn" ;;
+  textfit)   # every text fits its box in English and at least one imported language (TEXTFIT_LANGS, default 2)
+    tl=$(grep -o '\[textfit\] [0-9]* texts checked in [0-9]* languages: [0-9]* wider' "$LOG" | head -1)
+    if [ -z "$tl" ]; then why="${why:+$why; }the text check did not run (no PC SETTINGS page drawn)"
+    else
+      nl=$(echo "$tl" | sed 's/.* in \([0-9]*\) languages.*/\1/'); nw=$(echo "$tl" | sed 's/.*: \([0-9]*\) wider/\1/')
+      [ "$nl" -ge "${TEXTFIT_LANGS:-2}" ] || why="${why:+$why; }only $nl language(s) checked (import the languages: the launcher's IMPORT LANGUAGES)"
+      [ "$nw" = 0 ] || why="${why:+$why; }$nw texts wider than their box ($OUT/textfit.tsv)"
+    fi ;;
   online)
     grep -q 'string_log: VBlank [0-9]*: string 105 ' "$LOG" || why="${why:+$why; }the no-adapter message (string 105) not shown"
     [ "${B3NATIVE_ONLINE_MESSAGE:-1}" = 0 ] || grep -q "online_message: string 105 (no network adapter) answered with the port's text" "$LOG" ||
@@ -1187,10 +1462,13 @@ if [ "${SCENARIO:-race}" = profilename ]; then   # mac5: no race in this one
   if [ -z "$why" ]; then echo "race_check: PASS profile created on a fresh card by mouse and typing${VU0:+; $VU0} (log $LOG)"; exit 0; fi
   echo "race_check: FAIL $why (log $LOG)"; exit 1
 fi
-grep -q ' 1 track loads' "$LOG" || why="${why:+$why; }no track load"
+NTL=1; [ "$WTX" = 1 ] && [ "${WTX_JUNCTION:-0}" = 1 ] && NTL=2   # (wtextra's junction: the race's and the junction's)
+grep -q " $NTL track loads" "$LOG" || why="${why:+$why; }no track load"
 RACE=$(grep -cE 'b3live\] shot poll (10700|11500) .* race, route .*[1-9][0-9]* vehicles' "$LOG")   # mac5: the two race shots only (SHOTS adds others)
 # morerivalselim: its race starts ~2600 VBlanks later (RACE's page, Back, ELIMINATOR's page): its own shots (MR_SHOTS)
 [ "${SCENARIO:-race}" = morerivalselim ] && RACE=$(grep -cE 'b3live\] shot poll (12000|12400) .* race, route .*[1-9][0-9]* vehicles' "$LOG")
+# wtextra: its race later (SELECT CAR's Downs) and shorter (the test's finish): 11100 and 11500
+[ "$WTX" = 1 ] && RACE=$(grep -cE 'b3live\] shot poll (11100|11500) .* race, route .*[1-9][0-9]* vehicles' "$LOG")
 [ "$RACE" = 2 ] || why="${why:+$why; }race shots $RACE of 2"
 RATE=$(grep -E 'native_play: VBlank [0-9]+:' "$LOG" | tail -3 | awk '{s+=$4} END {if (NR) printf "%.1f", s/NR}')
 ROUTE=$(grep -m1 -o 'race, route [^,]*' "$LOG" | sed 's|.*TRACKS/||')
@@ -1425,7 +1703,19 @@ ROPT=""
 if [ "${SCENARIO:-race}" = raceopts ]; then   # raceopts: the page's options taken by the race
   W=${RACEOPTS_WANT:-t0 l1 r0 d0}
   # (RACEOPTS_WANT may give the code's first fields only: options3's longer codes after them)
-  grep -q "native_play: VBlank [0-9]*: race options: the race takes $W[ a-z0-9]*: records kept apart" "$LOG" || why="${why:+$why; }the race did not take $W"
+  grep -qE "native_play: VBlank [0-9]*: race options: the race takes $W[ a-z0-9]*: (records kept apart|counted \(EXTRAS COUNT FOR PROGRESS\))" "$LOG" || why="${why:+$why; }the race did not take $W"
+  if [ "$EC" = 1 ]; then   # extrascount (above)
+    if [ "$B3NATIVE_EXTRAS_COUNT" = 1 ]; then
+      grep -q 'records word 8[0-9A-F]*8[0-9A-F]* (counted as the game.s own: EXTRAS COUNT FOR PROGRESS)' "$LOG" || why="${why:+$why; }the records word not counted"
+      grep -qE 'not written|left as they were' "$LOG" && why="${why:+$why; }records or the profile's counts held back"
+      grep -q '\[save\] profile 1 saved' "$LOG" || why="${why:+$why; }the profile not saved (the race did not count)"
+      ROPT_EC="; EXTRAS COUNT FOR PROGRESS on: the race counted, records written, the profile saved"
+    else
+      grep -q "the record kinds [0-9]* not written" "$LOG" || why="${why:+$why; }the records not held back with the row off"
+      grep -q '\[save\] profile 1 saved' "$LOG" && why="${why:+$why; }the profile saved with the row off"
+      ROPT_EC="; EXTRAS COUNT FOR PROGRESS off: kept apart, nothing saved"
+    fi
+  fi
   SE=$(grep -m1 -o 'race options: a SINGLE EVENT stage (mode [0-9], [0-9]* AI cars, options [^)]*)' "$LOG")
   [ -n "$SE" ] || why="${why:+$why; }no Single Event stage logged"
   L=$(echo "$W" | sed 's/.* l\([0-9]*\) .*/\1/')
@@ -1448,7 +1738,7 @@ if [ "${SCENARIO:-race}" = raceopts ]; then   # raceopts: the page's options tak
     grep -q 'single_eliminator: TIMED ELIMINATION at 24.00 s of race time' "$LOG" || why="${why:+$why; }no timed elimination at 24 s"
     grep -q 'single_eliminator: timed elimination 1: car' "$LOG" || why="${why:+$why; }no car put out by the timer" ;;
   esac
-  ROPT="; race options $W (${SE#race options: })$(grep -m1 -o "the race's laps [0-9]* (the track's [0-9]*)" "$LOG" | sed 's/^/; /')"
+  ROPT="; race options $W (${SE#race options: })$(grep -m1 -o "the race's laps [0-9]* (the track's [0-9]*)" "$LOG" | sed 's/^/; /')${ROPT_EC:-}"
 fi
 if [ "${SCENARIO:-race}" = morerivalselim ]; then   # an Eliminator after RACE's RIVALS 7: the game's frame
   grep -q 'single_eliminator: the race is an ELIMINATOR' "$LOG" || why="${why:+$why; }no ELIMINATOR race"

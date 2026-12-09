@@ -74,6 +74,7 @@ struct TextureLevel { int w = 0, h = 0; const std::uint8_t* rgba = nullptr; int 
 using BufferId = std::uint32_t;
 using TextureId = std::uint32_t;
 constexpr std::uint32_t kNone = 0xFFFFFFFFu;
+constexpr float kSolidBlendShare = 0.85f;   // lampleak: DrawItem::solid_blend's share of nearly opaque texels
 
 // How a draw is shaded. kSimple: tint x vertex colour x texture with an optional N.L light (cars, legacy). kTrack: the
 // game's track model (docs/native-renderer.md §11): the track VU1 programs' per-vertex math (types 0/6, 1 specular
@@ -149,6 +150,10 @@ struct DrawItem {
     std::uint32_t gs_test = 0;                   // GS TEST_1 of the material (alpha test)
     bool textured = true;                        // false: the GS takes the vertex colour as is
     float blend_fix = -1.0f;                     // >= 0: blend by this constant (GS ALPHA with C = FIX), not by As
+    // lampleak (the owner's AS/C2 car park: its columns, a blended texture, lit through by the lamps inside): a blended
+    // track draw whose texture is nearly opaque (kSolidBlendShare of its texels 0.75 alpha or more, the draw's tint not
+    // faded) -- with the night lights' spot pass on, it goes into the depth those lights read, as an opaque draw does
+    bool solid_blend = false;
     bool cull = false;                           // back faces culled (CCW front, right-handed view)
     float uv_scroll = 0.0f;                      // added to u (material flag 0x200)
     // Post-fog stage (crash2, §12.9): CB3World::Render draws CB3GameData::Draw's B3Im3d objects after the fog pass. Such
@@ -176,6 +181,17 @@ struct DrawItem {
     // glass bright and warm, the rest a warm wash). 0: none. Ignored by day.
     std::uint8_t night_emissive = 0;
     std::uint8_t night_mean = 0, night_cols = 0, night_rows = 0;
+    // nightlights4 (windows, the lights files): the facade's windows -- lit share (0: the game's 42 %, else /255), level
+    // (0: x1, else /64), the pattern's seed (0: the game's own), tint (0 the game's mix, 1 warm, 2 neutral, 3 cool, 4
+    // night_tint_rgb / 255 x 4), and its id in FrameParams::Night's window table (0: no cells by hand)
+    std::uint8_t night_lit = 0, night_level = 0, night_tint = 0;
+    std::uint8_t night_tint_rgb[3] = {64, 64, 64};
+    std::uint16_t night_seed = 0, night_win = 0;
+    std::uint32_t night_rect_first = 0;   // nightlights6: its texture's block in Night::win_rects (b3night::WindowTable)
+    std::uint16_t night_rect_count = 0;   // its windows there (0 and no signs: none, the grid)
+    std::uint16_t night_sign_count = 0;
+    std::uint8_t night_alpha = 0;         // nightlights6: its opacity at night (0 as by day, 255 opaque, else its alpha x n / 32)   // nightlights6: its signs, after its windows in Night::win_rects (self-lit)
+    std::uint8_t night_sign_level = 0;   // their brightness x32 (0: 1); a whole-texture sign's (kind panel) too
     // TUNNEL LIGHTS (nightfix §35.4): 1 a tunnel or underpass light fitting; by day with FrameParams::day_glow its bright
     // texels are drawn once more, brighter (an emissive boost, as the Xbox version's tunnel lights); xboxglow (§35.5): 2 a
     // lamp outside the tunnels (street lamps, lit signs, traffic lights): its glow mask only, no day glow (TUNNEL LIGHTS'
@@ -244,23 +260,43 @@ struct DrawItem {
 // took the whole specular colour: a white sky wherever there were clouds. From the draw's own mask, not its shading.
 inline bool keeps_frame_alpha(const DrawItem& it) { return it.frame_alpha_masked && it.blend == Blend::kAlpha; }
 
+// windowtint (WINDOW LIGHT COLOUR): the window tint emissive.frag takes for a draw (0 mixed, 1 warm, 2 neutral, 3 cool, 4
+// its own RGB) under the frame's override `win_tint` (FrameParams::Night: -1 none): the override wins, except over a
+// custom RGB tint -- unless that RGB is one of the presets' (the grid's or the drawn windows' warm / neutral / cool, in
+// the 1/64 steps the draw keeps)
+inline int window_tint(int win_tint, int tint, const std::uint8_t rgb[3]) {
+    if (win_tint < 0 || win_tint > 3) return tint;
+    if (tint != 4) return win_tint;
+    static const float kPreset[6][3] = {{1.0f, 0.78f, 0.48f}, {1.0f, 0.92f, 0.76f}, {0.74f, 0.86f, 1.0f},   // (the grid's)
+                                        {1.0f, 0.72f, 0.4f}, {1.0f, 0.9f, 0.72f}, {0.78f, 0.9f, 1.0f}};    // (the drawn windows')
+    for (const auto& p : kPreset) {
+        bool same = true;
+        for (int k = 0; k < 3; ++k) {
+            const int q = int(p[k] * 64.0f + 0.5f);
+            same = same && (int(rgb[k]) - q <= 1 && q - int(rgb[k]) <= 1);
+        }
+        if (same) return win_tint;
+    }
+    return tint;
+}
+
 // The enhanced car reflections' look (docs/car-look.md; b3replay's carlook.h edits it live). Presentation only. The defaults
 // are the shipped look; the same numbers are the hard-coded block carlook.cpp checks against (tests/test_carlook.cpp).
 struct CarLook {
     float strength = 0.5f;          // the gloss layer's strength (0: no gloss; the paint's colour floor stays)
     float fresnel_power = 4.0f;    // paint / glass weight ~ floor + (1 - floor) (1 - n.v)^power
     float fresnel_floor = 0.10f;   // the face-on gloss
-    float paint_gain = 1.6f;       // the brightness of the reflection on the paint (the clearcoat contrast)
+    float paint_gain = 1.2f;       // the brightness of the reflection on the paint (the clearcoat contrast; issue #24: was 1.6)
     float paint_darken = 0.0f;     // how much the paint darkens where it mirrors the ground (0: the game's colour is never scaled away)
     float glint_size = 1.0f;       // the sun glint's size
-    float glint_gain = 1.5f;       // and its intensity
+    float glint_gain = 0.8f;       // and its intensity (issue #24: was 1.5, hard white bands)
     float sky_gain = 0.9f;         // the sky's clouds in the reflection
     float horizon_gain = 0.8f;     // the bright haze hugging the horizon line
     float ground_level = 0.05f;    // the brightness of the ground below the horizon
     float haze = 0.0f;             // a uniform veil added to the environment (off)
     float glass_weight = 0.30f;    // glass: the reflection's weight face-on
     float glass_fresnel = 0.65f;   // and its growth to the edges
-    float glass_gain = 1.8f;       // the brightness of the sky in the glass
+    float glass_gain = 1.3f;       // the brightness of the sky in the glass (issue #24: was 1.8, white-looking windows)
     float glass_darken = 0.45f;    // how much darker the glass itself goes
     float rim = 0.20f;             // the bright rim of the glass at the edges
     float colour_keep = 1.0f;      // 1: the reflection takes the paint's own colour (never tints); 0: the sky's colour
@@ -445,7 +481,13 @@ struct FrameParams {
         // nearest in view each frame; in the spot pass a pool of light under each (a downward cone, faded out by
         // street_range), the pre-grade colour brought back tinted `colour` (sodium orange or warm white by region)
         // gain 0..1 (the fade at the cap), scale: the pool's d0 and fade distances x this (the lamp's height, nightfix)
-        struct Street { float pos[3] = {0, 0, 0}, colour[3] = {1, 1, 1}, gain = 1, scale = 1; };
+        // (nightlights2: the lights file's lamps may turn their pool: dir its axis, cone the cos of its inner / outer
+        // angle from it; cone[1] 0: street_shape's, straight down)
+        // (nightlights3: a lamp with a lens -- a rectangular head -- lights from the lens' point nearest each pixel: lens_u /
+        // lens_v its half extents as vectors; 0: a point, as before)
+        struct Street { float pos[3] = {0, 0, 0}, colour[3] = {1, 1, 1}, gain = 1, scale = 1, dir[3] = {0, -1, 0}, cone[2] = {0, 0},
+                        lens_u[3] = {0, 0, 0}, lens_v[3] = {0, 0, 0};
+                        std::uint8_t square = 0; };   // (nightwin2: the pool a square in the lens' shape, widening with the drop)
         static constexpr int kMaxStreet = 32;
         int streets = 0;
         Street street[kMaxStreet];
@@ -454,12 +496,37 @@ struct FrameParams {
         // Billboard floodlights (nightfix): fixtures 1 m in front of a front-lit board's bottom edge, aimed up at it; in the
         // spot pass a cone along `axis` (cos inner / outer in board_shape), the falloff 1 / (1 + (d / (0.6 size))^2)
         // faded out by 1.5 size (size: the board's height), the pre-grade colour brought back tinted `board_light`
-        struct Board { float pos[3] = {0, 0, 0}, axis[3] = {0, 1, 0}, size = 4, gain = 1; };
+        // (nightlights2: cone the cos of its inner / outer half angle, cone[1] 0: board_shape's; colour its tint over the
+        // pre-grade colour, colour[0] < 0: the warm default)
+        struct Board { float pos[3] = {0, 0, 0}, axis[3] = {0, 1, 0}, size = 4, gain = 1, cone[2] = {0, 0}, colour[3] = {-1, -1, -1}; };
         static constexpr int kMaxBoard = 16;
         int boards = 0;
         Board board_lamp[kMaxBoard];
         // (owner, round 3d: a narrow fan from each fixture, 7 / 17 degrees, gain 7: bright fans up the board, dim corners and gaps)
         float board_shape[3] = {0.9925f, 0.956f, 7.0f};        // cos of the cone's inner / outer half angle, gain (tint: warm white)
+        // Long lights (nightlights2, the lights file's strips and rects): a rect around c with half-extent vectors u / v (a
+        // strip: v 0), lighting the side `face` turns to within `range` m; in the spot pass from its point nearest each
+        // pixel (the representative point), the pools' falloff and gain (street_shape) over 0.3 x range, faded out from
+        // 0.6 x range. Each takes two of the street lights' slots (View: the cap counts it twice)
+        struct Area { float c[3] = {0, 0, 0}, u[3] = {0, 0, 0}, v[3] = {0, 0, 0}, face[3] = {0, -1, 0}, colour[3] = {1, 1, 1}, gain = 1, range = 6; };
+        static constexpr int kMaxArea = 16;   // (nightlights3: 8 -> 16, in the beam pass' second uniform block)
+        // nightlights5: the far tier -- lamps past the pools' reach (their fade-in where the pools fade out, `far_from`
+        // m from the eye on), lit as the pools are (no lens, straight down) on pixels beyond far_from only
+        static constexpr int kMaxFarStreet = 32;
+        int far_streets = 0;
+        float far_from = 1e9f;
+        Street far_street[kMaxFarStreet];
+        // nightlights4: the windows set by hand (the lights files' cells lines): a hash table of the windows' keys and
+        // their states, RGBA8 textures `win_width` wide (b3night::window_key; emissive.frag), win_slots its size (0: none)
+        TextureId win_keys = kNone, win_vals = kNone;
+        int win_slots = 0, win_width = 256;
+        // WINDOW LIGHT COLOUR (windowtint): the lit windows' colour over the files' tints -- -1 as set (each draw's own,
+        // DrawItem::night_tint), 0 mixed (each window one of the three, as the files' "mixed"), 1 warm, 2 neutral, 3 cool
+        int win_tint = -1;
+        TextureId win_rects = kNone;   // nightlights6: the window rectangles (b3night::WindowTable::rects), win_rect_width texels a row
+        int win_rect_width = 128;
+        int areas = 0;
+        Area area[kMaxArea];
         // Hook for SUN SHADOWS (brief B): at night the shadow's receiver term belongs in the spot pass (it has the
         // position): graded x shadow, scaled by (1 - a), so a beam fills the moon's shadow. Not implemented here.
     } night;

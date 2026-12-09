@@ -52,6 +52,7 @@ struct Run {
 // (1..6 a class, 7 the player's car), 38 RIVALS' CARS Mixed (mixedrivals); party1: 24 PARTY MODES; rrparts1: 25 ROAD RAGE PARTS (loose parts); trafficcheck:
 // 26-27 TRAFFIC CHECK (1 Revenge, 2 Extreme: traffic_check_rules.h); trafficseries: 28 TRAFFIC CARS; "" for 0
 inline std::string options_folder(std::uint64_t w) {
+    if (w >> 63) return "";   // extrascount: EXTRAS COUNT FOR PROGRESS on (tools/native/records_guard.h): the usual folders
     if (!(w & 0x8000u)) return "";
     const unsigned t = unsigned(w & 3u) | unsigned(w >> 16 & 1u) << 2, l = unsigned(w >> 2 & 15u), r = unsigned(w >> 6 & 7u),
                    m = unsigned(w >> 20 & 7u);
@@ -93,7 +94,7 @@ inline std::string options_folder(std::uint64_t w) {
 inline std::string folder(const std::string& base, const Run& r) {
     if (base.empty()) return base;
     std::filesystem::path p(base);
-    if (!r.gameplay_set.empty()) p /= "modded-" + r.gameplay_set;
+    if (!r.gameplay_set.empty() && !(r.race_options >> 63)) p /= "modded-" + r.gameplay_set;   // (extrascount: counted)
     if (const std::string o = options_folder(r.race_options); !o.empty()) p /= o;
     return p.string();
 }

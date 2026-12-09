@@ -95,28 +95,37 @@ private:
     std::vector<std::uint32_t> idx_;
 };
 
+// rainhaze (the owner's: an orange haze over the whole map at night in the rain): the street lamps' streaks -- every lamp
+// glow, far ones too, a streak of up to 40 m at 0.8, added after the grade -- covered the wet road and its distance in
+// sodium orange; now at kLampStreakGain, at most kLampStreakLen long, from lamps within kLampStreakFar (faded over the
+// farther half). The cars' lights keep theirs
+constexpr float kLampStreakGain = 0.35f, kLampStreakLen = 12.0f, kLampStreakFar = 90.0f;
+
 // weather (§38): a light's reflection on the wet road: a soft streak lying on the ground `ground_y` below the light at
 // `p`, from just behind its foot towards the camera (on screen: a streak below the light), longer the higher the light
 // and the farther the camera, brightest at grazing angles. `rgb` the light's colour as its corona draws it, `size` its
-// corona's half size (m). False when the camera is below the ground or the light under it.
+// corona's half size (m). False when the camera is below the ground or the light under it. rainhaze: `far` (m) the
+// farthest light that streaks (faded out over its last half) and `max_len` the longest streak -- the street lamps'
+// shorter and nearer (kLampStreak*), so hundreds of them do not paint the whole wet road in their sodium colour
 inline bool wet_reflection(const Camera& cam, const float p[3], float ground_y, const std::uint8_t rgb[3], float size, float gain,
-                           CoronaQuad& q) {
+                           CoronaQuad& q, float far = 250.0f, float max_len = 40.0f) {
     const float* eye = cam.m.r[3];
     const float h = p[1] - ground_y;
     if (h < 0.1f || h > 30.0f || eye[1] < ground_y + 0.2f) return false;
     float dc[2] = {eye[0] - p[0], eye[2] - p[2]};
     const float dist = std::sqrt(dc[0] * dc[0] + dc[1] * dc[1]);
-    if (dist < 1.0f || dist > 250.0f) return false;
+    if (dist < 1.0f || dist > far) return false;
     dc[0] /= dist;
     dc[1] /= dist;
-    const float back = 0.25f * h, len = std::min(dist * 0.6f, std::min(4.0f + 3.0f * h, 40.0f));
+    const float back = 0.25f * h, len = std::min(dist * 0.6f, std::min(4.0f + 3.0f * h, max_len));
     const float w = std::clamp(size * 0.45f, 0.08f, 1.2f);
     const float side[2] = {-dc[1] * w, dc[0] * w};
     const float y = ground_y + 0.03f;
     const float a[2] = {p[0] - dc[0] * back, p[2] - dc[1] * back}, b[2] = {p[0] + dc[0] * len, p[2] + dc[1] * len};
     // grazing: the camera's height over the ground against the distance (a low, far view mirrors most)
     const float graze = 1.0f - std::clamp((eye[1] - ground_y) / (dist + 1.0f), 0.0f, 1.0f);
-    const float k = std::clamp(gain * (0.25f + 0.75f * graze * graze), 0.0f, 1.0f);
+    const float fade = far < 250.0f ? 1.0f - std::clamp((dist - 0.5f * far) / (0.5f * far), 0.0f, 1.0f) : 1.0f;   // (rainhaze)
+    const float k = std::clamp(gain * (0.25f + 0.75f * graze * graze) * fade, 0.0f, 1.0f);
     q.corner[0][0] = a[0] - side[0]; q.corner[0][1] = y; q.corner[0][2] = a[1] - side[1];
     q.corner[1][0] = a[0] + side[0]; q.corner[1][1] = y; q.corner[1][2] = a[1] + side[1];
     q.corner[2][0] = b[0] + side[0]; q.corner[2][1] = y; q.corner[2][2] = b[1] + side[1];

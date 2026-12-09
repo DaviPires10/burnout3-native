@@ -66,6 +66,7 @@ private:
     uint32_t physical_ = 0;    // the physical playback device under the stream (0: not found)
     size_t block_ = 0;         // the device's block, 48 kHz frames (0: unknown)
     bool told_pad_ = false;    // the first underrun logged
+    bool told_raise_ = false;  // perf15: the adaptive cushion's first raise logged
     double ratio_set_ = 1.0;   // the stream's frequency ratio as last set
     uint32_t find_physical() const;
     static void pull(void* self, void* stream, int additional, int total);   // SDL's get callback (the device's thread)

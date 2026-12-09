@@ -99,14 +99,14 @@ private:
         const std::uint32_t d = in_stage() ? (p->mask() & kDeformMask) >> kDeformShift : 0u;
         p->race_deform_ = d <= 4 ? d : 0;
         if (p->race_deform_ != 0) {
-            std::printf("game_mods: a race with DEFORMATION x%.2f (its records kept apart)\n", double(deform_scale(p->race_deform_)));
+            std::printf("game_mods: a race with DEFORMATION x%.2f (its records kept apart unless EXTRAS COUNT FOR PROGRESS)\n", double(deform_scale(p->race_deform_)));
             std::fflush(stdout);
         }
     }
     // CB3Records::Update: no record kinds in a race with DEFORMATION
     static void records(const b3host::CallArgs& a, b3host::CallResult& r) {
         GameMods* p = instance();
-        if (p->deformation_now() == 0) { p->records_(a, r); return; }
+        if (p->deformation_now() == 0 || extras_count()) { p->records_(a, r); return; }   // (extrascount: counted)
         const std::uint64_t kinds = records_without_kinds(p->records_, a, r);
         std::printf("game_mods: a race with DEFORMATION: the record kinds %llu not written\n", static_cast<unsigned long long>(kinds));
         std::fflush(stdout);
@@ -115,7 +115,7 @@ private:
     static void profile_counts(const b3host::CallArgs& a, b3host::CallResult& r) {
         GameMods* p = instance();
         p->profile_counts_(a, r);
-        if (p->deformation_now() != 0) r.v0 = u_long128{};
+        if (p->deformation_now() != 0 && !extras_count()) r.v0 = u_long128{};   // (extrascount: counted)
     }
     // CB3VehicleDeform::Impact: the impact size (f12) times the race's DEFORMATION scale
     static void deform_impact(const b3host::CallArgs& a, b3host::CallResult& r) {

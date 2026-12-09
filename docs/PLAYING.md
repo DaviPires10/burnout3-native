@@ -394,7 +394,9 @@ On the Xbox layout A and B do one thing while you drive and another in the menus
 crash A (Impact Time, Aftertouch) and B (the Crashbreaker) both work. The triggers are the pedals in the menus too, so
 you can rev on the grid, and they work gradually, like real pedals: light pressure, light throttle (SETTINGS >
 CONTROLS > DRIVING > ANALOG TRIGGERS, on by default; off makes a trigger act as a button). Both triggers together still
-powerslide. The PlayStation layout is the PS2's with the triggers as the pedals too (R2 accelerates and L2 brakes, as
+powerslide. **STICK DEAD ZONE** (the same section, 0-50 %, 24 % by default) sets how far a stick moves from the centre
+before the game sees it while you drive; a smaller zone steers at smaller stick angles, and the stick still reaches
+full lock. The menus keep the original zone. The PlayStation layout is the PS2's with the triggers as the pedals too (R2 accelerates and L2 brakes, as
 well as Cross and Square), so the PS2's R2 (Crashbreaker) and L2 (music track skip) are on the stick clicks, R3 and
 L3; the game's button prompts show R3 and L3 for them. The right stick is the game's own analog throttle and brake.
 
@@ -459,7 +461,9 @@ bumper or in-car views, nor the takedown and crash cameras), and the game's look
 2-player race each player turns their own view with their own controller. On the PlayStation controller layout the
 right stick is the throttle and brake, so it stays that: there only the mouse turns the view. If you prefer the stick
 to swing the view round while you hold it (and tilt it up or down), choose SETTINGS > DISPLAY > CAMERA > ORBIT STYLE >
-Swing. To turn it off: SETTINGS > DISPLAY > CAMERA > ORBIT CAMERA.
+Swing. To have the view come back behind the car as soon as you let go of the stick, choose ORBIT RETURN > Quick (it
+swings straight back) or Instant (it is there at once); Eased, the default, waits a moment first. To turn it off:
+SETTINGS > DISPLAY > CAMERA > ORBIT CAMERA.
 
 ### Car stats, turn signals and loose parts in Road Rage
 
@@ -467,6 +471,9 @@ Swing. To turn it off: SETTINGS > DISPLAY > CAMERA > ORBIT CAMERA.
   worked out from each car's handling (on by default; **Game** shows the original two).
 - SETTINGS > CAR > CAR LOOK > TURN SIGNALS: the other racers' indicators blink before a bend, on every track (off by
   default; their lights only).
+- SETTINGS > CAR > CAR LOOK > HEADLIGHT DAMAGE: your headlights flicker as your car takes damage, then one goes out,
+  then both (off by default; drawn only). It follows the game's own health, which the game keeps in Road Rage (and in
+  races a mod gives Road Rage's damage); in the other modes your car is mended at every crash, so the lights stay whole.
 - SETTINGS > EXTRAS > GAMEPLAY > ROAD RAGE PARTS > **All loose**: in a single-event Road Rage every loose part can come
   off a damaged car, not only the ones the game lets go. Loose parts are physical, so those races' records are kept
   apart (off by default; World Tour's Road Rage stays the original).
@@ -711,19 +718,34 @@ Everything the port adds to the game itself (modes, rows, series, gameplay chang
 with its own On / Off, and **all of it is off** on a new install but ELIMINATOR: the front end and the races are the
 game's, with SELECT MODE's fifth mode. Turn on what you want:
 
+- **PROGRESS**: **EXTRAS COUNT FOR PROGRESS** (off by default). Off, a race with an extra that changes gameplay (the
+  SELECT OPTIONS rows, MORE RIVALS, HEAVYWEIGHTS, MIRROR MODE, the PARTY MODES, TRAFFIC CHECK, DEFORMATION, a
+  gameplay-changing mod, ...) is kept apart: no game records, nothing towards your profile, its ghosts and best times in
+  a folder of their own. On, such races count like the game's own: your totals, unlocks and records, with your ghosts
+  and best times in the usual folders. A race in a custom, BETA or traffic car still keeps its records, ghosts and best
+  times apart (your save cannot name such a car), but counts towards your totals and unlocks. A replay remembers the
+  setting it was recorded with.
 - **SINGLE EVENT**: ELIMINATOR (a fifth mode on SELECT MODE; on by default), MORE RIVALS (RACE's RIVALS up to 7).
 - **SELECT OPTIONS**: each extra row of the page on its own (TRAFFIC, LAPS, ROAD RAGE RIVALS, TIMED ELIMINATION,
   TRANSMISSION, START with the BOOST START, RIVAL STYLE, BURNOUT POINTS, TIME LIMIT, TRAFFIC PATTERN, RIVALS' CARS,
   TRAFFIC CHECK). With none on, SELECT OPTIONS is the game's page; with a few, they fit on one page.
 - **SELECT CAR**: HEAVYWEIGHTS in every mode (the game: Crash only), the TRAFFIC series, your CUSTOM CARS, the BETA
-  CARS (these two apply at the next start; importing cars in the launcher turns them on), the CAR VIEWER in YOUR GARAGE.
+  CARS (these two apply at the next start; importing cars in the launcher turns them on), **EXTRA CARS IN WORLD TOUR**
+  (shown with CUSTOM or BETA on: those cars in World Tour too, below), the CAR VIEWER in YOUR GARAGE.
+- **WORLD TOUR**: **TRAFFIC IN WORLD TOUR** (Off, Light, Normal: the game's, Busy, Heavy, Extreme) and **TRAFFIC CHECK IN
+  WORLD TOUR** (Off, Revenge, Extreme), as SELECT OPTIONS' TRAFFIC and TRAFFIC CHECK rows, for World Tour's race events,
+  Face-Offs included (each taken as the event starts, a Grand Prix's for all its races; not in Crash events or in events
+  that give you a car, such as the Special Events). Unlike the other gameplay extras, your World Tour progress and
+  records count as usual with them.
 - **GAMEPLAY**: MIRROR MODE, CRASHBREAKER IN EVERY MODE, TRAFFIC CHECK (2 PLAYERS), DEFORMATION, ROAD RAGE PARTS, and
   **NO IDLE PAUSE** / **NO EVENT TIME LIMIT** (the game pauses a race after 5 minutes without input and ends an event
   still running after 25 to 40 minutes; these turn that off).
 - **PARTY MODES** and **RACE REPLAY**.
 - **EXPERIMENTAL**: **NIGHT** gives SELECT OPTIONS a **TIME OF DAY** row (Day / Night) and **RAIN** a **WEATHER** row
-  (Clear / Rain); with both on, Night and Rain together make a race in the rain at night. They also show MOON (GRAPHICS
-  > LIGHTING) and RAIN VOLUME (AUDIO).
+  (Clear / Rain); with both on, Night and Rain together make a race in the rain at night. They also show MOON and ROAD ARROWS
+  AT NIGHT (GRAPHICS > LIGHTING: Glow, the default, lights the flashing arrow and cross boards that close off lanes; As by
+  day leaves them dark until your headlights reach them), WINDOW LIGHT COLOUR (GRAPHICS > LIGHTING: the lit windows' colour;
+  As set, the default, keeps each building's own, or choose Warm, Neutral, Cool or Mixed for all) and RAIN VOLUME (AUDIO).
   With them, **NIGHT IN WORLD TOUR** and **RAIN IN WORLD TOUR** (Off / Always / Random, each event as it starts) take
   World Tour into the dark or the rain. Night and rain only change what you see, so your progress and records count as
   usual. A work in progress, in this
@@ -737,7 +759,7 @@ car stats, the garage and orbit cameras.
 ### Picture and speed
 
 - **QUALITY PRESET** (SETTINGS > GRAPHICS, the first row): PS2 ORIGINAL, LOW, MEDIUM, HIGH (the default) or ULTRA. This sets every quality and
-  effects row at once.
+  effects row at once. PS2 ORIGINAL also draws the game's full BOOST BLUR (100%; the other presets 50%).
 - **BLOOM** (SETTINGS > EFFECTS): Off, Soft (the default) or Standard. Standard is the game's own glow around bright lights, which
   is strong on bright tracks (a white sky or a lit sign can wash out). Soft keeps the same glow at about 60% of its
   strength and blends it in so the highlights never clip into white blobs. The PS2 ORIGINAL preset uses Standard.
@@ -759,7 +781,8 @@ car stats, the garage and orbit cameras.
   it is still slow, lower RENDER SCALE or set DRAW DISTANCE to PS2.
 - **FRAME RATE LIMIT** (SETTINGS > DISPLAY): Auto (the default: 60 on a processor with 4 threads or fewer, so the game
   itself keeps up; no limit on others), Unlimited (no limit at all, for fast processors), 30, 60, 120, 144, 165 or 240. The game itself always runs at its own speed. If the game falls behind (an
-  older processor in a busy race), the frame rate is held to 60 until it keeps up, so the game gets more of the processor. **FRAME INTERPOLATION** draws smooth frames in between the game's own; turn it off to see the
+  older processor in a busy race), the frame rate is held to 60 until it keeps up, so the game gets more of the processor. Those two limits
+  of the port's own follow your display: on a 144 Hz screen they are 72, on 165 Hz 55, so every frame is shown for the same time. **FRAME INTERPOLATION** draws smooth frames in between the game's own; turn it off to see the
   PS2's 60 / 30 steps. **VSYNC** is off by default.
 - **FULLSCREEN** (SETTINGS > DISPLAY): borderless fullscreen. F11 also switches it.
 - **FAST LOADING** (SETTINGS > GAME > STARTING AND LOADING, on by default): loading screens go as fast as your PC can. The game is the same; only
@@ -790,6 +813,10 @@ car stats, the garage and orbit cameras.
   those parts (Game, or a ready colour; any colour in the paint panel below). **PLAYER 2 CAR PAINT** has the same rows
   for player 2's car in the split screen. All of it is drawn only: the game, replays and saves keep the paint picked in the car select. The
   launcher's Showroom shows your custom paint and finish.
+- **RIVAL PAINT** (the CAR tab, RIVALS): Schemes paints the other racers' cars in liveries from a list of colour schemes
+  (a body colour with its decals and wheels in matching colours), a different one for each car in a race. On a track they
+  get the same schemes every time, in the race, its replay and photo mode alike. Game (the default) keeps the paint the
+  game gives them. Drawn only.
 - **The paint panel on SELECT CAR**: the page shows one more prompt, **Paint**. Press it (Circle on a PlayStation
   controller; the button labelled Y on the Xbox and Nintendo layouts -- the top one on an Xbox pad, the left one on a
   Nintendo pad; the P key on the keyboard) to open a small panel over the page. **LAYER**
@@ -844,7 +871,8 @@ car stats, the garage and orbit cameras.
 ### Widescreen and field of view
 
 - The port fills any window shape, ultrawide included. **RACE HUD LAYOUT** (SETTINGS > DISPLAY) puts the race HUD at the screen's
-  edges (Wide, the default) or keeps the PS2's 4:3 layout. **MENU LAYOUT** chooses how the menus fit a wide screen.
+  edges (Wide, the default) or keeps the PS2's 4:3 layout. **HUD FILTER** keeps the HUD's text and icons crisp (Sharp, the
+  default) or scales them up smoothly as the PS2 does (Game; the PS2 ORIGINAL preset sets it). **MENU LAYOUT** chooses how the menus fit a wide screen.
   **MENU MOVIE SIDES** fills the sides of the 4:3 menu videos with black or with a blurred copy of the video.
 - **FIELD OF VIEW** (SETTINGS > DISPLAY > CAMERA): from 60 to 120, where 90 is the game's own. **FOV CORRECTION** keeps your car the same
   size on screen.
@@ -941,7 +969,7 @@ in **SETTINGS > EXTRAS > SELECT OPTIONS** (all off by default). Move to them wit
 Right, as the game's own rows:
 
 - **TRAFFIC** (Race, Time Attack, Road Rage): Off, Light, Normal (the game's), Busy, Heavy or Extreme (one and a half,
-  two and three times the game's traffic).
+  two and five times the game's traffic).
 - **TRAFFIC PATTERN** (Race, Time Attack, Road Rage): Fixed (the game's: the same traffic in every race on a track) or
   Varied (a new pattern each race).
 - **LAPS** (Race): 1 to 8. The track's own count is marked "(Default)". Point-to-point tracks keep their one lap.
@@ -951,8 +979,8 @@ Right, as the game's own rows:
   behind the grid (or ahead of it where a wall is behind).
 - **RIVALS' CARS** (Race, Road Rage): Your class (the game's: rivals from your car's series), one series for all of
   them (Compact, Muscle, Coupe, Sports, Super, Heavyweights), Same as yours (every rival in your car, in other
-  colours), or Mixed (each rival from a series of its own, picked at random among the series you have unlocked cars
-  in).
+  colours), or Mixed (each rival from a different series, picked at random: Compact, Muscle, Coupe, Sports and Super,
+  and Heavyweights once you have unlocked one; a series you have no car in yet still races its cars).
 - **START** (Race, Time Attack, Road Rage): Rolling (the game's) or Standing. With a standing start, press Continue
   again when the cars are lined up. A standing start has the game's own **BOOST START**: hold the brake and the
   accelerator through the countdown, let go of the accelerator in the last half second before GO, then floor it before
@@ -982,7 +1010,7 @@ change the picture and sound, so these races count as any. A choice whose switch
 
 The options last until you leave SINGLE EVENT. With the defaults the race is exactly the game's. A race with any other
 value in these rows, or more than 5 Race rivals, changes gameplay, so it keeps no game records and does not count towards your
-profile's totals and unlocks. Your ghosts and best times from it go to a folder of their own
+profile's totals and unlocks (unless EXTRAS COUNT FOR PROGRESS is on). Your ghosts and best times from it go to a folder of their own
 (`ghosts/options-.../`, `speedrun/options-.../`), so normal play never sees them. Crash mode has no option rows and is
 not affected.
 
@@ -1003,7 +1031,8 @@ only once your profile has unlocked a heavyweight, and a locked one stays locked
 to use it: the other series are unchanged.
 
 The heavyweight drives as it does in Crash mode, and your rivals are heavyweights too. A heavyweight is not a race
-car, so a race with one keeps no game records and does not count towards your profile's totals and unlocks. Your
+car, so a race with one keeps no game records and does not count towards your profile's totals and unlocks (unless
+EXTRAS COUNT FOR PROGRESS is on). Your
 ghosts and best times from it go to a folder of their own (`ghosts/options-heavyweights/`,
 `speedrun/options-heavyweights/`; with race options or Eliminator as well, one folder for both, e.g.
 `options-heavyweights-traffic-off`), so normal play never sees them. World Tour, Crash mode and Multiplayer are not
@@ -1034,7 +1063,7 @@ CHECK with stars by the boost bar, with GOOD / GREAT / EXTREME CHECKING as it gr
 oncoming car scores TRICK SHOT, a truck or bus SKILL SHOT, an oncoming truck or bus EXTREME SHOT, each with extra boost.
 Five seconds without a new one ends the chain and its total shows on the big sign; crashing loses it. A car you
 checked that hits a rival in the next ten seconds takes the rival out, and the takedown is yours. It changes gameplay,
-so these races keep no game records and do not count towards your profile; their ghosts and best times go to a folder
+so these races keep no game records and do not count towards your profile (unless EXTRAS COUNT FOR PROGRESS is on); their ghosts and best times go to a folder
 with the race's options (`options-trafficcheck`, `options-trafficcheck-extreme`). World Tour, Crash party, Crash mode
 and online play are the game's.
 
@@ -1047,10 +1076,13 @@ as it always did. The trailers and the trams are not offered: they are not built
 
 A traffic vehicle drives with the engine, handling, sound and chase camera of a race car of the same kind and size
 (a bus uses the City Bus's, a big rig the Tractor Cab's, a van the B-Team Van's, a car a compact's), and keeps its own
-ride height. Its small picture in the list is drawn from its own model (the game has no pictures of traffic vehicles),
+ride height; its chase camera is kept behind it and above its roof (the taxi's sign, a big rig's stacks), so a vehicle
+bigger than the one whose camera it uses (the motorhome) is seen from outside at any FIELD OF VIEW, and the road ahead
+stays in view when you boost. The heavyweights' camera sits above their roof too. Its small picture in the list is drawn from its own model (the game has no pictures of traffic vehicles),
 and its name is the game's own. Your CAR PAINT colours apply to it as to a race car, on SELECT CAR and in the race (a
 vehicle with a single livery, such as the taxis, keeps it). Your rivals are race cars of that kind. A race with a traffic vehicle keeps no game records and
-does not count towards your profile's totals and unlocks; your ghosts and best times from it go to
+does not count towards your profile's totals and unlocks (with EXTRAS COUNT FOR PROGRESS on it counts towards them, its
+records still apart); your ghosts and best times from it go to
 `ghosts/options-trafficcars/` and `speedrun/options-trafficcars/` (one folder with any race options). The first time you pick a traffic vehicle the port makes its race file from your
 disc's files and keeps it in your data folder (`cache/traffic`). World Tour and Multiplayer are not affected. Replays
 record and play back the choice.
@@ -1070,13 +1102,30 @@ name = My GT
 donor = COMP/CAR7
 ```
 
+A car file in a folder of its own without a `car.ini` (as some packs ship their extra cars: `My GT/CAR1.bgv`), or loose
+in the cars folder, is listed with **Set up**: the launcher picks the game's car closest to it (by its engine sound, then
+its body) as the car it replaces, asks, and writes that `car.ini` (moving a loose file into a folder of its own). Change
+its `donor` line if the car was made to replace another one.
+
 A custom car drives with the handling and engine sound of the car it replaces (its donor) and keeps its own model; its
-name is its `car.ini`'s, or its donor's with MOD. Your rivals are cars of the donor's class. A race with a custom car
-keeps no game records and does not count towards your profile; ghosts and best times go to `options-extracars`. The
+name is its `car.ini`'s, or its donor's with MOD. A car file taken from another car (a prototype disc's, another game's)
+brings that car's engine sound, which the donor's sound files lack: without its own `.HWD` / `.LWD` (`hwd =` / `lwd =`
+in its `car.ini`) it gets its donor's engine sound instead. Your rivals are cars of the donor's class. A race with a
+custom car counts towards your profile (totals and unlocks) but keeps no game records; ghosts and best times go to
+`options-extracars`, and nothing of the car is stored in your save. The
 series shows with SETTINGS > EXTRAS > **CUSTOM CARS** on (BETA: **BETA CARS**), from the next start; importing cars
 turns it on. The launcher lists each car with **Remove**, and each file it leaves out with the
-reason; its **Showroom** shows them (and the traffic vehicles) after the game's cars. World Tour, Multiplayer and
-online play are not affected. A replay made with custom cars plays back only with the same cars in the folder.
+reason; its **Showroom** shows them (and the traffic vehicles) after the game's cars. Multiplayer and online play are
+not affected. A replay made with custom cars plays back only with the same cars in the folder.
+
+**In World Tour.** With SETTINGS > EXTRAS > **EXTRA CARS IN WORLD TOUR** on (off by default), the CUSTOM and BETA cars
+(whichever of the two are on) are offered in World Tour too: each one on the SELECT CAR of an event of its donor's
+class, after that class's own cars (a Compact-based mod car in the Compact events, and so on), always available, whatever
+you have unlocked. Events that give you a car (Special Events and the like) and Crash junctions, which give you their own car,
+are as the game has them; World Tour's car lists have no heavyweights, so heavyweight-based cars are not offered
+there. Your World Tour progress counts as usual (medals, unlocks, totals); its records and your ghosts and best times are kept apart, as in SINGLE EVENT, and nothing of the car is
+stored in your save. SELECT CAR can hold about 20 extra cars at once: in a class with more, the first ones in folder
+order are offered (the log says how many were left out), so keep fewer custom cars per class if you want them all.
 
 **Car packs.** A pack made to replace the game's cars (files like `PVEH/COMP/CAR7.BGV`, as a .zip or a folder) can be
 added with **Import car pack...** in the same place: the cars it changes become cars of their own, never in place of
@@ -1201,6 +1250,13 @@ These are off by default (the game keeps its own limits); turning them on change
 Mods change what the game loads from your disc without touching the disc. With no mods on, you play the game exactly
 as it is on your disc.
 
+**Getting a mod from the port's list:** the launcher's **Get Mods** page lists mods the port's maintainer has checked.
+Press **Install** on one: the launcher downloads it from GitHub, checks that the file is exactly the one that was
+checked (its SHA-256; a file that differs is refused and nothing is written), and installs it into the mods folder,
+off. A mod that contains code is asked about before it is installed. **Update** appears when a newer version is
+listed. Then turn it on on the **Mods** page (step 3 below). Opening Get Mods asks GitHub for the current list and
+sends nothing else; **Online list: Off** on that page stops it (the list that came with your version is shown).
+
 **Installing a mod:**
 
 1. In the launcher, open the **Mods** page.
@@ -1226,7 +1282,8 @@ and can only do what the script interface offers, so they do not need this permi
 unsafe (its card says "Unsafe script": it may write the game's memory and call its functions), which is asked about in
 the same way.
 
-A card that says **"Changes gameplay"** marks a mod whose times and replays are kept apart from normal play: while
+A card that says **"Changes gameplay"** marks a mod whose times and replays are kept apart from normal play (unless
+SETTINGS > EXTRAS > EXTRAS COUNT FOR PROGRESS is on): while
 such a mod is on, your ghosts and best times go to folders of that mod set (`ghosts/modded-<set>/`,
 `speedrun/modded-<set>/`, named by the gameplay-changing mods only, so turning a texture or sound mod on or off
 keeps them), and normal play never sees them; a replay made with it plays only with the same mods. Safe mode

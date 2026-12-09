@@ -65,6 +65,9 @@ void set_paint_prompt(std::uint8_t opacity, std::uint8_t player);
 // carousel_record), from the game thread; the next poll's record carries them to the renderer (src/b3replay/hud.h
 // kHostCarouselBase) when they changed. Nothing is published before the first non-empty set.
 void set_carousel_models(const std::vector<std::uint8_t>& record);
+// customvanilla (include/b3live/extra_vehicles.h): the race's extra cars by their vehicle data ('HXV1' bytes,
+// extra_vehicles_record), from the game thread; the next poll's record carries them to the renderer when they changed
+void set_extra_vehicles(const std::vector<std::uint8_t>& record);
 // elim1 (single_eliminator.h): TIMED ELIMINATION's countdown, whole seconds to the next elimination (-1: none shown), and the
 // colours it is drawn in (RGBA: the race HUD's table 0x0066A4C0 +0x30 / +0x40 / +0x50 / +0x60, then the HUD captions'
 // style 1 ramp 0x004CA500..0x004CA530; null: as before), from the game thread; the next poll's record carries it to the
@@ -73,6 +76,10 @@ void set_elim_timer(int seconds, const std::uint32_t colours[8] = nullptr);
 // gearbox (gearbox.h): the manual gearbox's gear (-1 reverse, 0 neutral, 1..; -2 none) and the HUD colours as above, from
 // the game thread; the next poll's record carries it to the renderer (src/b3replay/hud.h kHostGearBase) when it changed
 void set_gear(int gear, const std::uint32_t colours[8] = nullptr);
+// gh37 (HEADLIGHT DAMAGE): the players' race car health (car +0x16B4, 1.0 full) for the renderer's lamps ('HHL1' at
+// 0x41112700: {u32 'HHL1', u32 serial, f32 player 1's, f32 player 2's}), published when it changes; native_play sets it only
+// while the row is on, so with it off no record is ever made
+void set_health(float p1, float p2);
 // 1.3.1 (tools/native/pc_menu.h): the text the renderer shows for the ticker whose text is at guest address `text`
 // (empty: the game's own; include/b3gameview/gameview.h b3gv::set_ticker_text). From the game thread.
 void set_ticker_text(std::uint32_t text, const std::u16string& display);

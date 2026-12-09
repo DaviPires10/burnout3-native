@@ -26,16 +26,16 @@ TEST(table_covers_every_field_and_ranges_hold_the_defaults) {
 TEST(defaults_are_the_hard_coded_block) {
     const b3gfx::CarLook d = carlook::defaults();
     const b3gfx::CarLook block{
-        .strength = 0.5f, .fresnel_power = 4.0f, .fresnel_floor = 0.10f, .paint_gain = 1.6f, .paint_darken = 0.0f,
-        .glint_size = 1.0f, .glint_gain = 1.5f, .sky_gain = 0.9f, .horizon_gain = 0.8f, .ground_level = 0.05f, .haze = 0.0f,
-        .glass_weight = 0.30f, .glass_fresnel = 0.65f, .glass_gain = 1.8f, .glass_darken = 0.45f, .rim = 0.20f,
+        .strength = 0.5f, .fresnel_power = 4.0f, .fresnel_floor = 0.10f, .paint_gain = 1.2f, .paint_darken = 0.0f,
+        .glint_size = 1.0f, .glint_gain = 0.8f, .sky_gain = 0.9f, .horizon_gain = 0.8f, .ground_level = 0.05f, .haze = 0.0f,
+        .glass_weight = 0.30f, .glass_fresnel = 0.65f, .glass_gain = 1.3f, .glass_darken = 0.45f, .rim = 0.20f,
         .colour_keep = 1.0f, .traffic = 0.55f};
     for (const auto& p : carlook::params()) CHECK(d.*(p.field) == block.*(p.field));
     CHECK(carlook::defaults().haze == 0.0f);   // no uniform veil by default
     CHECK(carlook::defaults().colour_keep == 1.0f);   // the reflection never tints the paint by default
     // the code block of the defaults parses back (the owner's file) to the same look
     const std::string c = carlook::code_block(d);
-    CHECK(c.find(".paint_gain = 1.6f") != std::string::npos && c.find("b3gfx::CarLook{") == 0);
+    CHECK(c.find(".paint_gain = 1.2f") != std::string::npos && c.find("b3gfx::CarLook{") == 0);
 }
 
 TEST(ini_round_trip_ranges_and_warnings) {

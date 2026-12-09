@@ -12,6 +12,9 @@
 // an SDL stream at the queue's frequency ratio (as AudioDevice does). Counted in each output: inserted silences (runs
 // of 64+ zero frames where the mix had sound), hard cuts (a step over 6000 between two samples that the mix does not
 // have at that place), and the frames dropped. The WAVs hold the whole run (short: the given seconds).
+// perf15: a third output, the output queue with its cushion fixed (OutputQueue::set_adaptive(false)) beside the adaptive
+// one; AUDIO_SIM_HITCHES=1: a slower PC's timeline instead, a 75 ms hitch every 2.5 s (a few slow VBlanks in a row;
+// the missed VBlanks then pushed at once). Every output's frames are the mix's own; only where they play differs.
 #include "../../src/native/audio_queue.h"
 
 #include <SDL3/SDL.h>
@@ -91,16 +94,22 @@ int main(int argc, char** argv) {
         const double vb = 1.0 / 59.94;
         for (size_t v = 0; (v + 1) * 800 <= mix_frames && t < seconds; ++v) {
             double at = t + jitter(rng);
-            if (t >= 6.0 && t < 6.12) at = 6.12;   // a 120 ms stall, then the missed VBlanks at once
-            if (t >= 12.0 && t < 12.3) at = 12.3;  // a 300 ms stall
+            if (std::getenv("AUDIO_SIM_HITCHES")) {   // perf15: a 75 ms hitch every 2.5 s
+                const double h = std::floor(t / 2.5) * 2.5;
+                if (h >= 2.5 && t < h + 0.075) at = h + 0.075;
+            } else {
+                if (t >= 6.0 && t < 6.12) at = 6.12;   // a 120 ms stall, then the missed VBlanks at once
+                if (t >= 12.0 && t < 12.3) at = 12.3;  // a 300 ms stall
+            }
             push_at.push_back(at);
             t += vb;
         }
     }
 
-    for (int pipeline = 0; pipeline < 2; ++pipeline) {
+    for (int pipeline = 0; pipeline < 3; ++pipeline) {   // perf15: 2 = the output queue, its cushion fixed
         SDL_AudioStream* s = SDL_CreateAudioStream(&spec, &spec);
         b3native::OutputQueue q;
+        q.set_adaptive(pipeline != 2);
         std::vector<int16_t> out, block(480 * 2);
         uint64_t dropped = 0, padded = 0;
         std::vector<size_t> edges;   // output frames where the old guard spliced (a drop, a pad's start or end)
@@ -128,12 +137,12 @@ int main(int argc, char** argv) {
                         edges.push_back(out.size() / 2 + size_t(SDL_GetAudioStreamQueued(s) / 4) - 800);   // the pad's start
                         for (size_t have = qf; have < target; have += 800) { SDL_PutAudioStreamData(s, silence.data(), 800 * 4); padded += 800; }
                     }
-                } else {
+                } else {   // (1, 2: the output queue)
                     q.push(lr, 800);
                     SDL_SetAudioStreamFrequencyRatio(s, float(q.ratio()));
                 }
             }
-            if (pipeline == 1) {   // the device's get-callback: the queue's frames until the stream has a period
+            if (pipeline >= 1) {   // the device's get-callback: the queue's frames until the stream has a period
                 std::vector<int16_t> chunk(64 * 2);
                 while (SDL_GetAudioStreamAvailable(s) < 480 * 4) {
                     q.pull(chunk.data(), 64);
@@ -145,7 +154,7 @@ int main(int argc, char** argv) {
             std::fill(block.begin() + 2 * gf, block.end(), int16_t(0));   // a starved device plays silence
             if (pipeline == 0 && gf < 480 && dev > 0.2) padded += 480 - gf;
             out.insert(out.end(), block.begin(), block.end());
-            if (pipeline == 1 && dev >= next_print) {
+            if (pipeline >= 1 && dev >= next_print) {
                 if (std::getenv("AUDIO_SIM_TRACE")) std::printf("  t %.0f s: level %zu, ratio %.5f\n", dev, q.level(), q.ratio());
                 next_print += 1.0;
             }
@@ -167,11 +176,12 @@ int main(int argc, char** argv) {
             std::printf("audio_sim:   %d sound / silence edges, the sound at the worst of them %d (a cut is the signal's own level; a fade ends near 0)\n", n, worst);
         }
         const Stats st = measure(out, mix_step);
-        const char* name = pipeline == 0 ? "before_drift_guard" : "after_output_queue";
+        const char* name = pipeline == 0 ? "before_drift_guard" : pipeline == 1 ? "after_output_queue" : "output_queue_fixed";
         std::printf("audio_sim: %-20s %zu frames out; inserted silences %d, hard cuts %d; dropped %llu frames, silence %llu frames%s\n", name,
                     out.size() / 2, st.silences, st.cuts, static_cast<unsigned long long>(pipeline == 0 ? dropped : q.dropped()),
                     static_cast<unsigned long long>(pipeline == 0 ? padded : q.padded()),
-                    pipeline == 1 ? (" (late " + std::to_string(q.underruns()) + " times, ratio " + std::to_string(q.ratio()) + ")").c_str() : "");
+                    pipeline >= 1 ? (" (late " + std::to_string(q.underruns()) + " times, ratio " + std::to_string(q.ratio()) + ", cushion raised " +
+                                     std::to_string(q.raises()) + " times)").c_str() : "");
         write_wav(std::string(argv[2]) + "/" + name + ".wav", out);
         SDL_DestroyAudioStream(s);
     }

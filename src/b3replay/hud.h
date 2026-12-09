@@ -6,6 +6,7 @@
 #define B3REPLAY_HUD_H
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <functional>
@@ -289,6 +290,10 @@ struct HudFrontendPlan {
     std::vector<EdgeImage> edge_images;
 };
 constexpr float kFeTickerFade = 48.0f, kFeSmooth = 16.0f;
+// issue #25 (edgeline): MENU LAYOUT Edges -- a draw whose triangles at a 4:3 edge are all horizontal strips this thin (HUD
+// px) and at least four times as long stretches to the window's edge (a selection marker's line: the FE atlas' glowing
+// line, 13 px tall, 75 long), its object not moved
+constexpr float kFeEdgeLine = 16.0f;
 // `tv_static(d)` (optional): d samples the game's TV static texture ("Camchange", the garage between cars and while a car
 // loads): a full-width effect over the page, opaque or not, so it covers the window (mac5, a report: Windows, the static
 // left the widescreen sides uncovered).
@@ -305,12 +310,34 @@ bool hud_overlay_panels(const HudFrame& f);
 // `vertexwise` (if given) marks the CB3SelectionBar2dObject bar of a moved row: its vertices at the 4:3 edges go to the
 // window's edges and the others (the brackets around the item) move by the shift, so its line stretches to meet them.
 std::vector<float> hud_overlay_shifts(const HudFrame& f, float right, float ext, std::vector<bool>* vertexwise = nullptr);
+// issue #25: per draw, whether it is one tile of a picture laid in tiles: a textured CGt2dObjectImage draw (render
+// callback 0x1D5FB0) that meets another such draw of a different texture side to side (sides within half a unit, the
+// same height, overlapping by more than half of it) and one top to bottom (the same, by widths) -- Crash Nav's map:
+// SATMAPU1..3 / SATMAPA1..3, two rows of three. The front end's lone pictures (the logo, the backdrop strips, the grid)
+// and bars of pieces (the loading screen's loading_bars: one texture, rows apart) are not.
+std::vector<bool> hud_mosaic_tiles(const HudFrame& f);
+constexpr std::uint32_t kHudImageRender = 0x001D5FB0U;   // CGt2dObjectImage::_Render [C name, decomp symbols]
 // The moved x (and u / v: a repeating texture keeps its texel scale) of vertex `vi` of `d` under `r`.
 void hud_frontend_vertex(const HudDraw& d, const HudFrontendRule& r, std::size_t vi, float right, float ext, bool repeat,
                          float& x, float& u, float& v);
 // A draw inside a clip region narrower than the raster (Gt2d's SetClipRegion): it neither votes for nor follows its
 // object's edge anchor (cam1, wide1).
 inline bool hud_in_clip_region(const HudDraw& d, float right) { return d.scissor[0] > 0 || float(d.scissor[2] + 1) < right; }
+// issue #25 (edgeline): a draw laid to a 4:3 edge only by thin horizontal strips (each triangle touching x 0 or `right`
+// kFeEdgeLine tall at most and at least four times as long; a strip's zero-area joins skipped) -- a selection marker's line
+inline bool hud_edge_line(const HudDraw& d, float right) {
+    bool at_edge = false;
+    for (std::size_t t0 = 0; t0 + 2 < d.tri.size(); t0 += 3) {
+        const HudVertex &a = d.tri[t0], &b = d.tri[t0 + 1], &c = d.tri[t0 + 2];
+        if (std::fabs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) < 1e-3f) continue;
+        const float lo = std::min({a.x, b.x, c.x}), hi = std::max({a.x, b.x, c.x});
+        const float y0 = std::min({a.y, b.y, c.y}), y1 = std::max({a.y, b.y, c.y});
+        if (!(std::fabs(lo) < 0.5f || std::fabs(hi - right) < 0.5f)) continue;
+        at_edge = true;
+        if (!(y1 - y0 <= kFeEdgeLine && hi - lo >= 4.0f * (y1 - y0))) return false;
+    }
+    return at_edge;
+}
 
 // The host UI layer (wide1): quads drawn over the 2D in the 640 x 448 picture, centred 4:3 (View::host_ui_list). The PC
 // settings page builds one (pcpage.h PcPage::ui).
@@ -427,6 +454,11 @@ HostElimTimer host_elim_timer_decode(const Image& im);
 constexpr std::uint32_t kHostGearBase = 0x41112500U;
 struct HostGear { int gear = -2; std::uint32_t c30 = 0, c40 = 0, c50 = 0, c60 = 0; };
 HostGear host_gear_decode(const Image& im);
+// gh37 (HEADLIGHT DAMAGE, lampdamage.h): the players' race car health ('HHL1' {u32 'HHL1', u32 serial, f32 player 1's, f32
+// player 2's} at kHostHealthBase, published by native_play only while the row is on); valid false: none captured
+constexpr std::uint32_t kHostHealthBase = 0x41112700U;
+struct HostHealth { bool valid = false; float health[2] = {1.0f, 1.0f}; };
+HostHealth host_health_decode(const Image& im);
 std::shared_ptr<const HostSettings> host_settings_decode(const Image& im, std::shared_ptr<const HostSettings> prev);
 // mac5: the game's menus on screen for the mouse (native_play's 'HMN1' record, include/b3live/menu_input.h at
 // b3live::kHostMenuBase): the record if its serial changed since `prev` (else prev); nullptr: none captured.

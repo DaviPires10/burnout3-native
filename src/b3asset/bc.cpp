@@ -1,3 +1,4 @@
+#include "b3port/spawn.h"   // spawnsafe
 #include "b3asset/bc.h"
 
 #include <algorithm>
@@ -487,8 +488,11 @@ void bc_encode(int fmt, const std::uint8_t* rgba, int w, int h, std::vector<std:
     const int n = std::clamp(threads, 1, std::max(1, bh / 8));
     if (n <= 1) { rows(0, bh); return; }
     std::vector<std::thread> pool;
-    for (int k = 1; k < n; ++k) pool.emplace_back(rows, bh * k / n, bh * (k + 1) / n);
+    std::vector<int> mine;   // spawnsafe: the strips of the threads the system refused, done here
+    for (int k = 1; k < n; ++k)
+        if (!b3port::try_thread(pool, [&rows, bh, n, k] { rows(bh * k / n, bh * (k + 1) / n); })) mine.push_back(k);
     rows(0, bh / n);
+    for (const int k : mine) rows(bh * k / n, bh * (k + 1) / n);
     for (auto& t : pool) t.join();
 }
 

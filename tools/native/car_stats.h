@@ -24,6 +24,12 @@
 // Front end only: no race reads these objects. The game's guest RAM differs while the row is on (the objects, the
 // calls), so the golden record pins it off (tools/golden/baseline.sh, B3NATIVE_CAR_STATS=0 there). The row is a live
 // setting latched for replays ("car_stats"). B3NATIVE_CAR_STATS=0: not installed.
+// carstatsx (1.4.1): an extra car's / a TRAFFIC series vehicle's bars are its donor's (work_out); the game's two targets
+// (the component's +0x2C TOP SPEED, +0x30 WEIGHT) are read only by its own fill step (func_00434DD0: display) and
+// initialised by its Construct (func_00435620). Checked: for every game car game_speed / game_weight give the game's own
+// values exactly (COMPCAR1 0.307692 / 0.150000, ...), so XCUSCAR1 (donor COMPCAR1) shows COMPCAR1's bars. Recordings: a
+// replay made by 1.4.0 is refused by 1.4.1 (another release, src/native/replay_file.h compatible()), so the guest RAM
+// these writes change on SELECT CAR never meets a recording made without them.
 #ifndef B3NATIVE_CAR_STATS_H
 #define B3NATIVE_CAR_STATS_H
 
@@ -77,6 +83,10 @@ private:
     static constexpr float kGameColumns[2] = {0.481f, 0.789f};   // the component's own (its Construct func_00435620)
 
     static CarStats*& instance() { static CarStats* p = nullptr; return p; }
+    // carstatsx: an id's donor race car (the extra cars' and the TRAFFIC series' TrafficCars::donor_of; 0: none)
+    static void set_donor_lookup(std::uint64_t (*f)(std::uint64_t)) { donor_lookup() = f; }
+    static std::uint64_t (*&donor_lookup())(std::uint64_t) { static std::uint64_t (*f)(std::uint64_t) = nullptr; return f; }
+
     static void prepare(const b3host::CallArgs& a, b3host::CallResult& r);
     static void release(const b3host::CallArgs& a, b3host::CallResult& r);
     static void update(const b3host::CallArgs& a, b3host::CallResult& r);
@@ -98,6 +108,7 @@ private:
     void destroy(b3host::gaddr self);
     void size_fills(float dt);
     float vdb_value(const std::string& name, const std::string& group, const std::string& file, bool* found);
+    void work_out(std::uint64_t id, float floor);   // carstatsx: a newly shown car's stats (its donor's, if it has one)
     b3host::gaddr texture();
 
     bool (*on_)() = nullptr;
@@ -105,6 +116,11 @@ private:
     b3host::gaddr self_ = 0, text_[2] = {}, back_[2] = {}, fill_[2] = {};
     float cur_[2] = {0.1f, 0.1f}, target_[2] = {0.1f, 0.1f};
     std::uint64_t shown_id_ = ~0ull;
+    // carstatsx: an extra car (CUSTOM / BETA) or a TRAFFIC series vehicle races with its donor's handling, so its
+    // stats are its donor's: all four (the game's TOP SPEED and WEIGHT come from the car viewer's values for the car,
+    // which an extra car does not have: every one showed the same bars); 0 = a car of the game's own
+    float donor_game_[2] = {0, 0};     // the game's two targets (TOP SPEED, WEIGHT) from the donor, for this car
+    bool donor_shown_ = false;
     int free_least_ = 1 << 30;   // the pool's fewest free links seen while ours are up
     bool logged_ = false;
 };
@@ -214,6 +230,7 @@ inline void CarStats::destroy(b3host::gaddr self) {
     }
     self_ = 0;
     shown_id_ = ~0ull;
+    donor_shown_ = false;
 }
 
 // func_00434DD0's sizing of a fill, for ours: the width in tenths of the bar, the uv to match
@@ -295,30 +312,59 @@ inline void CarStats::targets(const b3host::CallArgs& a, b3host::CallResult& r) 
     using b3host::load;
     CarStats* p = instance();
     p->targets_(a, r);
-    if (!p->self_ || p->self_ != (a.gpr[0].w[0] & 0x01FFFFFFu)) return;
-    p->free_least_ = std::min(p->free_least_, pool_free());
+    const b3host::gaddr self = a.gpr[0].w[0] & 0x01FFFFFFu;
     const float floor = load<float>(kFloor);
     const int slot = load<std::int8_t>(kShown);
-    if (slot < 0 || slot > 1 || load<std::int32_t>(kViewerState) == 1) {
-        p->target_[0] = p->target_[1] = floor;
-        return;
+    const bool none = slot < 0 || slot > 1 || load<std::int32_t>(kViewerState) == 1;   // (the game: its floor for both)
+    if (!none) {
+        const std::uint64_t id = load<std::uint64_t>(kCarIds + 0x2460u * std::uint32_t(slot));
+        if (id != p->shown_id_) {   // a new car on show: its stats (an extra / TRAFFIC car: its donor's), once
+            p->shown_id_ = id;
+            p->work_out(id, floor);
+        }
+        // carstatsx: the game sets its two targets every frame from the viewer's values, which an extra car does not
+        // have: the donor's, whether our row is on or not
+        if (p->donor_shown_) {
+            b3host::store<float>(self + 0x2Cu, p->donor_game_[0]);
+            b3host::store<float>(self + 0x30u, p->donor_game_[1]);
+        }
     }
-    const std::uint64_t id = load<std::uint64_t>(kCarIds + 0x2460u * std::uint32_t(slot));
-    if (id == p->shown_id_) return;
-    p->shown_id_ = id;
-    const std::string car = gtid_string(id);
+    if (!p->self_ || p->self_ != self) return;   // our row (GRIP, ACCELERATION) only while it is built
+    p->free_least_ = std::min(p->free_least_, pool_free());
+    if (none) p->target_[0] = p->target_[1] = floor;
+}
+
+// A car's stats from its handling values (VDB.XML, the copy the game loaded): GRIP and ACCELERATION for our row, and for
+// a car with a donor (an extra car, a TRAFFIC series vehicle: it races with its donor's handling) the game's TOP SPEED
+// and WEIGHT too, from the donor's values (carstatsx)
+inline void CarStats::work_out(std::uint64_t id, float floor) {
+    using namespace car_stats_detail;
+    const std::uint64_t donor = donor_lookup() ? donor_lookup()(id) : 0;
+    const std::string car = gtid_string(stats_source(id, donor));
     const std::string file = "../Export/ValueDB/VehiclePhysics/" + car + ".cfg";
-    bool f[6];
-    const float torque = p->vdb_value("Torque", "Physics/Transmission/Engine", file, &f[0]);
-    const float first = p->vdb_value("1st Gear", "Physics/Transmission/Gear Ratios", file, &f[1]);
-    const float fin = p->vdb_value("Final Gear", "Physics/Transmission/Gear Ratios", file, &f[2]);
-    const float mass = p->vdb_value("Mass (Kg)", "Physics/Vehicle", file, &f[3]);
-    const float df = p->vdb_value("Downforce Coef", "Physics/Race Car/Misc", file, &f[4]);
-    const float angle = p->vdb_value("Max Angle (degrees)", "Physics/Steering", file, &f[5]);
+    bool f[7];
+    const float torque = vdb_value("Torque", "Physics/Transmission/Engine", file, &f[0]);
+    const float first = vdb_value("1st Gear", "Physics/Transmission/Gear Ratios", file, &f[1]);
+    const float fin = vdb_value("Final Gear", "Physics/Transmission/Gear Ratios", file, &f[2]);
+    const float mass = vdb_value("Mass (Kg)", "Physics/Vehicle", file, &f[3]);
+    const float df = vdb_value("Downforce Coef", "Physics/Race Car/Misc", file, &f[4]);
+    const float angle = vdb_value("Max Angle (degrees)", "Physics/Steering", file, &f[5]);
     const float g = f[4] && f[5] ? grip(df, angle) : NAN, ac = f[0] && f[1] && f[2] && f[3] ? acceleration(torque, first, fin, mass) : NAN;
-    p->target_[0] = std::isfinite(g) ? std::clamp(g, floor, 1.0f) : floor;
-    p->target_[1] = std::isfinite(ac) ? std::clamp(ac, floor, 1.0f) : floor;
-    std::printf("car_stats: %s: GRIP %.2f, ACCELERATION %.2f\n", car.c_str(), double(p->target_[0]), double(p->target_[1]));
+    target_[0] = std::isfinite(g) ? std::clamp(g, floor, 1.0f) : floor;
+    target_[1] = std::isfinite(ac) ? std::clamp(ac, floor, 1.0f) : floor;
+    donor_shown_ = false;
+    if (donor) {
+        const float speed = vdb_value("Max Speed In Boost", "Physics/Race Car/Misc", file, &f[6]);
+        if (f[6] && f[3]) {
+            donor_game_[0] = game_speed(speed, floor);
+            donor_game_[1] = game_weight(mass, floor);
+            donor_shown_ = true;
+        }
+    }
+    std::printf("car_stats: %s: GRIP %.2f, ACCELERATION %.2f%s\n", gtid_string(id).c_str(), double(target_[0]), double(target_[1]),
+                !donor ? "" : donor_shown_ ? (", TOP SPEED " + std::to_string(donor_game_[0]).substr(0, 4) + ", WEIGHT " +
+                                              std::to_string(donor_game_[1]).substr(0, 4) + ": its donor " + car + "'s").c_str()
+                                           : (", its donor " + car + "'s (its TOP SPEED / WEIGHT values not found: the game's)").c_str());
     std::fflush(stdout);
 }
 

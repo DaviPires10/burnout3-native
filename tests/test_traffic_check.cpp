@@ -17,7 +17,10 @@ using b3native::TrafficCheckLatch;
 TEST(stages_are_single_event_and_two_player) {
     CHECK(b3native::traffic_check_stage(0x0051AD00u, 0x0051B920u));    // SINGLE EVENT
     CHECK(b3native::traffic_check_stage(0x0051AEC0u, 0x0051B920u));    // two players
-    CHECK(!b3native::traffic_check_stage(0x0051AD00u, 0x0051B928u));   // World Tour
+    CHECK(b3native::traffic_check_stage(0x0051AD00u, 0x0051B928u));    // World Tour (wttraffic: its own row)
+    CHECK(b3native::traffic_check_world_tour(0x0051AD00u, 0x0051B928u));
+    CHECK(!b3native::traffic_check_world_tour(0x0051AD00u, 0x0051B920u));   // SINGLE EVENT: not World Tour's
+    CHECK(!b3native::traffic_check_world_tour(0x0051AEC0u, 0x0051B928u));
     CHECK(!b3native::traffic_check_stage(0x0051AD00u, 0x0051B988u));   // Crash party
     CHECK(!b3native::traffic_check_stage(0x01E900B0u, 0x0051B920u));   // the front end
     CHECK(!b3native::traffic_check_stage(0, 0));
@@ -192,6 +195,35 @@ TEST(records_kept_apart) {
     CHECK(b3replay::records::folder("", r).empty());
     r.playback = true;
     CHECK(!b3replay::records::writes("/g", r));
+}
+
+TEST(wrecks_no_crash_clears) {
+    using b3native::traffic_wreck_orphan;
+    CHECK(!traffic_wreck_orphan(0, 6, 3.5f));    // its car's crash is counting down: the game clears it
+    CHECK(traffic_wreck_orphan(0, 6, 0.0f));     // a check's: no crash of the checker's
+    CHECK(traffic_wreck_orphan(0, 6, -1.0f));    // (a crash ended: the director's -1)
+    CHECK(traffic_wreck_orphan(6, 6, 3.5f));     // no race car's id
+    CHECK(traffic_wreck_orphan(-1, 6, 3.5f));
+    CHECK(b3native::kOrphanFrames == 300u);
+}
+
+TEST(wrecks_far) {
+    using b3native::traffic_wreck_far;
+    CHECK(!traffic_wreck_far(0.0f, -149.0f));   // behind, 149 m: LOOK BACK may see it
+    CHECK(traffic_wreck_far(0.0f, -151.0f));
+    CHECK(!traffic_wreck_far(100.0f, 100.0f));  // 141 m
+    CHECK(traffic_wreck_far(110.0f, 110.0f));   // 156 m
+}
+
+TEST(wrecks_out_of_sight) {
+    using b3native::traffic_wreck_out_of_sight;
+    // the player heading +z
+    CHECK(!traffic_wreck_out_of_sight(0.0f, 100.0f, 0.0f, 1.0f, false));   // ahead, 100 m: seen
+    CHECK(traffic_wreck_out_of_sight(0.0f, 151.0f, 0.0f, 1.0f, false));    // ahead, beyond 150 m
+    CHECK(!traffic_wreck_out_of_sight(0.0f, -59.0f, 0.0f, 1.0f, false));   // behind, 59 m
+    CHECK(traffic_wreck_out_of_sight(0.0f, -61.0f, 0.0f, 1.0f, false));    // behind, 61 m
+    CHECK(!traffic_wreck_out_of_sight(41.0f, 41.0f, 0.0f, 1.0f, false));   // ahead to the side, 58 m
+    CHECK(traffic_wreck_out_of_sight(41.0f, 41.0f, 0.0f, 1.0f, true));     // ... nearly full: beyond 40 m
 }
 
 TEST(words_in_the_games_languages) {

@@ -140,7 +140,7 @@ ParsedManifest parse_manifest(std::string_view text) {
             if (section == "mod") have_mod = true;
             else if (section == "code") m.code.present = true;   // sdk2b
             else if (section == "script") m.script.present = true;   // lua6
-            else if (section != "files" && section != "requires" && section != "textures" && section != "tuning") r.warnings.push_back(where + ": section [" + section + "] is not used by this port (api " + std::to_string(kApiVersion) + ")");
+            else if (section != "files" && section != "requires" && section != "textures" && section != "lights" && section != "tuning") r.warnings.push_back(where + ": section [" + section + "] is not used by this port (api " + std::to_string(kApiVersion) + ")");
             return;
         }
         const std::string full = section + "." + l.key;
@@ -164,6 +164,9 @@ ParsedManifest parse_manifest(std::string_view text) {
         } else if (section == "textures") {
             if (l.key == "pack") m.textures = l.value;
             else r.warnings.push_back(where + ": [textures] " + l.key + " is not known: ignored");
+        } else if (section == "lights") {   // nightlights2
+            if (l.key == "folder") m.lights = l.value;
+            else r.warnings.push_back(where + ": [lights] " + l.key + " is not known: ignored");
         } else if (section == "tuning") {   // tune4: a tuning preset (docs/modding/tuning.md)
             if (l.key == "preset") m.tuning_preset = l.value;
             else r.warnings.push_back(where + ": [tuning] " + l.key + " is not known: ignored");
@@ -285,6 +288,8 @@ ParsedManifest parse_manifest(std::string_view text) {
     if (!safe_relative(m.files_patches)) r.errors.push_back("[files] patches \"" + m.files_patches + "\" is not a folder inside the mod (no '..', no absolute path)");
     if (seen.count("textures.pack") && !safe_relative(m.textures))
         r.errors.push_back("[textures] pack \"" + m.textures + "\" is not a folder inside the mod (no '..', no absolute path)");
+    if (seen.count("lights.folder") && !safe_relative(m.lights))
+        r.errors.push_back("[lights] folder \"" + m.lights + "\" is not a folder inside the mod (no '..', no absolute path)");
     if (!m.tuning_preset.empty() && !safe_relative(m.tuning_preset))
         r.errors.push_back("[tuning] preset \"" + m.tuning_preset + "\" is not a file inside the mod (no '..', no absolute path)");
     return r;
@@ -424,6 +429,9 @@ std::vector<Mod> discover(const fs::path& mods_root) {
             folder(m.manifest.textures, "[textures] pack");
             if (!m.manifest.textures.empty() && !fs::is_directory(d / from_utf8(m.manifest.textures), e3))
                 m.warnings.push_back("no " + m.manifest.textures + " folder ([textures] pack): the mod has no textures");
+            folder(m.manifest.lights, "[lights] folder");
+            if (!m.manifest.lights.empty() && !fs::is_directory(d / from_utf8(m.manifest.lights), e3))
+                m.warnings.push_back("no " + m.manifest.lights + " folder ([lights] folder): the mod has no night lights");
             if (!present && m.errors.empty())
                 m.warnings.push_back("no " + m.manifest.files_root + " folder: the mod replaces no game files");
             if (!m.manifest.tuning_preset.empty()) {   // tune4: the preset must be a file inside the mod
@@ -932,6 +940,10 @@ Overlay Overlay::build(const std::vector<const Mod*>& mods, bool hash_contents, 
             const fs::path t = m->dir / from_utf8(m->manifest.textures);
             if (fs::is_directory(t, ec)) a.textures = t;
         }
+        if (!m->manifest.lights.empty()) {   // nightlights2
+            const fs::path t = m->dir / from_utf8(m->manifest.lights);
+            if (fs::is_directory(t, ec)) a.lights = t;
+        }
         if (m->manifest.code.present) {   // sdk2b: every library the manifest names, in the mod hash
             a.code = m->manifest.code;
             for (const char* sys : {"windows", "linux", "macos"}) {
@@ -1028,6 +1040,13 @@ std::vector<fs::path> Overlay::texture_packs() const {
     std::vector<fs::path> v;
     for (const ActiveMod& m : mods_)
         if (!m.textures.empty()) v.push_back(m.textures);
+    return v;
+}
+
+std::vector<fs::path> Overlay::lights_folders() const {
+    std::vector<fs::path> v;
+    for (const ActiveMod& m : mods_)
+        if (!m.lights.empty()) v.push_back(m.lights);
     return v;
 }
 

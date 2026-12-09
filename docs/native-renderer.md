@@ -2222,6 +2222,19 @@ chain built by the GPU. Now a BC1 / BC2 / BC3 replacement stays BC from the file
   against RGBA8 mean 0.25-0.6 levels per channel, the mips' encoding (max 109-236 on single alpha-tested edge pixels).
   With the async worker (offscreen bench) the window's thread spends 0.65 s on the route instead of 2.0 s (upload).
 
+**Copied rasters: the cars' underside and broken glass** (hdglass, 2026-12-09) [C keys]. `CB3GraphicsManager::Prepare`
+0x228070 copies GLOBAL.TXD's VehicleUnderside to a T8H texture (Copy8BitTextureAsPSMT8H 0x226A90) and CrackedGlass /
+SmashedGlass to T4H (Copy4BitTextureAsPSMT4H 0x226420) before the cars draw them as texture slots 1, 3 and 4. The copy
+draws the raster through an index ramp as its CLUT (entry i = i << 24; 4-bit: (i x 0x11) << 24, the same block for both
+glasses), and PCSX2 names the replacement with that CLUT: a community PS2 pack has `713415a00c3db479-94e30d971b37f631-000059d3`
+(the 8-bit ramp's hash) and `3fa8fd8c6be30e1f` / `3fa3a01354c617d1-573cb2eb2c5da29f-000059d4` (the 4-bit ramp's),
+where the raster's own CLUT gives 2bb0b283688571c8 / 29aa867d06f61375 / 167486312562ad95 (a miss: they stayed at the
+original resolution). The files hold the index map, upscaled, in their raw alpha (RGB 0; 4-bit: index x 17).
+`HdTextures::apply_index_ramp` (b3view::decode_car_globals) looks the ramp key up when the raster's own misses and
+colours the map with the raster's own palette, at the nearest index (SmashedGlass's palette alternates glass and hole
+entries, so indices are not blended; the GPU filters the colours, as the GS does after its CLUT lookup). Of GLOBAL.TXD's
+rasters that pack has, the other 128 hit with their own CLUT; UnbrokenGlass (CT24) has no file.
+
 ## 19. Contact effects: scrapes and sparks (fx2, 2026-11-04)
 
 Item 3 of docs/effects-survey.md §5 (sparks; popcorn below) and the scrapes of item 6, drawn the game's way from captured
@@ -3845,6 +3858,9 @@ The page, its rows and the proofs: `docs/pc-settings.md` §6. In the renderer:
   ahead, 3 m to the side), on our view, not on the game's camera. The chased car is the nearest race car inside that box [L].
   - Race frames only; front-end frames keep the game's camera.
   - Split screen's second view is not changed [G: left for the split-screen lane].
+  - fovtraffic (1.5.0): a chase camera's eye is kept 1 m from the driven vehicle's box (+0xE80 / +0xE90; chase_box.h) at
+    every field of view, and the dolly's clearance takes that box: a traffic vehicle larger than its camera's donor (the
+    motorhome) is seen from outside (docs/specs/settings-page.md §4).
 
 
 ## 32. The game view: one capture for the native backend (pic1, 2026-11-06)
@@ -4199,6 +4215,35 @@ the native renderer never drew (§12.9 "not done").
   window's width away from it at 32:9. A draw lying inside such a plate's box (2 units of slack) is now the plate's and
   stays with it; it is not counted for the column either. The CONTINUE / RETRY page (plates at 260..600, labels at
   290) is unchanged: its column still goes left. Test `race_results_stat_labels_stay_on_their_plates` (test_hud).
+- **The front end under MENU LAYOUT Edges** (issue #25, 1.5.0). Edges (`fe_layout` 0) lays the front end's 2D out with
+  these race rules (View::frontend_frame calls hud_list with `frontend` false), and two of them broke its pages at every
+  wide aspect: (1) `hud_overlay_panels` took every front-end page (a heading bar, a prompt bar, no HUD component) for a
+  race overlay, so its body left of x 280 went to the window's left edge -- Crash Nav's location box without its medal,
+  the settings and junction lists apart from their selection lines, a label apart from its table; the overlay rule is
+  now a race frame's only (`View::frontend_frame_`); (2) Crash Nav's map is six CGt2dObjectImage tiles (SATMAPU1..3 /
+  SATMAPA1..3, 213.3 x 194.1, two rows), each its own object: the tiles at x 0 / 640 anchored left / right and moved out
+  by ext, the middle ones, the route line and the icons stayed -- the map in three strips with the grid between (the
+  "light-blue bars"), over the event panel, and the globe's zoom layers split the same way. A textured CGt2dObjectImage
+  draw that meets another of a different texture side to side (same height, overlapping rows) and one top to bottom
+  (same width, overlapping columns) is a tile of one picture (`hud_mosaic_tiles`): under Edges it neither votes nor
+  moves. (Fable's review: a bar of pieces also meets side to side -- the loading screen's loading_bars, 30..140 +
+  140..640 of one texture, rows apart -- and must still reach the edge; over every front-end tour only the SATMAPU /
+  SATMAPA tiles match.) (3) SELECT EVENT's list panel is a CGt2dObjectImage
+  `bg` and a `grid` at x 400..640 over the map's tiles; at the right edge only, they anchored right and moved out by
+  ext, uncovering the map under the list. Under Edges a front-end CGt2dObjectImage reaching a 4:3 edge whose texture
+  repeats or is smooth (roughness below kFeSmooth, the panels plan's measure: bg, grid, loading_bars) now stretches as
+  the panels layout stretches it (its vertices on or past an edge go out, the rest stay) instead of moving whole. The
+  front end's other one-edge pieces (surveyed over every front-end tour: the heading's big_curve, the prompt bar's caps
+  and car thumbnails, B3Logo, a selection bar, a rounded panel's box_curve) keep Edges' rules. Panels and 4:3
+  (`frontend` true) are untouched. Test `mosaic_tiles_crash_nav_map` (test_hud); race_check crashicons takes CRASHICONS_DOWNS (0: USA).
+  (4, 1.5.0, the second #25 report: every front-end page checked under Edges at 1920 x 1080 and 1280 x 800 over the
+  front-end tours) Driver Details' Signature Takedowns, Special Event Postcard and Crash Headline pages: the
+  selection marker (CB3SelectionBar2dObject, one draw: a 13 px strip of the FE atlas' glowing line from x 0 to a bracket
+  at 75..88, then on past the thumbnail column to 300, as a triangle strip with zero-area joins) touched the left edge,
+  so its object voted left and moved out by ext -- both brackets left the thumbnails, 106 px off. A front-end draw
+  whose triangles at a 4:3 edge are all thin horizontal strips (`hud_edge_line`: kFeEdgeLine, 16 px, tall at most and
+  four times as long; zero-area triangles skipped) now stretches as (3) does: the line reaches the window's edge, the
+  brackets stay by the thumbnails, as the panels layout draws them. Test `hud_edge_line_marker` (test_hud).
 - **Identity** (b3replay --offscreen, main 5509737's b3replay.exe): 4:3 (default size) race2 2229..5181 and roadrage1
   3600..13400 every 20th poll: 587 of 587 byte-identical. 712 x 244: race2 111 of 111; roadrage1 457 of 476, the other 19
   being the event intro (3600..3720, 3840..3880) and the results (12920..13100), as intended.
@@ -4334,3 +4379,110 @@ were (the budget is "close to nothing at default settings"), and a new switch be
 - Measured (Windows, RTX 4080 SUPER, offscreen bench with read-back, race, 5120 x 1440 MSAA 8; before = cdaec9e1): racing fps
   78-84 -> 85-90, particles off 98 -> 111; CPU p50 (drain + frame + draw list) 3.4 -> 2.55 ms, particles off 1.95 -> 1.20 ms;
   upload_submit 0.72 -> 0.03 ms. The particle layer's per-tick rebuild is still the largest CPU item (~2.2 ms per rebuilt tick).
+
+## 35. Vulkan validation clean (rainfreeze, issue #22, 2026-11-25)
+
+A player on an RTX 5070 (driver 621.24) lost the GPU device (`vkQueueSubmit VK_ERROR_DEVICE_LOST`) at the first frames of
+every day + rain race: the picture stopped while the game ran on. It did not happen on an RTX 4080 SUPER (617.14) with his
+settings and HD pack, windowed or offscreen, nor under the Khronos validation layer (core, synchronization, GPU-assisted):
+no misuse was specific to rain. Validation found three spec violations in every mode, fixed so a stricter driver has
+nothing undefined to trip on:
+
+- **BC uploads** (`VUID-vkCmdCopyBufferToImage-bufferRowLength-09106` / `-bufferImageHeight-09107`): an HD texture's
+  small mips (2 x 2, 1 x 1) went up with the level's own width / height as the buffer's row length / image height; for a
+  BC format they must be whole 4 x 4 blocks. `transfer_extent` rounds them up (the data is in whole blocks already; D3D12
+  and Metal take the row in blocks either way); the copy's region keeps the level's size.
+- **Mip chains** (`VUID-vkCmdBlitImage-dstOffsets-12518` / `-12519`): SDL 3.4.2's Vulkan `GenerateMipmaps` halves both
+  sides at every level without holding them at 1, so a non-square texture's last levels got zero-extent blits,
+  invalid (a driver may do anything with them). `generate_mips` blits such a texture's chain itself on Vulkan with SDL's
+  own sizes (linear, each level from the one above) up to the last level where both sides are still at least 1, and
+  leaves the invalid blits out: the same picture as before (those last levels stay unwritten, as they were; filling them
+  changed a few pixels of the golden's multiplayer and music shots, so not done here). Square textures and the other
+  backends keep SDL's generator. Golden unchanged.
+- **The bloom's kept picture** (`VUID-vkCmdDraw-imageLayout-00344`, `t.bp[0]`): on a reset (the first frame, a restart)
+  the blend wrote P where it is kept and sampled it as `src2` in the same pass (a feedback loop). A reset's result is Q
+  alone (post.frag mode 3), so Q is bound for `src2` then: the same picture, nothing read while written.
+
+`B3_GPU_DEBUG=1` creates the device in SDL's debug mode (Vulkan: the validation layer when installed, e.g. the LunarG SDK
+with `VK_LAYER_PATH` / `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`) and names the frame's work textures (`t.scene`,
+`t.bp[0]`, `t.nc`, ...) so the messages say which. Off by default; nothing changes without it.
+
+## 36. Extra cars drawn from their own files (customvanilla, 2026-11-25)
+
+A race car's model file is found by its vehicle data header (view.cpp `match_car`: the captured 0x70 bytes against each
+file's, the disc's PVEH files listed first, the CUSTOM / BETA files after them). A car mod or prototype made from its
+donor's file often keeps the donor's header exactly (the shared "Beta coupe type 1": CUPE/CAR1.BGV's size,
+byte-identical to 0xD30), so the race drew the disc's car in its place, while SELECT CAR, which finds a car's model by its
+name (`thumb_file`: XCUS / XBET -> its own file), showed the right one. Players saw seven prototypes race as vanilla.
+
+native_play now publishes the race's extra cars by their vehicle data (include/b3live/extra_vehicles.h, 'HXV1' at
+0x41112900: each race car whose GtID (+0x1960) is an extra car's, with its CB3VehicleData (+0x40) and name; published
+when it changes, and only once an extra car raced). The capture tags such a race car (`Vehicle::extra`) and the view
+draws it from its own file (`View::vehicle_file`: `thumb_file` by name, else `car_file` by header). Only that car: a
+rival or a player driving the donor itself keeps the disc's file (measured: the retail Coupe Type 1 with the prototype in
+the folder drawn retail). A replay's playback runs the same native code (the same record); photo mode redraws the
+captured vehicles. Without extra cars nothing is published: golden unchanged.
+
+betafe (2026-11-25, the same player: ASSASSIN SPORTS BETA showed the retail car on SELECT CAR, its carousel picture
+right): SELECT CAR's and the showroom's big car is the front end's car (hud_capture.cpp FECAR), one of the world's first
+6 car slots, decoded after the race cars; the record only walked the race's count (0 in the front end) and the capture
+tagged before that car was added. native_play now takes, while the count is 0, the car on show only -- the one the HUD
+capture's last FECAR event took (b3gv::last_fe_car: RenderFrontEnd's slot, the car viewer's car); never the other slots,
+whose old cars may be an earlier race's extra cars (Fable's review) -- and the capture tags after the front end's car.
+Measured: the prototype coupe as a BETA car, SELECT CAR's big car retail before, its own after; after a race in it,
+SELECT CAR on a game car and YOUR GARAGE's pages publish no extra car. The vehicle data address is masked to main RAM on
+both sides (Fable's review).
+
+## 37. A borrowed chase camera above the roof (tallcam, 2026-11-25)
+
+Players drove TRAFFIC vehicles and HEAVYWEIGHTS with the camera too low: the taxi's roof sign in the way ahead, a big
+rig's stacks, and CAMERA HEIGHT undone when boosting (the game's boost camera moves the eye back down). A traffic vehicle
+borrows its donor's chase camera; the heavyweights' own sit low over their tall bodies. Measured in model space (eye
+height against the vehicle data box's top, +0xE80 / +0xE90, which holds the roof objects: the taxi's box tops at 1.33 m,
+a plain traffic car's at 1.16): a race car's eye 0.40 m above its roof; the taxi's 0.07 above; a big rig's 0.83 under;
+the fire truck's 0.19 above; a bus's 0.54 above.
+
+`View::apply_fov` (drawn only) now keeps the eye of a chase camera at least 0.40 m above the driven vehicle's box top
+where the port put that vehicle on a borrowed camera: the race's records word (Frame::race_options) says a HEAVYWEIGHTS
+series race (bit 13), a TRAFFIC series race (bit 28), or an extra car's race (bit 29) whose car's file is a .BTV or
+PVEH/HEVY one (`View::borrowed_camera`; Fable's review: not by the file alone -- the game's own heavyweights in a Crash
+junction keep their camera, measured for all 11). It is raised as CAMERA HEIGHT raises it (the point looked at kept),
+every frame: through the boost and crash-approach moves too. A big vehicle's high camera looks above its centre, outside
+`chase_target`'s axis test, so the lift takes the vehicle at its distance along the view; `chase_target` accepts that
+vehicle (only) when its box is far enough ahead where its bounding sphere said not, every other car exactly as before.
+The renderer logs each change ("tallcam: <file>: on a borrowed camera ... (records word ..., lift now ...)"). The game's
+race cars never take it (byte-identical shots, golden unchanged). `roof_lift` in chase_box.h; tests/test_chase_box.cpp;
+race_check HEAVY_MODE=crash (a heavyweight in a Crash junction).
+
+## 38. Threads the system refuses (spawnsafe, 2026-11-25)
+
+`std::thread`'s constructor and `std::async(std::launch::async, ...)` throw `std::system_error` (EAGAIN, "Resource
+temporarily unavailable") when the system cannot make a thread: memory pressure, a process or user thread limit. One
+offscreen run (the HD pack, a loaded machine) ended there: `build_sparks`'s worker pool on the render thread, an uncaught
+exception. `include/b3port/spawn.h` turns a refusal into the work done on the calling thread:
+`try_thread` (a pool's worker: not started, the caller does its share), `async_or_deferred` (the job deferred: run by
+`get` where it is asked for; pollers ask `future_done`, as `wait_for(0) == ready` never answers a deferred future;
+`settle` waits for a started job only), and a one-line note in the log at the first refusal. A refused job runs on the
+render thread at its first poll: a hitch instead of a crash. `$B3_SPAWN_FAIL=1` makes
+every helper act refused (checks; tests/test_spawn).
+
+Every thread started while playing:
+
+| Where | Refused |
+|---|---|
+| sparks.cpp `build_sparks` pool | fewer workers (the shared queue: the caller does the rest) |
+| effects.cpp spark / particle jobs (the window) | built on the render thread when taken |
+| view.cpp sight grid, day fittings, car paint map; trackrays.cpp walls | built when first asked for |
+| live.cpp route prep (the load) | read on the render thread when taken (a longer load) |
+| live.cpp F10 bug report, F12 screenshot writers | made / written on the render thread |
+| live.cpp the start's stage watchdog | none (a diagnostic) |
+| hdpack.cpp / bc.cpp decode and encode pools | the refused strips done by the caller (the same bytes) |
+| hdpack.cpp the HD cache's disk writer | nothing kept on disk this time (converted again next time) |
+| discfs.cpp a CHD image's read-ahead | none this time (a reader decodes a queued hunk itself) |
+| custom_music.cpp loudness measure | the songs play unmeasured (a later need starts it again) |
+| now_playing.cpp reader | the popup stays off |
+| replay_stream.h stream writer | no copy on disk as the session goes (the session's own write at the end stays) |
+
+Started once at the launch (a refusal there means the program cannot run; they stay as they are): the renderer's thread
+(inproc.cpp), the game's own threads (platform_threads.cpp: pthread_create checked), native_play's watchdogs and log
+readers, the sampler (B3_SAMPLE).

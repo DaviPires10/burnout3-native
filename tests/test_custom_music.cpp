@@ -609,3 +609,97 @@ TEST(loudness_cache_and_service) {
 }
 
 TEST_MAIN("custom_music (remaster-features §6: tags, folder, decoders, player)")
+
+// gh34: an MP3 seek costs the same anywhere in the song once its seek index is made (music_decoders.cpp Mp3IndexService),
+// and lands on the same frame as the decode from the start. The file: silent MPEG-1 Layer III frames (128 kbit/s,
+// 44.1 kHz, stereo, no CRC, no padding: header FF FB 90 00, all-zero side info and main data; 417 bytes, 1152 frames each)
+TEST(mp3_seek_index) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::path("build") / "test_custom_music_mp3.d";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string mp3 = (dir / "silence.mp3").string();
+    const unsigned kFrames = 2000;
+    {
+        std::vector<unsigned char> frame(417, 0);
+        frame[0] = 0xFF; frame[1] = 0xFB; frame[2] = 0x90; frame[3] = 0x00;
+        std::FILE* f = std::fopen(mp3.c_str(), "wb");
+        CHECK(f != nullptr);
+        if (!f) return;
+        for (unsigned k = 0; k < kFrames; ++k) std::fwrite(frame.data(), 1, frame.size(), f);
+        std::fclose(f);
+    }
+    auto rest = [](b3music::Decoder& d) {   // the frames left from where the decoder is
+        std::vector<float> buf(2 * 4096);
+        std::uint64_t n = 0;
+        for (std::size_t got; (got = d.read(buf.data(), 4096)) > 0;) n += got;
+        return n;
+    };
+    std::string why;
+    auto d0 = b3music::Decoder::open(mp3, &why);
+    CHECK(d0 != nullptr);
+    if (!d0) return;
+    const std::uint64_t total = rest(*d0);
+    CHECK(total > 1152u * (kFrames - 4) && total <= 1152u * kFrames);
+    const std::uint64_t far = total * 3 / 4, near = 12345;
+    const b3music::Mp3SeekCounts c0 = b3music::mp3_seek_counts();
+    {   // no index yet: decoded from the start (as 1.4.0)
+        auto d = b3music::Decoder::open(mp3);
+        CHECK(d && d->seek(far));
+        if (d) CHECK(rest(*d) == total - far);
+    }
+    const b3music::Mp3SeekCounts c1 = b3music::mp3_seek_counts();
+    CHECK(c1.scanned == c0.scanned + 1 && c1.indexed == c0.indexed);
+    b3music::mp3_index_request(mp3);
+    CHECK(b3music::mp3_index_wait(mp3, 10000));
+    CHECK(b3music::mp3_index_points(mp3) > 10);   // ~834 KB: a point every 16 KB
+    {   // with the index: the same frames, forward and back again
+        auto d = b3music::Decoder::open(mp3);
+        CHECK(d && d->seek(far));
+        if (d) CHECK(rest(*d) == total - far);
+        CHECK(d && d->seek(near));
+        if (d) CHECK(rest(*d) == total - near);
+    }
+    const b3music::Mp3SeekCounts c2 = b3music::mp3_seek_counts();
+    CHECK(c2.indexed == c1.indexed + 2 && c2.scanned == c1.scanned);
+    // ghmusic2: the song replaced under the same name (shorter): its old index is never bound, a request makes it again
+    auto write_frames = [](const std::string& path, unsigned n) {
+        std::vector<unsigned char> frame(417, 0);
+        frame[0] = 0xFF; frame[1] = 0xFB; frame[2] = 0x90; frame[3] = 0x00;
+        std::FILE* f = std::fopen(path.c_str(), "wb");
+        if (!f) return false;
+        for (unsigned k = 0; k < n; ++k) std::fwrite(frame.data(), 1, frame.size(), f);
+        std::fclose(f);
+        return true;
+    };
+    CHECK(write_frames(mp3, 1500));
+    std::uint64_t total2 = 0;
+    if (auto d = b3music::Decoder::open(mp3)) total2 = rest(*d);
+    CHECK(total2 > 0 && total2 < total);
+    const std::uint64_t far2 = total2 * 2 / 3;
+    {
+        auto d = b3music::Decoder::open(mp3);
+        CHECK(d && d->seek(far2));
+        if (d) CHECK(rest(*d) == total2 - far2);
+    }
+    const b3music::Mp3SeekCounts c3 = b3music::mp3_seek_counts();
+    CHECK(c3.scanned == c2.scanned + 1 && c3.indexed == c2.indexed);   // (the stale index left unbound)
+    b3music::mp3_index_request(mp3);
+    CHECK(b3music::mp3_index_wait(mp3, 10000) && b3music::mp3_index_points(mp3) > 10);
+    {
+        auto d = b3music::Decoder::open(mp3);
+        CHECK(d && d->seek(far2));
+        if (d) CHECK(rest(*d) == total2 - far2);
+    }
+    CHECK(b3music::mp3_seek_counts().indexed == c3.indexed + 1);
+    // ghmusic2: a file over the size limit gets no index (its seeks as 1.4.0's)
+    const std::string big = (dir / "big.mp3").string();
+    CHECK(write_frames(big, 600));
+    b3music::mp3_index_set_max_bytes(100000);   // (the file: 250 KB)
+    b3music::mp3_index_request(big);
+    CHECK(!b3music::mp3_index_wait(big, 300) && b3music::mp3_index_points(big) == 0);
+    b3music::mp3_index_set_max_bytes(64u << 20);
+    b3music::mp3_index_request("not an mp3.flac");   // other formats: nothing asked of the worker
+    CHECK(b3music::mp3_index_points("not an mp3.flac") == 0);
+}

@@ -1057,6 +1057,28 @@ TEST(patch_set_hash) {
     CHECK(Overlay::build({find_mod(discover(root / "two"), "p")}, true, &e2).set_hash() != o1.set_hash());
 }
 
+// nightlights2: [lights] folder: the active mods' night lights folders, in load order; drawn only, not in the mod hash
+TEST(lights_folders_in_load_order) {
+    const fs::path root = kRoot / "lights";
+    fs::remove_all(root);
+    write(root / "a" / "mod.ini", manifest("a", 0, "[lights]\nfolder = lights\n"));
+    write(root / "a" / "lights" / "US" / "C2.lights", "# b3lights 1\n");
+    write(root / "b" / "mod.ini", manifest("b", 0, "[lights]\nfolder = night\n"));
+    write(root / "b" / "night" / "EU" / "M1.lights", "# b3lights 1\n");
+    write(root / "c" / "mod.ini", manifest("c", 0, "[lights]\nfolder = ../out\n"));
+    write(root / "d" / "mod.ini", manifest("d", 0, "[lights]\nfolder = missing\n"));
+    write(root / "d" / "data" / "DATA" / "D.BIN", "d");
+    const std::vector<Mod> found = discover(root);
+    CHECK(find_mod(found, "a")->usable() && !has(find_mod(found, "a")->warnings, "replaces no game files"));   // lights only
+    CHECK(!find_mod(found, "c")->usable());   // out of the mod's folder: refused
+    CHECK(has(find_mod(found, "d")->warnings, "no missing folder ([lights] folder)"));
+    const std::vector<fs::path> l1 = Overlay::build(select(found, {"b", "d", "a"}).mods).lights_folders();
+    CHECK(l1.size() == 2 && l1[0] == root / "b" / "night" && l1[1] == root / "a" / "lights");
+    const std::uint64_t before = Overlay::build(select(found, {"a"}).mods).set_hash();
+    write(root / "a" / "lights" / "US" / "C2.lights", "# b3lights 1\nadd lamp pos=1,2,3\n");
+    CHECK(Overlay::build(select(discover(root), {"a"}).mods).set_hash() == before);
+}
+
 TEST(texture_packs_in_load_order) {
     const fs::path root = kRoot / "textures";
     fs::remove_all(root);

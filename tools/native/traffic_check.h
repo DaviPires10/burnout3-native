@@ -41,9 +41,11 @@
 //     checked wreck is crashed (not within its reset grace, +0x152C >= 0) and the takedown written to the checker's table
 //     as UpdateTakeDownStats writes an aggressor's (the game then awards it);
 //   - CrashTrafficBody (after): a slot taken again is no longer a checked wreck. A check needs two free wreck slots;
-//   - PostEffectsUpdate (before): the chains' ends; with 40 or more wreck slots in use, up to two wrecks not linked to a
-//     trailer, behind every player and 60 m away (or 150 m away anywhere; with 56 or more, 40 m away anywhere), marked
-//     for removal as the game marks one;
+//   - PostEffectsUpdate (before): the chains' ends; a wreck no crash will clear (a check's and its chain's: the game
+//     clears a race car's wrecks only when its crash ends, traffic_wreck_orphan) 5 s on and 150 m from every player
+//     marked for removal as ClearCrashingBodies marks one (a cab and its trailer together); with 40 or more wreck slots
+//     in use, up to two wrecks not linked to a trailer, behind every player and 60 m away (or 150 m away anywhere; with
+//     56 or more, 40 m away anywhere), marked so too;
 //   - MessagesUpdate (before): slot 3 is TRAFFIC CHECK, updated from the chain's category (the game's near-miss star
 //     levels: the score's own near-miss category's thresholds); its popup sound as the game's;
 //   - the chain's end: OnAward(PERFECT LAP, the chain's points), the sign's string ours while UpdateMessage draws it (and
@@ -89,9 +91,12 @@ public:
     bool refresh();
     bool latched() const { return latch_.latched(); }
     unsigned mode() const { return latch_.mode(); }   // TcMode of the race on now
+    // wttraffic: the race on now is a World Tour event's (TRAFFIC CHECK IN WORLD TOUR): its records and progress count
+    bool world_tour() const { return world_tour_; }
     struct Counts {
         std::uint64_t checks = 0, trick_shots = 0, skill_shots = 0, extreme_shots = 0, takedowns = 0, own_touches = 0;
         std::uint64_t not_checked_pool = 0, wrecks_cleared = 0, chains = 0, signs = 0, records_skipped = 0, profile_skipped = 0;
+        std::uint64_t orphans_cleared = 0;   // wrecks no crash would clear (a check's, its chain's), cleared out of sight
         std::uint64_t wreck_checks = 0;   // (of checks: Extreme's checks of wrecks)
         std::uint64_t shunt_checks = 0;   // (of checks: hits the game only shunted, from 75 mph)
         std::uint64_t chain_owned = 0;    // wrecks a checked car's chain knocked, its checker's
@@ -150,12 +155,14 @@ private:
     bool award_sign(Chain& c, TcSign s, int value);  // its award now (false: the game refused it)
     b3host::gaddr sign_slot(const Chain& c) const;
     void push(b3host::gaddr pair);
+    void retire_orphans(b3host::gaddr manager);
     void clear_wrecks(b3host::gaddr manager);
     void reset_race();
 
     Entry vehicle_traffic_ = nullptr, start_crashing_ = nullptr, body_body_ = nullptr, crash_traffic_ = nullptr;
     Entry post_effects_ = nullptr, messages_update_ = nullptr, update_message_ = nullptr, get_string_ = nullptr, show_score_ = nullptr;
     Entry records_ = nullptr, profile_counts_ = nullptr;
+    bool world_tour_ = false;
     std::function<unsigned()> query_;
     std::function<std::string()> language_;
     TrafficCheckLatch latch_;
@@ -175,6 +182,7 @@ private:
     std::uint32_t text_override_ = 0;   // UpdateMessage: the sign's string in place of PERFECT LAP's
     std::vector<Owned> owned_;
     std::array<Chain, 2> chains_{};
+    std::array<std::uint16_t, 64> orphan_age_{};   // each wreck slot: physics frames on with no crash to clear it
 };
 
 }  // namespace b3native
@@ -192,6 +200,12 @@ constexpr b3host::gaddr kAddBurn = 0x0014E2D0u, kNearMissBurn = 0x004E1498u;   /
 constexpr b3host::gaddr kIsCrashMode = 0x00131E40u, kGame = 0x004EE040u;
 constexpr b3host::gaddr kRecords = 0x003D1090u, kProfileCounts = 0x00136F30u;
 constexpr b3host::gaddr kDirector = 0x0055E948u;
+// the director's per-car crash table (+0x110, 0x3C each; 6 in place, MORE RIVALS' cars 7-8 in the split's shadow:
+// more_rivals.h kCrashCars) and an element's crash time (+0x20: -1 when ended) [C Update 0x1B1CC0], the race cars' count
+// (D_0064D37C), a wreck's crash id (+0x218: CrashTrafficBody's id, ClearCrashingBodies' match)
+constexpr std::uint32_t kCrashCars = 0x110u, kCrashStride = 0x3Cu, kCrashTime = 0x20u, kCrashId = 0x218u;
+constexpr std::size_t kCrashGameCars = 6;
+constexpr b3host::gaddr kRaceCars = 0x0064D37Cu;
 constexpr std::uint32_t kPerfectLapEvent = 0x77u, kPerfectLapString = 0x804u, kCaptionSlot = 3u;
 // CB3PhysicsManager: the active bodies (0x30 each) and their count; the wreck slots
 constexpr std::uint32_t kBodies = 0x70u, kBodyCount = 0x1CB70u, kWrecks = 0x32D00u, kWreckBytes = 0x2430u, kWreckSlots = 64u;
@@ -277,6 +291,7 @@ inline bool TrafficCheck::refresh() {
     if (wanted != kTcOff && (b3host::call_guest<int>(traffic_check_detail::kIsCrashMode, traffic_check_detail::kGame) & 0xFF) != 0) wanted = kTcOff;
     const bool changed = latch_.step(stage, wanted);
     if (changed) reset_race();
+    world_tour_ = stage && traffic_check_world_tour(cur, b3host::load<std::uint32_t>(cur + 0x1B8u) & 0x01FFFFFFu);
     return changed;
 }
 
@@ -286,6 +301,7 @@ inline void TrafficCheck::reset_race() {
     pending_ = Pending{};
     spare_car_ = 0;
     text_override_ = 0;
+    orphan_age_ = {};
 }
 
 inline bool TrafficCheck::install(HookTable& hooks) {
@@ -860,14 +876,11 @@ inline void TrafficCheck::crash_traffic(const b3host::CallArgs& a, b3host::CallR
 }
 
 // The wrecks to clear when the slots run short: not linked, behind every player car and 60 m away, or 150 m away
-inline void TrafficCheck::clear_wrecks(b3host::gaddr mgr) {
-    using namespace traffic_check_detail;
-    static const bool no_clear = std::getenv("B3_TRAFFIC_CHECK_NO_CLEAR") != nullptr;   // TEST ONLY: none cleared
-    const unsigned used = kWreckSlots - free_wreck_slots();
-    if (used < 40 || no_clear) return;
-    const bool tight = used >= 56;   // (nearly full: any wreck 40 m away)
-    struct Player { float x, z, fx, fz; };
-    std::vector<Player> players;
+namespace traffic_check_detail {
+// the human players' cars (body type 2): position and heading on the ground
+struct PlayerView { float x, z, fx, fz; };
+inline std::vector<PlayerView> player_views(b3host::gaddr mgr) {
+    std::vector<PlayerView> players;
     const unsigned n = b3host::load<std::uint32_t>(mgr + kBodyCount);
     for (unsigned i = 0; i < n && i < kMaxBodies; ++i) {
         const b3host::gaddr b = mgr + kBodies + i * 0x30u;
@@ -875,20 +888,90 @@ inline void TrafficCheck::clear_wrecks(b3host::gaddr mgr) {
         const b3host::gaddr m = ptr(body_object(b) + kMatrix);
         if (m) players.push_back({f32(m + kMatPos), f32(m + kMatPos + 8u), f32(m + kMatAt), f32(m + kMatAt + 8u)});
     }
+    return players;
+}
+// a wreck (its physics) away from every player: `fallback` the 40+ slots' rule (traffic_wreck_out_of_sight, `tight`),
+// else 150 m (traffic_wreck_far)
+inline bool wreck_unseen(b3host::gaddr w, const std::vector<PlayerView>& players, bool fallback, bool tight) {
+    const b3host::gaddr m = w ? ptr(w + kMatrix) : 0;
+    if (!m || players.empty()) return false;
+    for (const PlayerView& pl : players) {
+        const float dx = f32(m + kMatPos) - pl.x, dz = f32(m + kMatPos + 8u) - pl.z;
+        if (!(fallback ? traffic_wreck_out_of_sight(dx, dz, pl.fx, pl.fz, tight) : traffic_wreck_far(dx, dz))) return false;
+    }
+    return true;
+}
+// a wreck's slot index (-1: not one of the manager's slots)
+inline int wreck_slot(b3host::gaddr mgr, b3host::gaddr w) {
+    if (w < mgr + kWrecks || w >= mgr + kWrecks + kWreckSlots * kWreckBytes || (w - mgr - kWrecks) % kWreckBytes) return -1;
+    return int((w - mgr - kWrecks) / kWreckBytes);
+}
+}  // namespace traffic_check_detail
+
+// A wreck no crash will clear (traffic_wreck_orphan: a check's, its chain's) kOrphanFrames on and 150 m away: marked
+// for removal as ClearCrashingBodies (0x1B3F90) marks one (UpdateActiveBodyList releases its slot at the end of this
+// call); a cab and its trailer (+0x2424, each the other's) only together, as ClearCrashingBodies marks both
+inline void TrafficCheck::retire_orphans(b3host::gaddr mgr) {
+    using namespace traffic_check_detail;
+    const int cars = b3host::load<std::int32_t>(kRaceCars);
+    for (unsigned k = 0; k < kWreckSlots; ++k) {
+        const b3host::gaddr w = mgr + kWrecks + k * kWreckBytes;
+        if (b3host::load<std::uint8_t>(w + kCrashing) == 0) { orphan_age_[k] = 0; continue; }
+        const int id = b3host::load<std::int8_t>(w + kCrashId);
+        const float t = id >= 0 && id < cars && id < 8
+                            ? f32(b3host::split::shadow_or_flat(kDirector + kCrashCars, kCrashStride, kCrashGameCars, std::size_t(id)) + kCrashTime)
+                            : 0.0f;
+        if (!traffic_wreck_orphan(id, cars, t)) orphan_age_[k] = 0;
+        else if (orphan_age_[k] < 0xFFFFu) ++orphan_age_[k];
+    }
+    std::vector<PlayerView> players;
+    const unsigned n = b3host::load<std::uint32_t>(mgr + kBodyCount);
+    auto ready = [&](b3host::gaddr w) {
+        const int k = wreck_slot(mgr, w);
+        return k >= 0 && orphan_age_[unsigned(k)] >= kOrphanFrames && wreck_unseen(w, players, false, false);
+    };
+    for (unsigned i = 0; i < n && i < kMaxBodies; ++i) {
+        const b3host::gaddr b = mgr + kBodies + i * 0x30u;
+        if (body_type(b) != 4 || b3host::load<std::uint8_t>(b + 1u) != 0) continue;
+        const b3host::gaddr w = body_object(b);
+        const int k = wreck_slot(mgr, w);
+        if (k < 0 || orphan_age_[unsigned(k)] < kOrphanFrames) continue;
+        if (players.empty() && (players = player_views(mgr)).empty()) return;
+        if (!ready(w)) continue;
+        b3host::gaddr partner_body = 0;
+        if (const b3host::gaddr partner = ptr(w + kWreckLinked)) {
+            if (!ready(partner)) continue;
+            for (unsigned j = 0; j < n && j < kMaxBodies && !partner_body; ++j) {
+                const b3host::gaddr pb = mgr + kBodies + j * 0x30u;
+                if (body_type(pb) == 4 && body_object(pb) == partner) partner_body = pb;
+            }
+            if (!partner_body) continue;
+        }
+        b3host::store<std::uint8_t>(b + 1u, 1);
+        ++counts_.orphans_cleared;
+        if (partner_body && b3host::load<std::uint8_t>(partner_body + 1u) == 0) {
+            b3host::store<std::uint8_t>(partner_body + 1u, 1);
+            ++counts_.orphans_cleared;
+        }
+    }
+}
+
+inline void TrafficCheck::clear_wrecks(b3host::gaddr mgr) {
+    using namespace traffic_check_detail;
+    static const bool no_clear = std::getenv("B3_TRAFFIC_CHECK_NO_CLEAR") != nullptr;   // TEST ONLY: none cleared
+    const unsigned used = kWreckSlots - free_wreck_slots();
+    if (used < 40 || no_clear) return;
+    const bool tight = used >= 56;   // (nearly full: any wreck 40 m away)
+    const std::vector<PlayerView> players = player_views(mgr);
     if (players.empty()) return;
+    const unsigned n = b3host::load<std::uint32_t>(mgr + kBodyCount);
     unsigned cleared = 0;
     for (unsigned i = 0; i < n && i < kMaxBodies && cleared < 2; ++i) {
         const b3host::gaddr b = mgr + kBodies + i * 0x30u;
         if (body_type(b) != 4 || b3host::load<std::uint8_t>(b + 1u) != 0) continue;
         const b3host::gaddr w = body_object(b), m = w ? ptr(w + kMatrix) : 0;
         if (!m || ptr(w + kWreckLinked) != 0) continue;
-        bool away = true;
-        for (const Player& pl : players) {
-            const float dx = f32(m + kMatPos) - pl.x, dz = f32(m + kMatPos + 8u) - pl.z, d2 = dx * dx + dz * dz;
-            const bool behind = dx * pl.fx + dz * pl.fz < 0.0f;
-            if (!(d2 > 150.0f * 150.0f || (behind && d2 > 60.0f * 60.0f) || (tight && d2 > 40.0f * 40.0f))) { away = false; break; }
-        }
-        if (!away) continue;
+        if (!wreck_unseen(w, players, true, tight)) continue;
         b3host::store<std::uint8_t>(b + 1u, 1);   // (UpdateActiveBodyList takes it out, as a wreck the game marks)
         ++cleared;
         ++counts_.wrecks_cleared;
@@ -931,6 +1014,7 @@ inline void TrafficCheck::post_effects(const b3host::CallArgs& a, b3host::CallRe
     if (p->latch_.latched() && p->active()) {
         for (Chain& c : p->chains_)
             if (c.car && c.c.over(f32(c.car + kClock))) p->end_chain(c, f32(c.car + kClock));
+        p->retire_orphans(ga(a.gpr[0].w[0]));
         p->clear_wrecks(ga(a.gpr[0].w[0]));
     }
     p->post_effects_(a, r);
@@ -1030,7 +1114,7 @@ inline void TrafficCheck::records(const b3host::CallArgs& a, b3host::CallResult&
     using namespace traffic_check_detail;
     TrafficCheck* p = instance();
     p->refresh();
-    if (!p->latch_.latched()) {
+    if (!p->latch_.latched() || p->world_tour_ || extras_count()) {   // (wttraffic: World Tour's records count; extrascount)
         p->records_(a, r);
         return;
     }
@@ -1047,7 +1131,7 @@ inline void TrafficCheck::profile_counts(const b3host::CallArgs& a, b3host::Call
     p->profile_counts_(a, r);
     if ((r.v0.w[0] & 0xFFu) == 0) return;
     p->refresh();
-    if (!p->latch_.latched()) return;
+    if (!p->latch_.latched() || p->world_tour_ || extras_count()) return;   // (wttraffic: World Tour's progress counts; extrascount)
     if (p->counts_.profile_skipped++ == 0) {
         std::printf("traffic_check: a race with TRAFFIC CHECKING: the profile's totals and unlocks left as they were\n");
         std::fflush(stdout);

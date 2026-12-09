@@ -64,11 +64,15 @@ constexpr std::uint32_t kTcCurrentMode = 0x0051BA88u;       // [C] D_0051BA88: C
 constexpr std::uint32_t kTcOnePlayerStage = 0x0051AD00u;    // [C] the one-player stage record (Single Event, World Tour)
 constexpr std::uint32_t kTcTwoPlayerStage = 0x0051AEC0u;    // [C] the two-player stage record
 constexpr std::uint32_t kTcSingleEventTag = 0x0051B920u;    // [C] +0x1B8 of a Single Event / two-player stage
+constexpr std::uint32_t kTcWorldTourTag = 0x0051B928u;      // [C] +0x1B8 of a World Tour event's one-player stage
 
 // The current mode (`current`, masked to the EE's 32 MB) and its +0x1B8 (`tag`) are a race the option applies to
+// (wttraffic: World Tour's one-player stage too: TRAFFIC CHECK IN WORLD TOUR, its records and progress counted)
 inline bool traffic_check_stage(std::uint32_t current, std::uint32_t tag) {
-    return (current == kTcOnePlayerStage || current == kTcTwoPlayerStage) && tag == kTcSingleEventTag;
+    return ((current == kTcOnePlayerStage || current == kTcTwoPlayerStage) && tag == kTcSingleEventTag) ||
+           (current == kTcOnePlayerStage && tag == kTcWorldTourTag);
 }
+inline bool traffic_check_world_tour(std::uint32_t current, std::uint32_t tag) { return current == kTcOnePlayerStage && tag == kTcWorldTourTag; }
 
 // The check itself
 constexpr float kTcMinSpeed = 33.528f;       // m/s (the car's +0xBC): 75 mph
@@ -214,6 +218,29 @@ inline int traffic_star_level(float events, const float* thresholds, int n) {
     for (int i = n - 1; i >= 0; --i)
         if (!(events < thresholds[i])) return i;
     return -1;
+}
+
+// A wreck no crash will clear (tcdespawn, 2026-11-24). The game clears wrecks only when a race car's crash ends:
+// CB3CrashActionDirector::Update (0x1B1CC0) counts car j's crash time down (the director's +0x130 + j * 0x3C) and at its
+// end ClearCrashingBodies (0x1B3F90) marks for removal every body whose object's +0x218 is that car's id -- the id
+// CrashTrafficBody gave its wrecks. A check wrecks traffic with no crash of the checker's, and the wrecks its chain
+// knocks carry the same id: nothing clears them until that car's next crash ends, so they stayed for laps. Ours: such a
+// wreck (its id no race car's whose crash is counting down) kOrphanFrames physics frames on and 150 m from every player
+// (traffic_wreck_far: by distance alone, as LOOK BACK and the orbit / takedown / photo / replay cameras can show the
+// road behind) is marked as ClearCrashingBodies marks one.
+constexpr unsigned kOrphanFrames = 300;   // 5 s of physics frames (PostEffectsUpdate's), a crash's length
+// `crash_time`: the director's crash time of the wreck's id (ignored when the id is no race car's, 0 <= id < cars)
+inline bool traffic_wreck_orphan(int id, int cars, float crash_time) {
+    return id < 0 || id >= cars || !(crash_time > 0.0f);
+}
+constexpr float kOrphanFar = 150.0f;   // m
+inline bool traffic_wreck_far(float dx, float dz) { return dx * dx + dz * dz > kOrphanFar * kOrphanFar; }
+// The wreck slots' fallback (40 or more in use): a wreck at (dx, dz) from a player whose heading is (fx, fz) far enough
+// to go -- behind and 60 m away, or 150 m away anywhere (`tight`, the slots nearly full: 40 m away anywhere)
+inline bool traffic_wreck_out_of_sight(float dx, float dz, float fx, float fz, bool tight) {
+    const float d2 = dx * dx + dz * dz;
+    const bool behind = dx * fx + dz * fz < 0.0f;
+    return d2 > 150.0f * 150.0f || (behind && d2 > 60.0f * 60.0f) || (tight && d2 > 40.0f * 40.0f);
 }
 
 // A replay's "traffic_check" entry ("1" Revenge, "2" Extreme; anything else off)

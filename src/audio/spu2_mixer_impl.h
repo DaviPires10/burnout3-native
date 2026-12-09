@@ -93,6 +93,8 @@ public:
     static const int16_t* gauss_table();   // 512 entries [spx]
     static int32_t gauss(uint32_t i, int32_t oldest, int32_t older, int32_t old, int32_t newest);
     static const int16_t* reverb_fir();    // 39 taps [spx]
+    // spu2opt: the FIRs' non-zero taps (indices into reverb_fir(), 39 entries): *n of them
+    static const int* reverb_fir_taps(int* n);
     // audioq: the host's final output from the unclamped mix (Core::host_l / host_r) through a peak limiter instead of
     // the hardware's clamp (a race's loud moments sum far past full scale, which the clamp held at 32767 for up to a
     // millisecond, heard as crackle): the output is kLookahead + 1 frames (1 ms) behind the mix, and both channels' gain
@@ -109,6 +111,7 @@ public:
         double need[kLookahead + 1] = {};
         int pos = 0;
         double g = 1.0;
+        int below = 0;   // spu2opt: need[] entries under 1 (none: the window's lowest gain is exactly 1, no scan)
         Limiter() { for (double& n : need) n = 1.0; }
         // one frame of the mix in; the frame kLookahead + 1 earlier out, limited
         void step(int64_t l, int64_t r, int16_t& out_l, int16_t& out_r);

@@ -1,4 +1,5 @@
 // custom_music.cpp -- the custom soundtrack's host side (custom_music.h): tags, the folder, resampling, the player.
+#include "b3port/spawn.h"   // spawnsafe
 #include "custom_music.h"
 
 #include <algorithm>
@@ -529,6 +530,7 @@ bool Player::start(const Track& t, std::uint64_t at_frame, std::string* why) {
     close();
     dec_ = Decoder::open(t.path, why);
     if (!dec_) return false;
+    mp3_index_request(t.path);   // gh34: for the song's next start at a position (after a crash: the resume point)
     if (at_frame && !dec_->seek(at_frame)) at_frame = 0, dec_->seek(0);
     rs_.reset(at_frame);
     track_ = t;
@@ -900,7 +902,13 @@ void LoudnessService::start(const std::vector<std::string>& paths) {
     todo_ = paths;
     stop_ = false;
     running_ = true;
-    worker_ = std::thread([this] { run(); });
+    try {   // spawnsafe: refused, the songs play unmeasured this time (a later need() starts it again)
+        if (b3port::spawn_refused()) throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+        worker_ = std::thread([this] { run(); });
+    } catch (const std::system_error&) {
+        b3port::spawn_note("the music's loudness measure");
+        running_ = false;
+    }
 }
 
 void LoudnessService::stop() {

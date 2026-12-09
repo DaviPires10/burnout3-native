@@ -5,6 +5,7 @@
 
 #include "fast_load.h"
 #include "save_screens.h"
+#include <cmath>
 #include "../src/b3replay/game_behind.h"   // slowcpu
 #include "../src/b3replay/fastforward.h"   // scenewait
 
@@ -350,6 +351,27 @@ TEST(scene_wait_goes_on_only_while_the_scene_is_being_built) {
     CHECK(scene_wait_more(3000, 3000, true) && scene_wait_more(9999, 3000, true));   // the route / preload still coming
     CHECK(!scene_wait_more(b3replay::kSceneBuildMaxMs, 3000, true));                // never past 10 s
     CHECK(scene_wait_more(500, 0, true) && !scene_wait_more(500, 0, false));        // a load slower than real time
+}
+
+// evencap (issue #15): a limit of the renderer's own at a divisor of the display's refresh, the nearest by ratio
+TEST(even_cap_divides_the_refresh) {
+    using b3replay::even_cap;
+    auto near = [](double a, double b) { return a > b - 1e-9 && a < b + 1e-9; };
+    CHECK(near(even_cap(60, 144), 72));    // the report: 60 on 144 Hz showed 60 / 72 / 144
+    CHECK(near(even_cap(60, 120), 60));
+    CHECK(near(even_cap(60, 165), 55));
+    CHECK(near(even_cap(60, 240), 60));
+    CHECK(near(even_cap(60, 75), 75));
+    CHECK(near(even_cap(60, 90), 45));
+    CHECK(near(even_cap(60, 100), 50));
+    CHECK(near(even_cap(60, 143.856), 71.928));   // a real 144 Hz mode's rate
+    CHECK(near(even_cap(60, 60), 60) && near(even_cap(60, 59.94), 60) && near(even_cap(60, 60.5), 60));   // VSYNC paces these
+    CHECK(near(even_cap(60, 0), 60) && near(even_cap(0, 144), 0) && near(even_cap(30, 144), 28.8));   // unknown refresh; no limit
+    for (double hz : {50.0, 60.0, 75.0, 90.0, 100.0, 120.0, 144.0, 165.0, 170.0, 175.0, 200.0, 240.0, 360.0}) {
+        const double c = even_cap(60, hz);   // a whole number of refreshes a frame, within a factor 1.5 of the cap
+        const double k = hz / c;
+        CHECK(c > 0 && (hz < 61 || (k > 0.999 && std::fabs(k - std::round(k)) < 1e-9)) && c < 90.01 && c > 39.99);
+    }
 }
 
 TEST_MAIN("test_fast_load (tools/native/fast_load.h)")

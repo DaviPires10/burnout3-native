@@ -1,4 +1,5 @@
 #include "capture.h"
+#include "b3live/extra_vehicles.h"   // customvanilla
 #include "b3gameview/gameview.h"   // b3gv::race_car_slot (MORE RIVALS: cars 7 and 8)
 
 #include <zlib.h>
@@ -28,26 +29,6 @@ Mat34 mul(const Mat34& a, const Mat34& b) {
     return o;
 }
 
-Mat34 inverse_affine(const Mat34& m) {
-    // general 3x3 inverse (frames may carry scale), then the translation
-    const auto& r = m.r;
-    const float det = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
-                      r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
-    Mat34 o;
-    if (std::fabs(det) < 1e-12f) return o;
-    const float k = 1.0f / det;
-    o.r[0][0] = (r[1][1] * r[2][2] - r[1][2] * r[2][1]) * k;
-    o.r[0][1] = (r[0][2] * r[2][1] - r[0][1] * r[2][2]) * k;
-    o.r[0][2] = (r[0][1] * r[1][2] - r[0][2] * r[1][1]) * k;
-    o.r[1][0] = (r[1][2] * r[2][0] - r[1][0] * r[2][2]) * k;
-    o.r[1][1] = (r[0][0] * r[2][2] - r[0][2] * r[2][0]) * k;
-    o.r[1][2] = (r[0][2] * r[1][0] - r[0][0] * r[1][2]) * k;
-    o.r[2][0] = (r[1][0] * r[2][1] - r[1][1] * r[2][0]) * k;
-    o.r[2][1] = (r[0][1] * r[2][0] - r[0][0] * r[2][1]) * k;
-    o.r[2][2] = (r[0][0] * r[1][1] - r[0][1] * r[1][0]) * k;
-    for (int j = 0; j < 3; ++j) o.r[3][j] = -(r[3][0] * o.r[0][j] + r[3][1] * o.r[1][j] + r[3][2] * o.r[2][j]);
-    return o;
-}
 
 void to_colmajor(const Mat34& m, float out[16]) {
     for (int c = 0; c < 4; ++c) {
@@ -1533,6 +1514,7 @@ void Capture::decode(const Image& im, Tick& t) {
     t.replay = host_replay_decode(im);                                          // replayview
     t.elim_timer = host_elim_timer_decode(im);                                  // elim1: TIMED ELIMINATION's countdown
     t.gear = host_gear_decode(im);                                              // gearbox: the manual gearbox's gear
+    t.health = host_health_decode(im);                                          // gh37: the players' health
     t.menu = menu_last = host_menu_decode(im, menu_last);                       // mac5: the menus, for the mouse
     {   // sdk2b: the code mods' overlay (include/b3mod/codemod.h), when its serial changed
         std::uint8_t head[16];
@@ -1574,6 +1556,17 @@ void Capture::decode(const Image& im, Tick& t) {
             t.fe_viewer = fi >= 0x100u ? std::int8_t(fi & 0x7Fu) : std::int8_t(-1);
             const std::uint32_t who = t.hud->fe_cars.back().player;   // padpaint
             t.fe_player = who == 1 || who == 2 ? std::int8_t(who - 1) : std::int8_t(-1);
+        }
+    }
+    {   // customvanilla (include/b3live/extra_vehicles.h): the race's extra cars by their vehicle data (betafe: after the
+        // front end's car is decoded above, so SELECT CAR's and the showroom's car takes its own file too)
+        std::uint8_t xb[b3live::kHostExtraCarsBytes];
+        if (im.read(b3live::kHostExtraCarsBase, xb, 16)) {
+            const std::uint32_t n = std::min<std::uint32_t>(b3live::extra_vehicles_get32(xb + 8), b3live::kHostExtraCarsMax);
+            if (b3live::extra_vehicles_get32(xb) == b3live::kHostExtraCarsMagic && n > 0 && im.read(b3live::kHostExtraCarsBase, xb, 16 + 16 * n))
+                for (const b3live::ExtraVehicle& x : b3live::extra_vehicles_decode(xb, 16 + 16 * std::size_t(n)))
+                    for (Vehicle& v : t.vehicles)
+                        if (v.kind == VehicleKind::kRaceCar && (v.data & 0x01FFFFFFu) == (x.data & 0x01FFFFFFu)) v.extra = x.name;   // (masked: as published)
         }
     }
 }

@@ -20,6 +20,7 @@
 
 #include <array>
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -234,6 +235,11 @@ inline bool perf_wait_swapchain(SDL_GPUDevice* d, SDL_Window* w) {
     b3perf::Scope sc(b3perf::kWaitSwapchain);
     return SDL_WaitForGPUSwapchain(d, w);
 }
+// rainfreeze (issue #22): a buffer-to-texture copy's row length / image height in texels: a BC texture's in whole 4x4
+// blocks (Vulkan VUID-vkCmdCopyBufferToImage-bufferRowLength-09106 / -bufferImageHeight-09107: a multiple of the block
+// extent; a 2x2 or 1x1 mip's data is one whole block), the copy's region keeping the level's own size. D3D12 and Metal
+// take the row in whole blocks either way
+inline std::uint32_t transfer_extent(std::uint32_t v, bool bc) { return bc ? (v + 3u) & ~3u : v; }
 // perf4: a pipeline made after the start (at the first draw that needs it: the driver compiles it then) is logged with its
 // time, so a first-race hitch from one shows in the run log
 bool g_pipe_log = false;
@@ -265,6 +271,8 @@ inline SDL_GPUGraphicsPipeline* perf_create_pipeline(SDL_GPUDevice* d, const SDL
 #define SDL_WaitAndAcquireGPUSwapchainTexture(cmd, w, t, tw, th) perf_acquire(cmd, w, t, tw, th)
 #define SDL_WaitForGPUFences(d, all, f, n) perf_wait_fences(d, all, f, n)
 #define SDL_WaitForGPUSwapchain(d, w) perf_wait_swapchain(d, w)
+// gh29 (SdlDevice::bind_fs): every fragment sampler binding of the device goes through it (D3D12: all kD3d12Samplers slots)
+#define SDL_BindGPUFragmentSamplers(pass, first, b, n) bind_fs(pass, first, b, n)
 
 namespace b3gfx {
 
@@ -353,7 +361,8 @@ struct VertexUniforms {
     float eye[4], right[4], sun[4], shade[4], inst[4], flags[4], line[4];
 };
 struct FragmentUniforms { float tint[4]; float light_dir[4]; float params[4]; float gs[4]; float fog[4]; float fog_colour[4];
-                         float surf[4], surf_sun[4], surf_eye[4], surf_night[4]; };   // surface (FrameParams::Surface); night: the moonlit faces
+                         float surf[4], surf_sun[4], surf_eye[4], surf_night[4];   // surface (FrameParams::Surface); night: the moonlit faces
+                         float night_alpha[4]; };   // nightlights6: x its alpha x this at night (0: as by day), y 1: opaque
 // SUN SHADOWS: mesh.frag's SUN_SHADOW variant reads these after FragmentUniforms (the map's view-projection; side, depth,
 // kernel, strength)
 struct ShadowFragmentUniforms { FragmentUniforms base; float sun_vp[16]; float sun_p[4]; float sun_q[4]; };
@@ -486,6 +495,7 @@ public:
         for (auto* v : {&win_views_, &off_views_}) for (Targets& t : *v) release_targets(t);   // gsoff1
         if (sampler_) SDL_ReleaseGPUSampler(dev_, sampler_);
         if (white_) SDL_ReleaseGPUTexture(dev_, white_);
+        if (d3d12_blit_rt_) SDL_ReleaseGPUTexture(dev_, d3d12_blit_rt_);   // gh29
         for (auto* p : {night_pipe_[0], night_pipe_[1], light_pipe_, beam_pipe_, emissive_pipe_}) if (p) SDL_ReleaseGPUGraphicsPipeline(dev_, p);
         for (auto* sh : {vs_, fs_, fsq_vs_, spec_fs_, present_fs_, car_vs_, car_fs_, sun_vs_, sun_fs_, blur_fs_, post_fs_, post_lean_fs_, dof_fs_, light_fs_, night_fs_, beam_fs_, emissive_fs_, motion_fs_, drops_fs_}) if (sh) SDL_ReleaseGPUShader(dev_, sh);
         if (drops_pipe_) SDL_ReleaseGPUGraphicsPipeline(dev_, drops_pipe_);
@@ -542,7 +552,12 @@ public:
 #if defined(_WIN32)
             SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, true);   // d3d12: shaders_gen.h kDxil
 #endif
-            SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, opt.debug);
+            // rainfreeze (issue #22): $B3_GPU_DEBUG=1 turns SDL's debug mode on (Vulkan: the Khronos validation layer when it
+            // is installed, its messages in the log), to name an invalid use a driver punishes with a device loss
+            const bool gpu_debug = opt.debug || [] { const char* e = std::getenv("B3_GPU_DEBUG"); return e && *e == '1'; }();
+            if (gpu_debug && !opt.debug) SDL_Log("b3gfx: B3_GPU_DEBUG=1: the GPU device in its debug mode (validation layers when installed)");
+            SDL_SetBooleanProperty(p, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, gpu_debug);
+            gpu_debug_ = gpu_debug;
             if (!name.empty()) SDL_SetStringProperty(p, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, name.c_str());
             step("SDL_CreateGPUDevice");
             SDL_GPUDevice* d = SDL_CreateGPUDeviceWithProperties(p);
@@ -552,6 +567,8 @@ public:
         // d3d12: exactly the driver asked for ("": SDL's choice); Device::create tries the GRAPHICS API's drivers in order
         dev_ = create(opt.driver);
         if (!dev_) return fail(err, "SDL_CreateGPUDevice");
+        d3d12_ = SDL_GetGPUDeviceDriver(dev_) && std::strcmp(SDL_GetGPUDeviceDriver(dev_), "direct3d12") == 0;   // gh29
+        vulkan_ = SDL_GetGPUDeviceDriver(dev_) && std::strcmp(SDL_GetGPUDeviceDriver(dev_), "vulkan") == 0;       // gh32
         // scenedepth: $B3_SCENE_DEPTH, else pc_settings scene_depth, else the backend's default
         // (nightdepth: the default prepares it, for night's frames only: scene_depth_mode_)
         scene_depth_mode_ = scene_depth_mode(std::getenv("B3_SCENE_DEPTH"), opt.scene_depth, SDL_GetGPUDeviceDriver(dev_));
@@ -683,6 +700,7 @@ public:
             for (bool cull : {false, true}) pipeline(kSceneFormat, b, cull);
         for (bool cull : {false, true}) pipeline(kSceneFormat, Blend::kAlpha, cull, false, true);   // the post-fog stage (Z written)
         for (bool cull : {false, true}) pipeline(kSceneFormat, Blend::kAlpha, cull, false, false, nullptr, true);   // whitesky: the clouds
+        for (bool cull : {false, true}) pipeline(kSceneFormat, Blend::kAlpha, cull, false, false, nullptr, false, true);   // nightcover: depth only
         pipeline(kSceneFormat, Blend::kOpaque, false, true);   // cars
         for (int m = 0; m < 3; ++m) effect_pipeline(m);
         line_pipeline();
@@ -755,11 +773,65 @@ public:
         release_sun_shadow_map();   // SUN SHADOWS: made again when a frame next asks for it
     }
 
+    // gh29 (issue #29: D3D12 on an AMD GCN laptop, the driver crashing in a race: amdxc64.dll writing one page past
+    // the end of a heap, from SDL's D3D12_INTERNAL_WriteGPUDescriptors). Read in SDL 3.4.2's src/gpu/d3d12/SDL_gpu_d3d12.c
+    // (main and release-3.4.x the same, 2026-12): a draw after a changed binding copies its pipeline's fragment samplers,
+    // num_samplers of them in a row, into the command buffer's shader-visible sampler heap (SAMPLER_GPU_DESCRIPTOR_COUNT
+    // 2048) and as many textures into its view heap (65536). A new pair of heaps is taken only when the index is already AT
+    // the end ("FIXME: need to error on overflow"): a write of n starting less than n before the end runs past it. Our
+    // pipelines take 1, 2, 3 or 4 samplers (a car 4), so a frame's writes of mixed lengths reached the end unaligned, and a
+    // driver whose heap ends on a page boundary faulted. On D3D12 every fragment shader that samples declares 4 (shader()),
+    // every binding fills the 4 slots (the rest: white, sampler_), so every write is 4 long and 4 divides both heaps; SDL's
+    // own blits (one sampler each: SDL_BlitGPUTexture, its mip chains) in a command buffer with our draws are padded to a
+    // multiple of 4 (d3d12_pad_blits). Vulkan and Metal unchanged
+    static constexpr std::uint32_t kD3d12Samplers = 4;
+    // (every slot a texture: SDL's D3D12 skips a null handle without moving the heap index, which would shorten the write;
+    // a null texture is drawn as none: white)
+    void bind_fs(SDL_GPURenderPass* pass, Uint32 first, const SDL_GPUTextureSamplerBinding* b, Uint32 n) {
+        if (!d3d12_ || !white_) {
+            (SDL_BindGPUFragmentSamplers)(pass, first, b, n);
+            return;
+        }
+        assert(first == 0 && n <= kD3d12Samplers);   // (every call of ours: slot 0, at most 4)
+        if (first != 0 || n > kD3d12Samplers) {   // (a release build: as given)
+            (SDL_BindGPUFragmentSamplers)(pass, first, b, n);
+            return;
+        }
+        SDL_GPUTextureSamplerBinding all[kD3d12Samplers];
+        for (Uint32 i = 0; i < kD3d12Samplers; ++i) {
+            all[i] = i < n ? b[i] : SDL_GPUTextureSamplerBinding{white_, sampler_};
+            if (!all[i].texture) all[i].texture = white_;
+            if (!all[i].sampler) all[i].sampler = sampler_;
+        }
+        (SDL_BindGPUFragmentSamplers)(pass, 0, all, kD3d12Samplers);
+    }
+    // gh29: after `blits` of SDL's blits into `cmd` (outside any pass), D3D12 only: 1 x 1 blits up to a multiple of 4
+    void d3d12_pad_blits(SDL_GPUCommandBuffer* cmd, std::uint32_t blits) {
+        if (!d3d12_ || !white_ || blits % kD3d12Samplers == 0) return;
+        if (!d3d12_blit_rt_) {
+            SDL_GPUTextureCreateInfo ti{};
+            ti.type = SDL_GPU_TEXTURETYPE_2D;
+            ti.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+            ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+            ti.width = ti.height = 1;
+            ti.layer_count_or_depth = 1;
+            ti.num_levels = 1;
+            d3d12_blit_rt_ = SDL_CreateGPUTexture(dev_, &ti);
+            if (!d3d12_blit_rt_) return;
+        }
+        SDL_GPUBlitInfo bi{};
+        bi.source = SDL_GPUBlitRegion{white_, 0, 0, 0, 0, 1, 1};
+        bi.destination = SDL_GPUBlitRegion{d3d12_blit_rt_, 0, 0, 0, 0, 1, 1};
+        bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
+        bi.filter = SDL_GPU_FILTER_NEAREST;
+        for (std::uint32_t i = blits % kD3d12Samplers; i < kD3d12Samplers; ++i) SDL_BlitGPUTexture(cmd, &bi);
+    }
+
     // hdkey (Device::set_texture_original): the texture a draw samples for `id` (white for none)
-    SDL_GPUTexture* tex_of(TextureId id) const {
+    SDL_GPUTexture* tex_of(TextureId id) const {   // (never null: a released slot binds the white texture)
         if (id >= textures_.size()) return white_;
-        if (!hd_shown_ && id < original_.size() && original_[id] < textures_.size()) return textures_[original_[id]];
-        return textures_[id];
+        if (!hd_shown_ && id < original_.size() && original_[id] < textures_.size() && textures_[original_[id]]) return textures_[original_[id]];
+        return textures_[id] ? textures_[id] : white_;
     }
     void set_texture_original(TextureId hd, TextureId original, std::size_t bytes, std::size_t hd_bytes) override {
         if (hd >= textures_.size() || original >= textures_.size()) return;
@@ -855,6 +927,7 @@ public:
     bool acquire_timed(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture** sw, Uint32* w, Uint32* h) {
         const Uint64 t0 = SDL_GetTicksNS();
         const bool ok = SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window_, sw, w, h);
+        if (ok) uploads_unclean_ = 0;   // gh32: this frame's submit releases what the GPU finished (upload_submitted)
         const Uint64 dt = SDL_GetTicksNS() - t0;
         wait_ns_ += dt;
         acquire_ns_ += dt;   // fifauto: the presentation side's part (a free image / drawable)
@@ -893,6 +966,34 @@ public:
         return make_buffer(SDL_GPU_BUFFERUSAGE_INDEX, idx, count * 4);
     }
 
+    // rainfreeze (issue #22): an uploaded texture's mip chain from its level 0 (w x h). SDL 3.4.2's Vulkan generator halves
+    // both sides at every level without holding them at 1, so on a non-square texture its last levels were zero-extent
+    // blits (VUID-vkCmdBlitImage-dstOffsets-12518 / -12519: invalid, a driver may do anything with them). On Vulkan such a
+    // texture's chain is blitted here with SDL's own sizes (linear, each level from the one above) up to the last level
+    // where both sides are still at least 1, and the invalid blits are left out: the same picture as SDL's generator drew
+    // (golden unchanged; the levels after stay as they were, unwritten). A square texture, and the other backends, keep
+    // SDL's generator
+    void generate_mips(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* tex, std::uint32_t w, std::uint32_t h) {
+        const char* drv = SDL_GetGPUDeviceDriver(dev_);
+        if (w == h || !drv || std::strcmp(drv, "vulkan") != 0) {
+            SDL_GenerateMipmapsForGPUTexture(cmd, tex);
+            return;
+        }
+        for (std::uint32_t l = 1; (w >> l) > 0 && (h >> l) > 0; ++l) {
+            SDL_GPUBlitInfo bi{};
+            bi.source.texture = tex;
+            bi.source.mip_level = l - 1;
+            bi.source.w = w >> (l - 1);
+            bi.source.h = h >> (l - 1);
+            bi.destination.texture = tex;
+            bi.destination.mip_level = l;
+            bi.destination.w = w >> l;
+            bi.destination.h = h >> l;
+            bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
+            bi.filter = SDL_GPU_FILTER_LINEAR;
+            SDL_BlitGPUTexture(cmd, &bi);
+        }
+    }
     TextureId create_texture(const std::vector<TextureLevel>& levels) override {
         if (bat_.on) flush_dyn();   // perf4: into the route's batch (after the frame's dynamic uploads, which came first)
         else flush_uploads();   // keep the submission order of the immediate uploads (see upload_reserve)
@@ -950,7 +1051,8 @@ public:
                 b3perf::count(b3perf::kUploadBytes, total);
                 o = 0;
                 for (std::size_t i = 0; i < levels.size(); ++i) {
-                    SDL_GPUTextureTransferInfo src{bat_.tb, at + std::uint32_t(o), std::uint32_t(levels[i].w), std::uint32_t(levels[i].h)};
+                    SDL_GPUTextureTransferInfo src{bat_.tb, at + std::uint32_t(o), transfer_extent(std::uint32_t(levels[i].w), bc != 0),
+                                                   transfer_extent(std::uint32_t(levels[i].h), bc != 0)};
                     SDL_GPUTextureRegion reg{};
                     reg.texture = tex;
                     reg.mip_level = std::uint32_t(i);
@@ -958,10 +1060,10 @@ public:
                     reg.h = std::uint32_t(levels[i].h);
                     reg.d = 1;
                     SDL_UploadToGPUTexture(bat_.cp, &src, &reg, false);
-                    bat_.ops.push_back({tex, nullptr, std::uint32_t(i), reg.w, reg.h, src.offset, 0, generate && i == 0});
+                    bat_.ops.push_back({tex, nullptr, std::uint32_t(i), reg.w, reg.h, src.offset, 0, generate && i == 0, bc != 0});
                     o += level_bytes(levels[i]);
                 }
-                if (generate) bat_.mips.push_back(tex);
+                if (generate) bat_.mips.push_back({tex, std::uint32_t(levels[0].w), std::uint32_t(levels[0].h)});
                 ++bat_.items;
                 textures_.push_back(tex);
                 return TextureId(textures_.size() - 1);
@@ -969,11 +1071,9 @@ public:
             flush_batch();   // too large for the batch (or its buffer failed): on its own below, after what the batch holds
         }
         // every allocation checked: a failure releases what was made and returns kNone (no half-made texture)
-        SDL_GPUTransferBufferCreateInfo tbi{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, std::uint32_t(total), 0};
-        SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(dev_, &tbi);
-        auto* dst = tb ? static_cast<std::uint8_t*>(SDL_MapGPUTransferBuffer(dev_, tb, false)) : nullptr;
-        if (!dst) {
-            if (tb) SDL_ReleaseGPUTransferBuffer(dev_, tb);
+        std::uint8_t* dst = nullptr;
+        SDL_GPUTransferBuffer* tb = upload_buffer(std::uint32_t(total), dst);
+        if (!tb) {
             SDL_ReleaseGPUTexture(dev_, tex);
             texture_failed("upload buffer for a texture", ti.width, ti.height);
             return kNone;
@@ -996,7 +1096,8 @@ public:
         b3perf::count(b3perf::kUploadBytes, total);
         off = 0;
         for (std::size_t i = 0; i < levels.size(); ++i) {
-            SDL_GPUTextureTransferInfo src{tb, std::uint32_t(off), std::uint32_t(levels[i].w), std::uint32_t(levels[i].h)};
+            SDL_GPUTextureTransferInfo src{tb, std::uint32_t(off), transfer_extent(std::uint32_t(levels[i].w), bc != 0),
+                                           transfer_extent(std::uint32_t(levels[i].h), bc != 0)};
             SDL_GPUTextureRegion reg{};
             reg.texture = tex;
             reg.mip_level = std::uint32_t(i);
@@ -1007,9 +1108,10 @@ public:
             off += level_bytes(levels[i]);
         }
         SDL_EndGPUCopyPass(cp);
-        if (generate) SDL_GenerateMipmapsForGPUTexture(cmd, tex);
+        if (generate) generate_mips(cmd, tex, std::uint32_t(levels[0].w), std::uint32_t(levels[0].h));
         SDL_SubmitGPUCommandBuffer(cmd);
         SDL_ReleaseGPUTransferBuffer(dev_, tb);
+        upload_submitted();
         textures_.push_back(tex);
         return TextureId(textures_.size() - 1);
     }
@@ -1047,14 +1149,19 @@ public:
         stats_.upload_bytes += bytes;
         b3perf::count(b3perf::kUploads);
         b3perf::count(b3perf::kUploadBytes, bytes);
-        SDL_GPUTransferBufferCreateInfo tbi{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, bytes, 0};
-        SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(dev_, &tbi);
-        if (!tb) return;
-        auto* dst = static_cast<std::uint8_t*>(SDL_MapGPUTransferBuffer(dev_, tb, false));
+        std::uint8_t* dst = nullptr;   // gh32: each step checked (the contents stay as they were when one fails)
+        SDL_GPUTransferBuffer* tb = upload_buffer(bytes, dst);
+        if (!tb) { texture_failed("upload buffer for a texture's update", unsigned(w), unsigned(h)); return; }
         std::memcpy(dst, rgba, bytes);
         SDL_UnmapGPUTransferBuffer(dev_, tb);
         SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(dev_);
-        SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUCopyPass* cp = cmd ? SDL_BeginGPUCopyPass(cmd) : nullptr;
+        if (!cp) {
+            if (cmd) SDL_CancelGPUCommandBuffer(cmd);
+            SDL_ReleaseGPUTransferBuffer(dev_, tb);
+            texture_failed("command buffer for a texture's update", unsigned(w), unsigned(h));
+            return;
+        }
         SDL_GPUTextureTransferInfo src{tb, 0, std::uint32_t(w), std::uint32_t(h)};
         SDL_GPUTextureRegion reg{};
         reg.texture = tex;
@@ -1065,6 +1172,7 @@ public:
         SDL_EndGPUCopyPass(cp);
         SDL_SubmitGPUCommandBuffer(cmd);
         SDL_ReleaseGPUTransferBuffer(dev_, tb);
+        upload_submitted();
     }
 
     bool draw_frame(const FrameParams& fp, const std::vector<DrawItem>& items, int* w, int* h) override {
@@ -1396,6 +1504,20 @@ private:
             si.code = reinterpret_cast<const Uint8*>(msl);
             si.code_size = std::strlen(msl);
             si.entrypoint = "main0";
+            // mslprecise (1.4.1, a diagnostic): SDL compiles MSL with no compile options (SDL_gpu_metal.m: options:nil), so
+            // Metal's defaults hold -- fast math on. $B3_MSL_PRECISE=1 puts Metal 3.2's safe-maths pragma at the top of
+            // every MSL shader of ours (macOS 15 and newer; older Metal skips the block); off by default
+            static const bool precise = [] { const char* e = std::getenv("B3_MSL_PRECISE"); return e && *e == '1'; }();
+            if (precise) {
+                static bool told = false;
+                if (!told) {
+                    told = true;
+                    SDL_Log("b3gfx: B3_MSL_PRECISE: the MSL shaders compile with '#pragma METAL fp math_mode(safe)' (Metal 3.2, macOS 15 and newer; no effect before)");
+                }
+                msl_precise_ = std::string("#if __METAL_VERSION__ >= 320\n#pragma METAL fp math_mode(safe)\n#endif\n") + msl;
+                si.code = reinterpret_cast<const Uint8*>(msl_precise_.c_str());   // (SDL compiles it in SDL_CreateGPUShader below)
+                si.code_size = msl_precise_.size();
+            }
 #if defined(_WIN32)
         } else if (formats & SDL_GPU_SHADERFORMAT_DXIL) {   // d3d12: the DXIL made from this SPIR-V (shaders_gen.h kDxil)
             const shaders::Dxil* d = nullptr;
@@ -1411,10 +1533,15 @@ private:
             return nullptr;
         }
         si.stage = stage;
+        // gh29: on D3D12 a fragment shader that samples declares kD3d12Samplers (its root signature's tables that long; the
+        // shader reads its own first slots as before): every descriptor write of a draw is then that long (bind_fs)
+        if (d3d12_ && stage == SDL_GPU_SHADERSTAGE_FRAGMENT && samplers > 0) samplers = std::max(samplers, kD3d12Samplers);
         si.num_samplers = samplers;
         si.num_uniform_buffers = uniforms;
         return SDL_CreateGPUShader(dev_, &si);
     }
+
+    std::string msl_precise_;   // mslprecise: the shader text being created (B3_MSL_PRECISE)
 
     bool make_shaders(std::string* err) {
         const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(dev_);
@@ -1447,8 +1574,8 @@ private:
         post_fs_ = shader(post_frag_spv, sizeof post_frag_spv, post_frag_msl, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
         post_lean_fs_ = shader(post_lean_frag_spv, sizeof post_lean_frag_spv, post_lean_frag_msl, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);   // the one-draw composite: a failure only turns that form off
         light_fs_ = shader(light_frag_spv, sizeof light_frag_spv, light_frag_msl, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);   // night mode's headlight pools: a failure only leaves them out
-        emissive_fs_ = shader(emissive_frag_spv, sizeof emissive_frag_spv, emissive_frag_msl, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);   // nightlights' fixtures: a failure leaves them as graded
-        beam_fs_ = shader(beam_frag_spv, sizeof beam_frag_spv, beam_frag_msl, SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1);   // nightlights' projected beams: a failure leaves no beams (the pools are the presets' fallback)
+        emissive_fs_ = shader(emissive_frag_spv, sizeof emissive_frag_spv, emissive_frag_msl, SDL_GPU_SHADERSTAGE_FRAGMENT, 5, 1);   // nightlights' fixtures: a failure leaves them as graded
+        beam_fs_ = shader(beam_frag_spv, sizeof beam_frag_spv, beam_frag_msl, SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 2);   // nightlights' projected beams: a failure leaves no beams (the pools are the presets' fallback)
         night_fs_ = shader(night_frag_spv, sizeof night_frag_spv, night_frag_msl, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);   // night mode's grade and sky: a failure leaves the frame as the day's
         if (!vs_ || !fs_ || !fsq_vs_ || !spec_fs_ || !present_fs_ || !car_vs_ || !car_fs_ || !sun_vs_ || !sun_fs_ || !blur_fs_ || !post_fs_)
             return fail(err, "SDL_CreateGPUShader");
@@ -1625,8 +1752,10 @@ private:
         return emissive_pipe_;
     }
     // night mode: a post-fog effect that gives light (DrawItem::night_glow: coronas, sparks, fire, the flash) keeps it;
-    // the rest of the post-fog stage (smoke and dust are additive too) is graded with the frame
-    static bool night_additive(const DrawItem& it) { return it.effect && it.night_glow; }
+    // the rest of the post-fog stage (smoke and dust are additive too) is graded with the frame. checkglow: a post-fog
+    // draw marked night_glow -- the race's start / finish line and split checkpoint signs (b3view::add_finish_line), race
+    // markers as the HUD is, not scenery -- keeps its day colours too (drawn after the grade)
+    static bool night_additive(const DrawItem& it) { return (it.effect || it.post_fog) && it.night_glow; }
     struct NightUniforms { float inv[16]; float a[4], tint[4], sky[4], zenith[4], horizon[4], moon[4], moon_col[4], eye[4]; };
     // One of the two grade draws (sky: the night sky where the far plane shows, else the world's grade) reading `src`.
     // `tunnel`: the world's grade taken back by this share over the whole world (the tunnel fade without the spot pass)
@@ -1701,16 +1830,20 @@ private:
     bool draw_emissive_item(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmd, const FrameParams& fp, const DrawItem& it,
                             SDL_GPUTexture* src, SDL_GPUGraphicsPipeline*& bound, BufferId& bound_vb, BufferId& bound_ib, bool day) {
         {
-            // (by day: the tunnels' fittings)
-            if (!(day ? it.day_glow == 1 : it.night_emissive != 0) || it.overlay || it.effect || it.post_fog || !it.textured || !it.index_count ||
+            // (by day: the tunnels' fittings; arrowglow: at night a tagged post-fog draw too -- only the road-closure boards,
+            // STATIC +0x28, are tagged among them: drawn before the frame's copy, so their depth and colour are in it)
+            if (!(day ? it.day_glow == 1 : it.night_emissive != 0) || it.overlay || it.effect || (it.post_fog && day) || !it.textured || !it.index_count ||
                 it.vertices >= buffers_.size() || it.indices >= buffers_.size() || it.shading != Shading::kTrack)
                 return true;
             SDL_GPUGraphicsPipeline* p = emissive_pipeline();
             if (!p) return false;
             if (p != bound) { SDL_BindGPUGraphicsPipeline(pass, p); bound = p; }
             bind_buffers(pass, it, bound_vb, bound_ib);
-            SDL_GPUTextureSamplerBinding tsb[2] = {{tex_of(it.texture), sampler_}, {src, clamp_sampler_}};
-            SDL_BindGPUFragmentSamplers(pass, 0, tsb, 2);
+            // (nightlights4: the windows' table, or the white texture where there is none: then not read)
+            SDL_GPUTextureSamplerBinding tsb[5] = {{tex_of(it.texture), sampler_}, {src, clamp_sampler_},
+                                                   {tex_of(fp.night.win_keys), clamp_sampler_}, {tex_of(fp.night.win_vals), clamp_sampler_},
+                                                   {tex_of(fp.night.win_rects), clamp_sampler_}};   // (nightlights6: the window rectangles)
+            SDL_BindGPUFragmentSamplers(pass, 0, tsb, 5);
             VertexUniforms vu{};
             std::memcpy(vu.view_proj, fp.view_proj, sizeof vu.view_proj);
             std::memcpy(vu.model, it.model, sizeof vu.model);
@@ -1734,8 +1867,14 @@ private:
             // 2: a backlit panel, 3: a front-lit billboard (nightfix): every texel (the ramp below any texel)
             const bool whole = it.night_emissive >= 2, board = it.night_emissive == 3;
             const float* bt = fp.night.board;
-            const float a[16] = {day ? fp.day_glow : fp.night.fixture[0], whole ? -2.0f : fp.night.fixture[1], whole ? -1.0f : fp.night.fixture[2],
-                                 it.blend == Blend::kAlphaTest ? it.alpha_ref : 0.0f,
+            const bool rects = !day && (it.night_rect_count > 0 || it.night_sign_count > 0) && fp.night.win_rects != kNone;
+            const float a[32] = {day ? fp.day_glow : fp.night.fixture[0], whole ? -2.0f : fp.night.fixture[1], whole ? -1.0f : fp.night.fixture[2],
+                                 // reflectfix: a track draw's GS alpha test (TEST_1: ATE set, failing pixels dropped) as 2 + TEST_1,
+                                 // so its cut-outs neither glow nor show the pre-grade frame (night only: the day glow as before;
+                                 // the owner's night opacity "opaque" tests nothing, as mesh.frag)
+                                 it.blend == Blend::kAlphaTest ? it.alpha_ref : it.blend == Blend::kAlpha ? -1.0f
+                                 : (!day && it.shading == Shading::kTrack && (it.gs_test & 1u) && ((it.gs_test >> 12) & 3u) == 0u && it.night_alpha != 255)
+                                     ? 2.0f + float(it.gs_test & 0x3FFFu) : 0.0f,
                                  board ? bt[0] : 1.0f, board ? bt[1] : 1.0f, board ? bt[2] : 1.0f, board ? std::clamp(bt[3], 0.0f, 1.0f) : 1.0f,
                                  // round 3: the mode (4 windows, 5 shop front), the texture's mean light, its windows' grid
                                  day ? 8.0f : float(it.night_emissive), float(it.night_mean) / 255.0f, float(std::max<int>(it.night_cols, 1)),
@@ -1743,7 +1882,22 @@ private:
                                  // round 3b: the camera (retro-reflective signs); xboxglow (§35.5): w 1 the texture's alpha is the
                                  // glow mask, 2 that and the Xbox look (by day: self-lit, opaque)
                                  fp.eye[0], fp.eye[1], fp.eye[2],
-                                 it.glow_mask ? (day && fp.day_glow_mode >= 2 ? 2.0f : 1.0f) : (day && fp.day_glow_mode >= 2 ? 3.0f : 0.0f)};
+                                 it.glow_mask ? (day && fp.day_glow_mode >= 2 ? 2.0f : 1.0f) : (day && fp.day_glow_mode >= 2 ? 3.0f : 0.0f),
+                                 // nightlights4 (windows): the lit share, level, seed, tint; the tint's rgb, the draw's window id;
+                                 // the table's slots and width
+                                 it.night_lit ? float(it.night_lit) / 255.0f : 0.42f, it.night_level ? float(it.night_level) / 64.0f : 1.0f,
+                                 float(it.night_seed), float(window_tint(day ? -1 : fp.night.win_tint, it.night_tint, it.night_tint_rgb)),   // (windowtint)
+                                 float(it.night_tint_rgb[0]) / 64.0f, float(it.night_tint_rgb[1]) / 64.0f, float(it.night_tint_rgb[2]) / 64.0f,
+                                 float(it.night_win),
+                                 fp.night.win_keys != kNone && fp.night.win_slots > 0 && !day ? float(fp.night.win_slots) : 0.0f,
+                                 float(std::max(fp.night.win_width, 1)),
+                                 it.night_sign_level ? float(it.night_sign_level) / 32.0f : 1.0f,   // (nightlights6: the signs' level)
+                                 // nightlights6 (the owner's pick): a lit window kept just under the bloom's threshold, so
+                                 // windows never feed the bloom (0: no bloom, no cap)
+                                 fp.bloom.on && fp.bloom.c > 0.0f ? 0.97f * fp.bloom.c : 0.0f,
+                                 // nightlights6: the draw's window rectangles (first, count; 0: none) and the table's width
+                                 rects ? float(it.night_rect_first) : 0.0f, rects ? float(it.night_rect_count + it.night_sign_count) : 0.0f,
+                                 float(std::max(fp.night.win_rect_width, 1)), rects ? float(it.night_rect_count) : 0.0f};
             SDL_PushGPUFragmentUniformData(cmd, 0, a, sizeof a);
             ++stats_.draws;
             SDL_DrawGPUIndexedPrimitives(pass, it.index_count, 1, it.first_index, 0, 0);
@@ -1787,7 +1941,13 @@ private:
             if (!draw_emissive_item(pass, cmd, g, it, env_glow_src_, bound, bound_vb, bound_ib, false)) return;
         }
     }
-    struct BeamUniforms { float inv[16], eye[4], shape[4], core[4], range[4], tint[4], tun[4], lpos[8][4], ldir[8][4], sun_vp[16], sun_p[4], sshape[4], srange[4], spos[32][4], scol[32][4], bshape[4], bpos[16][4], bdir[16][4]; };
+    struct BeamUniforms { float inv[16], eye[4], shape[4], core[4], range[4], tint[4], tun[4], lpos[8][4], ldir[8][4], sun_vp[16], sun_p[4], sshape[4], srange[4], spos[32][4], scol[32][4], bshape[4], bpos[16][4], bdir[16][4],
+                          sdir[32][4], scone[16][4], bcone[8][4], bcol[16][4]; };
+    // (nightlights2: SDL_GPU takes at most 4 KB of uniform data per push -- beyond it the shader reads zeros -- and Metal's
+    // inline data is 4 KB: the cones go two lights per vec4. nightlights3: the lamps' lenses and the long lights in a
+    // second block, slot 1, a long light's tint x gain in its vectors' w)
+    struct BeamUniforms2 { float slu[32][4], slv[32][4], ashape[4], acen[16][4], au[16][4], av[16][4], aface[16][4], fshape[4], fpos[32][4], fcol[32][4]; };
+    static_assert(sizeof(BeamUniforms) <= 4096 && sizeof(BeamUniforms2) <= 4096, "each beam pass uniform block must fit one 4 KB push");
     // `moon_shadow`: SUN SHADOWS' map is live this frame and its receiver term is this pass's (night: the track draws took none)
     void draw_night_beams(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmd, const Targets& t, const FrameParams& fp, SDL_GPUTexture* src,
                           SDL_GPUGraphicsPipeline*& bound, bool moon_shadow = false) {
@@ -1797,8 +1957,11 @@ private:
         const float tun = std::clamp(n.tunnel[0] * n.enclosed, 0.0f, 1.0f);
         const int streets = std::clamp(n.streets, 0, int(FrameParams::Night::kMaxStreet));
         const int boards = std::clamp(n.boards, 0, int(FrameParams::Night::kMaxBoard));
-        if (!p || !src || !depth_src_ || (lamps == 0 && streets == 0 && boards == 0 && tun <= 1e-3f && !moon_shadow)) return;
+        const int areas = std::clamp(n.areas, 0, int(FrameParams::Night::kMaxArea));   // nightlights2: the long lights
+        const int fars = std::clamp(n.far_streets, 0, int(FrameParams::Night::kMaxFarStreet));   // nightlights5: the far tier
+        if (!p || !src || !depth_src_ || (lamps == 0 && streets == 0 && boards == 0 && areas == 0 && fars == 0 && tun <= 1e-3f && !moon_shadow)) return;
         BeamUniforms u{};
+        BeamUniforms2 u2{};
         if (!mat4_invert(fp.view_proj, u.inv)) return;
         for (int k = 0; k < 3; ++k) {
             u.eye[k] = fp.eye[k];
@@ -1837,6 +2000,16 @@ private:
             }
             u.spos[i][3] = std::clamp(n.street[i].gain, 0.0f, 1.0f);   // nightfix: the fade at the cap
             u.scol[i][3] = std::clamp(n.street[i].scale, 0.25f, 4.0f);  // nightfix: the pool's size (the lamp's height)
+            // nightlights2: the pool's axis and cone (a lamp of the lights file may turn it; else straight down, street_shape's)
+            const bool own = n.street[i].cone[1] > 0.0f;
+            for (int k = 0; k < 3; ++k) u.sdir[i][k] = n.street[i].dir[k];
+            u.scone[i / 2][2 * (i & 1)] = own ? n.street[i].cone[0] : n.street_shape[0];       // (two lamps per vec4)
+            u.scone[i / 2][2 * (i & 1) + 1] = own ? n.street[i].cone[1] : n.street_shape[1];
+            for (int k = 0; k < 3; ++k) {   // nightlights3: its lens (0: a point)
+                u2.slu[i][k] = n.street[i].lens_u[k];
+                u2.slv[i][k] = n.street[i].lens_v[k];
+            }
+            u2.slu[i][3] = float(n.street[i].square);   // (nightwin2)
         }
         // billboard floodlights (nightfix): position (w: the board's height), axis (w: gain), the cone and the tint
         u.bshape[0] = n.board_shape[0];
@@ -1850,8 +2023,40 @@ private:
             }
             u.bpos[i][3] = std::max(n.board_lamp[i].size, 0.5f);
             u.bdir[i][3] = std::clamp(n.board_lamp[i].gain, 0.0f, 1.0f);
+            // nightlights2: its cone and tint (the lights file's floodlights; else board_shape's and the warm white)
+            const bool own = n.board_lamp[i].cone[1] > 0.0f;
+            u.bcone[i / 2][2 * (i & 1)] = own ? n.board_lamp[i].cone[0] : n.board_shape[0];   // (two per vec4)
+            u.bcone[i / 2][2 * (i & 1) + 1] = own ? n.board_lamp[i].cone[1] : n.board_shape[1];
+            static const float kWarm[3] = {1.3f, 1.15f, 0.95f};
+            for (int k = 0; k < 3; ++k) u.bcol[i][k] = n.board_lamp[i].colour[0] < 0.0f ? kWarm[k] : n.board_lamp[i].colour[k];
         }
-        bool full = tun > 1e-3f || u.sun_p[3] > 0.0f || streets > 0 || boards > 0;   // the tunnel fade, the moon shadow, street lights, boards: the whole view
+        // nightlights2: the long lights (strips, rects)
+        u2.fshape[0] = float(fars);   // nightlights5: the far tier (pixels beyond fshape.y m)
+        u2.fshape[1] = n.far_from;
+        for (int i = 0; i < fars; ++i) {
+            for (int k = 0; k < 3; ++k) {
+                u2.fpos[i][k] = n.far_street[i].pos[k];
+                u2.fcol[i][k] = n.far_street[i].colour[k];
+            }
+            u2.fpos[i][3] = std::clamp(n.far_street[i].gain, 0.0f, 1.0f);
+            u2.fcol[i][3] = std::clamp(n.far_street[i].scale, 0.25f, 4.0f);
+        }
+        u2.ashape[0] = float(areas);
+        for (int i = 0; i < areas; ++i) {
+            const FrameParams::Night::Area& a = n.area[i];
+            for (int k = 0; k < 3; ++k) {
+                u2.acen[i][k] = a.c[k];
+                u2.au[i][k] = a.u[k];
+                u2.av[i][k] = a.v[k];
+                u2.aface[i][k] = a.face[k];
+            }
+            u2.acen[i][3] = std::clamp(a.range, 0.5f, 60.0f);
+            const float g = std::clamp(a.gain, 0.0f, 4.0f);   // its tint x gain in the w of u, v, face
+            u2.au[i][3] = std::max(a.colour[0], 0.0f) * g;
+            u2.av[i][3] = std::max(a.colour[1], 0.0f) * g;
+            u2.aface[i][3] = std::max(a.colour[2], 0.0f) * g;
+        }
+        bool full = tun > 1e-3f || u.sun_p[3] > 0.0f || streets > 0 || boards > 0 || areas > 0 || fars > 0;   // the tunnel fade, the moon shadow, street lights, boards: the whole view
         const float wide = n.spot_range[1] * std::sqrt(std::max(0.0f, 1.0f - n.spot_shape[1] * n.spot_shape[1])) / std::max(n.spot_shape[1], 0.05f);
         for (int i = 0; i < lamps; ++i) {
             const FrameParams::Night::Lamp& l = n.lamp[i];
@@ -1895,6 +2100,7 @@ private:
         bound = p;
         if (!full) SDL_SetGPUScissor(pass, &r);
         SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof u);
+        SDL_PushGPUFragmentUniformData(cmd, 1, &u2, sizeof u2);   // nightlights3: the lenses, the long lights
         SDL_GPUTextureSamplerBinding tsb[3] = {{src, clamp_sampler_}, {depth_src_, clamp_sampler_},
                                                {moon_shadow && sh_map_ ? sh_map_ : depth_src_, clamp_sampler_}};
         SDL_BindGPUFragmentSamplers(pass, 0, tsb, 3);
@@ -1911,13 +2117,15 @@ private:
     // (recv_pipeline keeps it)
     // `keep_alpha` (whitesky, keeps_frame_alpha): a blended draw that leaves the frame alpha as it is (the GS's FBMSK alpha:
     // the sky's clouds), slots 8 / 9
+    // `cover` (nightcover): depth only, no colour -- a blended track draw's depth before the night passes; slots 10 / 11
     SDL_GPUGraphicsPipeline* pipeline(SDL_GPUTextureFormat fmt, Blend blend, bool cull, bool car = false, bool zwrite = false,
-                                      SDL_GPUShader* fs = nullptr, bool keep_alpha = false) {
+                                      SDL_GPUShader* fs = nullptr, bool keep_alpha = false, bool cover = false) {
         auto& slot = pipelines_[fmt];
-        zwrite = zwrite && blend == Blend::kAlpha;
-        keep_alpha = keep_alpha && blend == Blend::kAlpha && !zwrite && !car && !fs;
+        cover = cover && !car && !fs;
+        zwrite = zwrite && blend == Blend::kAlpha && !cover;
+        keep_alpha = keep_alpha && blend == Blend::kAlpha && !zwrite && !car && !fs && !cover;
         SDL_GPUGraphicsPipeline* made = nullptr;
-        SDL_GPUGraphicsPipeline*& p = fs ? made : car ? car_pipe_ : slot[keep_alpha ? 8 + (cull ? 1 : 0) : zwrite ? 6 + (cull ? 1 : 0) : int(blend) + (cull ? 3 : 0)];
+        SDL_GPUGraphicsPipeline*& p = fs ? made : car ? car_pipe_ : slot[cover ? 10 + (cull ? 1 : 0) : keep_alpha ? 8 + (cull ? 1 : 0) : zwrite ? 6 + (cull ? 1 : 0) : int(blend) + (cull ? 3 : 0)];
         if (p) return p;
         SDL_GPUVertexBufferDescription vb{0, sizeof(Vertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
         SDL_GPUVertexAttribute at[5] = {
@@ -1938,6 +2146,9 @@ private:
             ct.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
             ct.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
             ct.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+        } else if (cover) {
+            ct.blend_state.enable_color_write_mask = true;   // (no colour: the depth alone)
+            ct.blend_state.color_write_mask = 0;
         } else if (blend == Blend::kAlpha) {
             ct.blend_state.enable_blend = true;
             ct.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
@@ -1966,7 +2177,7 @@ private:
         pi.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
         pi.multisample_state.sample_count = sample_count(msaa_);
         pi.depth_stencil_state.enable_depth_test = true;
-        pi.depth_stencil_state.enable_depth_write = car || zwrite || blend != Blend::kAlpha;  // car TEST_1 0x50003: Z GEQUAL, written
+        pi.depth_stencil_state.enable_depth_write = car || zwrite || cover || blend != Blend::kAlpha;  // car TEST_1 0x50003: Z GEQUAL, written
         pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;  // reverse-Z
         pi.target_info.color_target_descriptions = &ct;
         pi.target_info.num_color_targets = 1;
@@ -2324,6 +2535,7 @@ private:
         ++occ_frames_;
         SDL_EndGPURenderPass(pass);
         SDL_GenerateMipmapsForGPUTexture(cmd, occ_);
+        d3d12_pad_blits(cmd, kOccLevels - 1);   // gh29: SDL's mip chain on D3D12 is one blit a level
         return true;
     }
     // perf4: the item's box (DrawItem::bounds through its model) wholly outside one plane of `vp`'s clip volume (x, y = +-w,
@@ -2450,7 +2662,18 @@ private:
         return {{float(mode), z.amount, z.colour, z.flip ? 1.0f : 0.0f}, {z.centre[0], z.centre[1], z.radius[0], z.radius[1]},
                 {zx, zy, z.gain, z.radial ? 1.0f : 0.0f}};
     }
-    bool ensure_buf(Targets::Buf& b, std::uint32_t w, std::uint32_t h) {
+    // rainfreeze: a texture named in the debug mode (B3_GPU_DEBUG=1: validation messages name it); else as created
+    SDL_GPUTexture* create_named(SDL_GPUTextureCreateInfo& ti, const char* name) {
+        if (!gpu_debug_ || !name) return SDL_CreateGPUTexture(dev_, &ti);
+        const SDL_PropertiesID keep = ti.props;
+        ti.props = SDL_CreateProperties();
+        SDL_SetStringProperty(ti.props, SDL_PROP_GPU_TEXTURE_CREATE_NAME_STRING, name);
+        SDL_GPUTexture* tex = SDL_CreateGPUTexture(dev_, &ti);
+        SDL_DestroyProperties(ti.props);
+        ti.props = keep;
+        return tex;
+    }
+    bool ensure_buf(Targets::Buf& b, std::uint32_t w, std::uint32_t h, const char* name = nullptr) {
         w = std::max<std::uint32_t>(1, w);
         h = std::max<std::uint32_t>(1, h);
         if (b.t && b.w == w && b.h == h) return true;
@@ -2464,7 +2687,13 @@ private:
         ti.layer_count_or_depth = 1;
         ti.num_levels = 1;
         ti.sample_count = SDL_GPU_SAMPLECOUNT_1;
+        // rainfreeze: in the debug mode (B3_GPU_DEBUG=1) the texture named after its buffer (validation messages name it)
+        if (gpu_debug_ && name) {
+            ti.props = SDL_CreateProperties();
+            SDL_SetStringProperty(ti.props, SDL_PROP_GPU_TEXTURE_CREATE_NAME_STRING, name);
+        }
         b.t = SDL_CreateGPUTexture(dev_, &ti);
+        if (ti.props) SDL_DestroyProperties(ti.props);
         b.w = b.t ? w : 0;
         b.h = b.t ? h : 0;
         return b.t != nullptr;
@@ -2496,7 +2725,7 @@ private:
     SDL_GPUTexture* zoom_blur_chain(SDL_GPUCommandBuffer* cmd, Targets& t, const FrameParams& fp, const ZoomBlur& z) {
         std::uint32_t w = t.w, h = t.h;
         if (fp.post_game) game_size(t, 2, w, h);
-        if (!ensure_buf(t.zb[0], w, h) || !ensure_buf(t.zb[1], w, h)) return nullptr;
+        if (!ensure_buf(t.zb[0], w, h, "t.zb[0]") || !ensure_buf(t.zb[1], w, h, "t.zb[1]")) return nullptr;
         SDL_GPUGraphicsPipeline* p = blur_pipeline(false);
         if (!p) return nullptr;
         SDL_GPUTexture* src = msaa_ > 1 ? t.scene_resolve : t.scene;
@@ -2571,9 +2800,9 @@ private:
         std::uint32_t hw, hh, qw, qh;
         game_size(t, 2, hw, hh);
         game_size(t, 4, qw, qh);
-        if (!ensure_buf(t.bh, hw, hh) || !ensure_buf(t.bq[0], qw, qh) || !ensure_buf(t.bq[1], qw, qh)) return nullptr;
+        if (!ensure_buf(t.bh, hw, hh, "t.bh") || !ensure_buf(t.bq[0], qw, qh, "t.bq[0]") || !ensure_buf(t.bq[1], qw, qh, "t.bq[1]")) return nullptr;
         if (t.bp[0].w != qw || t.bp[0].h != qh || bl.restart) t.bp_valid = false;
-        if (!ensure_buf(t.bp[0], qw, qh) || !ensure_buf(t.bp[1], qw, qh)) return nullptr;
+        if (!ensure_buf(t.bp[0], qw, qh, "t.bp[0]") || !ensure_buf(t.bp[1], qw, qh, "t.bp[1]")) return nullptr;
         if (shot_seed_ && !t.bp_valid && !bl.restart) {   // screenshot_begin: P from the window's (the frame on screen)
             const Targets* wt = window_twin(t);
             if (wt && wt->bp_valid && wt->bp[wt->bp_cur].t && wt->bp[wt->bp_cur].w == qw && wt->bp[wt->bp_cur].h == qh) {
@@ -2609,7 +2838,10 @@ private:
             const bool reset = bl.mode == 1 || !t.bp_valid, freeze = bl.mode == 2 && t.bp_valid;
             const int dst = t.bp_valid ? 1 - t.bp_cur : t.bp_cur;
             u = {{3, 0, 0, 0}, {t.bp_valid ? w : 1.0f, t.bp_valid ? kn : 0.0f, reset ? 1.0f : 0.0f, freeze ? 1.0f : 0.0f}, {qx, qy, qx, qy}};
-            post_pass(cmd, p, t.bp[dst].t, q, t.bp[t.bp_cur].t, &u, sizeof u, effect_sampler_);
+            // rainfreeze (issue #22): on a reset P is written where it is kept (dst == bp_cur): it is not read too (a target
+            // sampled in its own pass, VUID-vkCmdDraw-imageLayout-00344); a reset's result is Q alone (post.frag mode 3), so
+            // Q stands in for P: the same picture
+            post_pass(cmd, p, t.bp[dst].t, q, dst == t.bp_cur ? q : t.bp[t.bp_cur].t, &u, sizeof u, effect_sampler_);
             t.bp_cur = dst;
             t.bp_valid = true;
         }
@@ -2743,7 +2975,7 @@ private:
             ti.sample_count = SDL_GPU_SAMPLECOUNT_1;
             ti.format = dof_depth_format_;
             ti.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-            t.dof_depth = SDL_CreateGPUTexture(dev_, &ti);
+            t.dof_depth = create_named(ti, "t.dof_depth");
             ti.format = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
             ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
             t.dof_colour = SDL_CreateGPUTexture(dev_, &ti);
@@ -2789,12 +3021,12 @@ private:
             SDL_Log("b3gfx: scene depth: R32F %s not available: the depth pre-pass instead", msaa_ > 1 ? "with MSAA" : "target");
             return false;
         }
-        t.sd = SDL_CreateGPUTexture(dev_, &ti);
+        t.sd = create_named(ti, "t.sd");
         if (t.sd && msaa_ > 1) {
             ti.sample_count = SDL_GPU_SAMPLECOUNT_1;
             ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-            t.sd_res = SDL_CreateGPUTexture(dev_, &ti);
-            if (scene_depth_edge() > 0) t.sd_fix = SDL_CreateGPUTexture(dev_, &ti);
+            t.sd_res = create_named(ti, "t.sd_res");
+            if (scene_depth_edge() > 0) t.sd_fix = create_named(ti, "t.sd_fix");
         }
         if (!t.sd || (msaa_ > 1 && (!t.sd_res || (scene_depth_edge() > 0 && (!t.sd_fix || !sdfix_pipeline()))))) {
             SDL_Log("b3gfx: scene depth targets: %s (the depth pre-pass instead)", SDL_GetError());
@@ -2840,6 +3072,10 @@ private:
         const float u[4] = {1.0f / float(t.w), 1.0f / float(t.h), edge, nearest};
         post_pass(cmd, sdfix_pipe_, t.sd_fix, t.sd_res, nullptr, u, sizeof u, clamp_sampler_);
     }
+    // lampleak: a nearly opaque blended track draw (DrawItem::solid_blend) is in the depth the night's lights read (its
+    // depth pre-pass, the scene depth) while their spot pass is on -- else the lamps lit what lies behind it onto it (the
+    // owner's AS/C2 car park columns: lit through). By day, or without the spot pass, the depth is as before
+    static bool night_solid(const FrameParams& fp, const DrawItem& it) { return it.solid_blend && fp.night.on && fp.night.spot; }
     bool dof_depth_pass(SDL_GPUCommandBuffer* cmd, Targets& t, const FrameParams& fp, const std::vector<DrawItem>& items) {
         if (!ensure_dof_targets(t)) return false;
         depth_src_ = t.dof_depth;
@@ -2860,7 +3096,7 @@ private:
         BufferId bvb = kNone, bib = kNone;
         for (const DrawItem& it : items) {
             if (it.overlay || it.effect || it.shading == Shading::kSky) continue;
-            if (it.blend == Blend::kAlpha && it.shading != Shading::kCar && !it.post_fog) continue;
+            if (it.blend == Blend::kAlpha && it.shading != Shading::kCar && !it.post_fog && !night_solid(fp, it)) continue;
             draw_item(pass, cmd, fp, it, ld, bound, bvb, bib, false, true);
         }
         SDL_EndGPURenderPass(pass);
@@ -3357,10 +3593,26 @@ private:
             }
             mixa(n.lamp_colour); mixa(n.spot_shape); mixa(n.spot_core); mixa(n.spot_range); mixv(n.enclosed); mixa(n.tunnel); mixa(n.fixture);
             mixv(n.streets);   // street lights: their pools restart the blur too
-            for (int k = 0; k < std::clamp(n.streets, 0, FrameParams::Night::kMaxStreet); ++k) { mixa(n.street[k].pos); mixa(n.street[k].colour); mixv(n.street[k].gain); mixv(n.street[k].scale); }
+            for (int k = 0; k < std::clamp(n.streets, 0, FrameParams::Night::kMaxStreet); ++k) {
+                mixa(n.street[k].pos); mixa(n.street[k].colour); mixv(n.street[k].gain); mixv(n.street[k].scale);
+                mixa(n.street[k].dir); mixa(n.street[k].cone); mixa(n.street[k].lens_u); mixa(n.street[k].lens_v);   // (nightlights2 / 3)
+            }
             mixa(n.street_shape); mixa(n.street_range); mixv(n.flat); mixa(n.board);   // (nightfix)
             mixv(n.boards);
-            for (int k = 0; k < std::clamp(n.boards, 0, FrameParams::Night::kMaxBoard); ++k) { mixa(n.board_lamp[k].pos); mixa(n.board_lamp[k].axis); mixv(n.board_lamp[k].gain); }
+            for (int k = 0; k < std::clamp(n.boards, 0, FrameParams::Night::kMaxBoard); ++k) {
+                mixa(n.board_lamp[k].pos); mixa(n.board_lamp[k].axis); mixv(n.board_lamp[k].gain);
+                mixa(n.board_lamp[k].cone); mixa(n.board_lamp[k].colour);
+            }
+            mixv(n.areas);   // (nightlights2 / 3: the long lights; nightlights4: the windows' table)
+            for (int k = 0; k < std::clamp(n.areas, 0, FrameParams::Night::kMaxArea); ++k) {
+                mixa(n.area[k].c); mixa(n.area[k].u); mixa(n.area[k].v); mixa(n.area[k].face); mixa(n.area[k].colour); mixv(n.area[k].gain);
+                mixv(n.area[k].range);
+            }
+            mixv(n.win_keys); mixv(n.win_vals); mixv(n.win_slots); mixv(n.win_width); mixv(n.win_rects); mixv(n.win_rect_width);
+            mixv(n.far_streets); mixv(n.far_from);   // (nightlights5: the far tier)
+            for (int k = 0; k < std::clamp(n.far_streets, 0, FrameParams::Night::kMaxFarStreet); ++k) {
+                mixa(n.far_street[k].pos); mixa(n.far_street[k].colour); mixv(n.far_street[k].gain); mixv(n.far_street[k].scale);
+            }
             mixa(fp.key_light.dir); mixa(fp.key_light.colour); mixv(fp.key_light.night);
             const FrameParams::Surface& sf = fp.surface;
             mixv(sf.relief); mixv(sf.sheen); mixv(sf.fade); mixv(sf.sky); mixv(sf.grazing); mixv(sf.ao); mixv(sf.ao_radius); mixv(sf.debug);
@@ -3375,7 +3627,7 @@ private:
             mixv(it.vertices); mixv(it.indices); mixv(it.texture); mixv(it.first_index); mixv(it.index_count);
             mixv(tex_of(it.texture));
             mixv(it.texture < tex_gen_.size() ? tex_gen_[it.texture] : 0u);
-            mixa(it.tint); mixa(it.instance); mixv(it.uv_scroll); mixv(it.blend); mixv(it.shading); mixv(it.night_emissive); mixv(it.day_glow); mixv(it.glow_mask); mixv(it.night_mean); mixv(it.night_cols); mixv(it.night_rows);
+            mixa(it.tint); mixa(it.instance); mixv(it.uv_scroll); mixv(it.blend); mixv(it.shading); mixv(it.night_emissive); mixv(it.day_glow); mixv(it.glow_mask); mixv(it.night_mean); mixv(it.night_lit); mixv(it.night_level); mixv(it.night_tint); mixv(it.night_seed); mixv(it.night_win); mixv(it.night_rect_first); mixv(it.night_rect_count); mixv(it.night_sign_count); mixv(it.night_sign_level); mixv(it.night_alpha); mixv(it.night_tint_rgb[0]); mixv(it.night_tint_rgb[1]); mixv(it.night_tint_rgb[2]); mixv(it.night_cols); mixv(it.night_rows);
             if (!it.effect && !it.post_fog) mixa(it.model);
             if (it.car_) {
                 const CarParams& c = *it.car_;
@@ -3457,7 +3709,7 @@ private:
         ti.sample_count = SDL_GPU_SAMPLECOUNT_1;
         ti.format = kSceneFormat;
         ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-        t.bloom_src = SDL_CreateGPUTexture(dev_, &ti);
+        t.bloom_src = create_named(ti, "t.bloom_src");
         return t.bloom_src != nullptr;
     }
 
@@ -3479,17 +3731,17 @@ private:
         ti.sample_count = sample_count(msaa_);
         ti.format = kSceneFormat;
         ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | (msaa_ > 1 ? 0 : SDL_GPU_TEXTUREUSAGE_SAMPLER);
-        t.scene = SDL_CreateGPUTexture(dev_, &ti);
+        t.scene = create_named(ti, "t.scene");
         if (!t.scene) return false;
         ti.format = depth_format_;
         ti.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
-        t.depth = SDL_CreateGPUTexture(dev_, &ti);
+        t.depth = create_named(ti, "t.depth");
         if (!t.depth) return false;
         ti.sample_count = SDL_GPU_SAMPLECOUNT_1;
         if (msaa_ > 1) {
             ti.format = kSceneFormat;
             ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-            t.scene_resolve = SDL_CreateGPUTexture(dev_, &ti);
+            t.scene_resolve = create_named(ti, "t.scene_resolve");
             if (!t.scene_resolve) return false;
         }
         if (offscreen) {
@@ -3508,16 +3760,17 @@ private:
     // dof (photo2): the depth of field's pre-pass: depth only (dof_depth_pipeline), cars through their own shaders
     void draw_item(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmd, const FrameParams& fp, const DrawItem& it,
                    const float ld[3], SDL_GPUGraphicsPipeline*& bound, BufferId& bound_vb, BufferId& bound_ib, bool occ = false,
-                   bool dof = false) {
+                   bool dof = false, bool cover = false) {
         if (!it.index_count || it.vertices >= buffers_.size() || it.indices >= buffers_.size()) return;
         if (it.shading == Shading::kCar && !occ) { draw_car(pass, cmd, fp, it, bound, bound_vb, bound_ib, dof); return; }
         const Shading shading = it.shading == Shading::kCar ? Shading::kSimple : it.shading;
         const bool game = shading != Shading::kSimple;
         // SUN SHADOWS: the track draws of the scene pass take the map (not the sky, lines, reflection texgen, effects,
         // the post-fog stage, the 2D, the env map or the pre-passes)
-        const bool recv = sh_live_ && !occ && !dof && !env_face_ && shading == Shading::kTrack && !it.effect && !it.overlay &&
+        const bool recv = sh_live_ && !occ && !dof && !cover && !env_face_ && shading == Shading::kTrack && !it.effect && !it.overlay &&
                           !it.post_fog && !is_line(it) && it.track_type != 2;
-        SDL_GPUGraphicsPipeline* p = dof ? dof_depth_pipeline(game && it.cull ? 1 : 0)
+        SDL_GPUGraphicsPipeline* p = cover ? pipeline(kSceneFormat, Blend::kAlpha, game && it.cull, false, false, nullptr, false, true)
+                                   : dof ? dof_depth_pipeline(game && it.cull ? 1 : 0)
                                    : recv ? recv_pipeline(it.blend, it.cull)
                                    : occ ? occ_pipeline(game && it.cull)
                                    : it.overlay ? overlay_pipeline(it.gs_alpha | (it.alpha_only ? 0x100 : 0) | (it.overlay_blend ? 0 : 0x200) |
@@ -3526,10 +3779,10 @@ private:
                                    : is_line(it) ? line_pipeline() : pipeline(kSceneFormat, it.blend, game && it.cull, false, it.post_fog, nullptr, keeps_frame_alpha(it));
         if (!p) return;
         // scenedepth: the draws the scene depth is made of, as the depth pre-pass draws them (dof_depth_pass): not the 2D,
-        // the effects, the sky, or a blended track draw (other than the post-fog stage's)
+        // the effects, the sky, or a blended track draw (other than the post-fog stage's, or night_solid's)
         const bool sdw = sd_.scene && !occ && !dof && !env_face_ && !(it.overlay || it.effect || it.shading == Shading::kSky) &&
-                         !(it.blend == Blend::kAlpha && it.shading != Shading::kCar && !it.post_fog);
-        if (sd_.scene) {
+                         !(it.blend == Blend::kAlpha && it.shading != Shading::kCar && !it.post_fog && !night_solid(fp, it));
+        if (sd_.scene && !cover) {
             if (sdw != sd_.bound_mask) bound = nullptr;   // (another form of the same pipeline)
             sd_.mask_on = sd_.bound_mask = sdw;
         }
@@ -3578,13 +3831,17 @@ private:
         SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof vu);
         FragmentUniforms fu{{it.tint[0], it.tint[1], it.tint[2], game ? it.blend_fix : it.tint[3]},
                             {ld[0], ld[1], ld[2], env_face_ ? 1.0f : 0.0f},   // reflect-tunnel: opaque track writes alpha 1
-                            {it.blend == Blend::kAlphaTest ? it.alpha_ref : 0.0f, it.lighting,
+                            {cover ? -0.75f : it.blend == Blend::kAlphaTest ? it.alpha_ref : 0.0f, it.lighting,   // (nightcover: 3/4 covered: tinted glass lets the lamps behind through)
                              it.blend == Blend::kAlpha ? 1.0f : 0.0f, is_line(it) && !occ && !dof ? 4.0f : float(int(shading))},
                             {float(it.gs_test), it.textured ? 1.0f : 0.0f, it.blend == Blend::kAlpha || it.effect ? 1.0f : 0.0f,
                              it.overlay && it.sharp_alpha ? it.sharp_level : 0.0f},
                             {fp.fog[0], fp.fog[1], fp.fog[2], fp.fog[3]},
                             {fp.fog_colour[0], fp.fog_colour[1], fp.fog_colour[2], it.post_fog || it.overlay ? 0.0f : fp.fog_colour[3]},
-                            {}, {}, {}};
+                            {}, {}, {}, {}, {}};
+        if (fp.night.on && it.night_alpha) {   // nightlights6: the texture's opacity at night (the lights file's night_alpha)
+            fu.night_alpha[0] = it.night_alpha == 255 ? 0.0f : float(it.night_alpha) / 32.0f;
+            fu.night_alpha[1] = it.night_alpha == 255 ? 1.0f : 0.0f;
+        }
         // surface: the opaque track draws of the main view only (not the env map, the pre-passes, the effects, lines, 2D)
         const FrameParams::Surface& sf = fp.surface;
         if ((sf.relief > 0 || sf.sheen > 0 || sf.wet > 0) && shading == Shading::kTrack && it.textured && it.blend != Blend::kAlpha && !it.effect &&
@@ -3977,7 +4234,7 @@ private:
     SDL_GPUTexture* mirrored(SDL_GPUCommandBuffer* cmd, Targets& t, bool mirror) {
         SDL_GPUTexture* src = msaa_ > 1 ? t.scene_resolve : t.scene;
         if (!mirror) return src;
-        if (!ensure_buf(t.mir, t.w, t.h)) {
+        if (!ensure_buf(t.mir, t.w, t.h, "t.mir")) {
             static bool told = false;
             if (!told) { told = true; SDL_Log("b3gfx: MIRROR MODE: no %ux%u copy (%s): drawn unmirrored", unsigned(t.w), unsigned(t.h), SDL_GetError()); }
             return src;
@@ -3989,6 +4246,7 @@ private:
         bi.flip_mode = SDL_FLIP_HORIZONTAL;
         bi.filter = SDL_GPU_FILTER_NEAREST;
         SDL_BlitGPUTexture(cmd, &bi);
+        d3d12_pad_blits(cmd, 1);   // gh29
         return t.mir.t;
     }
 
@@ -4200,8 +4458,8 @@ private:
         const auto depth_fix = [&]() { if (sdepth) scene_depth_fix(cmd, t); };   // (after an end of the scene pass, before a reader)
         // photo2: the depth of field (its pre-pass now, its passes after the zoom blur); off: none of it runs
         DofUniforms dofu{};
-        const bool dof = fp.dof.on && fp.dof.radius > 0 && dof_ready() && ensure_buf(t.dw, (t.w + 1) / 2, (t.h + 1) / 2) &&
-                         ensure_buf(t.dg, (t.w + 1) / 2, (t.h + 1) / 2) && dof_uniforms(t, fp, dofu) && (sdepth || dof_depth_pass(cmd, t, fp, items));
+        const bool dof = fp.dof.on && fp.dof.radius > 0 && dof_ready() && ensure_buf(t.dw, (t.w + 1) / 2, (t.h + 1) / 2, "t.dw") &&
+                         ensure_buf(t.dg, (t.w + 1) / 2, (t.h + 1) / 2, "t.dg") && dof_uniforms(t, fp, dofu) && (sdepth || dof_depth_pass(cmd, t, fp, items));
         if (fp.surface.relief > 0 || fp.surface.sheen > 0 || fp.surface.ao > 0) {   // surface: once, what it works with
             static bool told = false;
             if (!told) {
@@ -4214,7 +4472,7 @@ private:
         // surface: the ambient occlusion (the same depth pre-pass, then its half-size pass); off: none of it runs
         bool depth_drawn = dof;   // the depth pre-pass (once for all who read it)
         const auto depth_pass = [&]() { return sdepth || depth_drawn || (depth_drawn = dof_depth_pass(cmd, t, fp, items)); };
-        const bool ao = fp.surface.ao > 0 && dof_ready() && ao_ready() && ensure_buf(t.ao, (t.w + 1) / 2, (t.h + 1) / 2) && ensure_buf(t.ao2, (t.w + 1) / 2, (t.h + 1) / 2) &&
+        const bool ao = fp.surface.ao > 0 && dof_ready() && ao_ready() && ensure_buf(t.ao, (t.w + 1) / 2, (t.h + 1) / 2, "t.ao") && ensure_buf(t.ao2, (t.w + 1) / 2, (t.h + 1) / 2, "t.ao2") &&
                         depth_pass() && (sdepth || ao_pass(cmd, t, fp));
         // scenedepth: the AO's passes read the opaque scene's depth: the scene pass ends after its opaque draws (colour and
         // depth stored), runs them and resumes
@@ -4225,7 +4483,7 @@ private:
         const std::uint64_t msig = fp.motion.on ? motion_sig(t, fp, items) : 0;
         const bool mdone = fp.motion.on && motion_window(t) && msig == t.ma_sig && t.ma_frames >= motion_frames(fp) && t.ma.t;
         bool motion = fp.motion.on && dof_ready() && motion_ready();
-        if (motion && !(ensure_buf(t.mv, t.w, t.h) && ensure_buf(t.ma, t.w, t.h) && ensure_buf(t.mt, mtw, mth) && ensure_buf(t.mn, mtw, mth))) {
+        if (motion && !(ensure_buf(t.mv, t.w, t.h, "t.mv") && ensure_buf(t.ma, t.w, t.h, "t.ma") && ensure_buf(t.mt, mtw, mth, "t.mt") && ensure_buf(t.mn, mtw, mth, "t.mn"))) {
             static bool told = false;   // finalfix: a missing blur is diagnosable
             if (!told) {
                 told = true;
@@ -4247,7 +4505,7 @@ private:
         const bool lean = bloom && msaa_ > 1 && !fp.post_game && lean_on && !motion && post_lean_fs_ && ensure_bloom_src(t);
         // night mode (§17): the scene pass ends before the grade (its samples kept, resolved for the grade to read) and
         // resumes with its depth (the grade's sky / world split, the headlight pools, the coronas' depth test)
-        const bool night = fp.night.on && night_fs_ && ensure_buf(t.nc, t.w, t.h);
+        const bool night = fp.night.on && night_fs_ && ensure_buf(t.nc, t.w, t.h, "t.nc");
         // nightlights (§17.2): the projected beams and the tunnel's per-pixel fade need the single-sample depth (the DOF's
         // pre-pass: the scene's MSAA depth cannot be sampled through SDL GPU), drawn here unless the DOF, the AO or the motion
         // blur did
@@ -4472,6 +4730,14 @@ private:
                 pass = SDL_BeginGPURenderPass(cmd, &ci, 1, &di);
                 bound = nullptr;
                 bound_vb = bound_ib = kNone;
+                // nightcover: the blended track draws' depth (trees, cut-out facades, fences), where at least 3/4 covered (a
+                // tinted pane, a bus shelter's glass, less: the lamps behind it still show) --
+                // they write none in the scene pass, so the passes below took them for what lies behind: the sky's grade
+                // painted the night sky over them, and the lit windows and lamps behind showed through them
+                for (const DrawItem& it : items)
+                    if (it.blend == Blend::kAlpha && it.shading == Shading::kTrack && it.textured && !it.overlay && !it.effect && !it.post_fog &&
+                        !it.night_light && !is_line(it))
+                        draw_item(pass, cmd, fp, it, ld, bound, bound_vb, bound_ib, false, false, true);
                 // the world's grade; nightlights: then the projected beams and the tunnel's fade (or, on the presets
                 // without them, the ground pools and the tunnel's fade over the whole world)
                 draw_night_grade(pass, cmd, fp, src, false, bound, night_spot ? 0.0f : fp.night.tunnel[0] * fp.night.enclosed);
@@ -4705,7 +4971,7 @@ private:
         SDL_UnmapGPUTransferBuffer(dev_, bat_.tb);
         bat_.map = nullptr;
         SDL_EndGPUCopyPass(bat_.cp);
-        for (SDL_GPUTexture* t : bat_.mips) SDL_GenerateMipmapsForGPUTexture(bat_.cmd, t);
+        for (const Batch::Mips& m : bat_.mips) generate_mips(bat_.cmd, m.tex, m.w, m.h);
         bat_.mips.clear();
         const bool ok = SDL_SubmitGPUCommandBuffer(bat_.cmd);
         bat_.cmd = nullptr;
@@ -4714,6 +4980,7 @@ private:
         bat_.total += bat_.items;
         bat_.items = 0;
         ++bat_.submits;
+        upload_submitted();   // gh32 (the batch's staging buffer is cycled at its next map: a new allocation)
         if (!ok) {   // the batch did not reach the GPU: each upload again from the staging buffer, one submit each; no batch again
             SDL_Log("b3gfx: route upload batch not submitted (%s): %zu uploads again one by one, batching off", SDL_GetError(), bat_.ops.size());
             bat_.broken = true;
@@ -4723,7 +4990,7 @@ private:
                 SDL_GPUCopyPass* cp = cmd ? SDL_BeginGPUCopyPass(cmd) : nullptr;
                 if (!cp) { if (cmd) SDL_CancelGPUCommandBuffer(cmd); ++lost; continue; }
                 if (op.tex) {
-                    SDL_GPUTextureTransferInfo src{bat_.tb, op.off, op.w, op.h};
+                    SDL_GPUTextureTransferInfo src{bat_.tb, op.off, transfer_extent(op.w, op.bc), transfer_extent(op.h, op.bc)};
                     SDL_GPUTextureRegion reg{};
                     reg.texture = op.tex;
                     reg.mip_level = op.level;
@@ -4737,7 +5004,7 @@ private:
                     SDL_UploadToGPUBuffer(cp, &src, &dst, false);
                 }
                 SDL_EndGPUCopyPass(cp);
-                if (op.mips) SDL_GenerateMipmapsForGPUTexture(cmd, op.tex);
+                if (op.mips) generate_mips(cmd, op.tex, op.w, op.h);   // (op.mips: level 0's op, its size)
                 if (!SDL_SubmitGPUCommandBuffer(cmd)) ++lost;
             }
             if (lost) SDL_Log("b3gfx: %d uploads could not be submitted (%s)", lost, SDL_GetError());
@@ -4752,6 +5019,44 @@ private:
         SDL_SubmitGPUCommandBuffer(up_.cmd);
         up_.cmd = nullptr;
         up_.cp = nullptr;
+        upload_submitted();   // gh32
+    }
+
+    // gh32 (issue #32: a crash loading the next race of a Grand Prix with an HD pack, NVIDIA on Linux: "vkCreateFence
+    // VK_ERROR_OUT_OF_HOST_MEMORY", then a copy into an unchecked map). Read in SDL 3.4.2's src/gpu/vulkan/SDL_gpu_vulkan.c:
+    // every transfer buffer has a dedicated memory allocation (VULKAN_CreateTransferBuffer), and with a window claimed
+    // VULKAN_Submit cleans up (finished command buffers back to the pool, their fences back to the fence pool, released
+    // buffers and textures destroyed) only at the submit of a command buffer that acquired the swapchain. A load that uploads
+    // between two frames (the race's vehicles, preload_vehicles: each car's textures and buffers one submit each, an HD
+    // pack's large ones among them) so kept every staging allocation, command buffer and fence of the load alive until the
+    // next frame: thousands, until the driver refused. SDL_WaitForGPUIdle (VULKAN_Wait; D3D12_Wait alike) cleans up the same
+    // way without a frame: every kUploadsBeforeRelease upload submits with no window frame between them, and once before a
+    // failed staging buffer is tried again. Offscreen (no window claimed) SDL cleans up at every submit: nothing changes there
+    static constexpr unsigned kUploadsBeforeRelease = 64;
+    void release_finished(const char* why) {
+        const Uint64 t0 = SDL_GetTicksNS();
+        const unsigned n = uploads_unclean_;
+        SDL_WaitForGPUIdle(dev_);
+        uploads_unclean_ = 0;
+        if (++upload_cleans_ == 1 || (why && ++upload_retries_ <= 4))
+            SDL_Log("b3gfx: %s%u uploads with no frame between them: the GPU's finished work released (%.1f ms)%s", why ? why : "",
+                    n, double(SDL_GetTicksNS() - t0) * 1e-6, why ? "" : " (logged once; SDL frees it only at a frame)");
+    }
+    // (Vulkan only: SDL 3.4.2's D3D12_Submit and Metal's submit release what the GPU finished at every submit)
+    void upload_submitted() {
+        if (window_ && vulkan_ && ++uploads_unclean_ >= kUploadsBeforeRelease) release_finished(nullptr);
+    }
+    // a mapped staging buffer of `bytes` for one immediate upload, or nullptr (`map` then nullptr too)
+    SDL_GPUTransferBuffer* upload_buffer(std::uint32_t bytes, std::uint8_t*& map) {
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            SDL_GPUTransferBufferCreateInfo tbi{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, bytes, 0};
+            SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(dev_, &tbi);
+            map = tb ? static_cast<std::uint8_t*>(SDL_MapGPUTransferBuffer(dev_, tb, false)) : nullptr;
+            if (map) return tb;
+            if (tb) SDL_ReleaseGPUTransferBuffer(dev_, tb);
+            if (attempt == 0) release_finished("a staging buffer failed, ");
+        }
+        return nullptr;
     }
 
     BufferId make_buffer(SDL_GPUBufferUsageFlags usage, const void* data, std::size_t bytes) {
@@ -4780,18 +5085,33 @@ private:
             }
             flush_batch();
         }
-        SDL_GPUTransferBufferCreateInfo tbi{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, std::uint32_t(bytes), 0};
-        SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(dev_, &tbi);
-        std::memcpy(SDL_MapGPUTransferBuffer(dev_, tb, false), data, bytes);
+        // gh32 (issue #32): each step checked; a failure releases the buffer and returns kNone (build_scene: "GPU buffer
+        // creation failed", the model left out). 1.4.0 copied into the map unchecked: out of staging memory, a crash
+        std::uint8_t* dst = nullptr;
+        SDL_GPUTransferBuffer* tb = bytes <= 0xFFFFFFFFu ? upload_buffer(std::uint32_t(bytes), dst) : nullptr;
+        if (!tb) {
+            SDL_ReleaseGPUBuffer(dev_, b);
+            texture_failed("upload buffer for a vertex / index buffer", unsigned(bytes), 1);
+            return kNone;
+        }
+        std::memcpy(dst, data, bytes);
         SDL_UnmapGPUTransferBuffer(dev_, tb);
         SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(dev_);
-        SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUCopyPass* cp = cmd ? SDL_BeginGPUCopyPass(cmd) : nullptr;
+        if (!cp) {
+            if (cmd) SDL_CancelGPUCommandBuffer(cmd);
+            SDL_ReleaseGPUTransferBuffer(dev_, tb);
+            SDL_ReleaseGPUBuffer(dev_, b);
+            texture_failed("command buffer for a vertex / index buffer", unsigned(bytes), 1);
+            return kNone;
+        }
         SDL_GPUTransferBufferLocation src{tb, 0};
-        SDL_GPUBufferRegion dst{b, 0, std::uint32_t(bytes)};
-        SDL_UploadToGPUBuffer(cp, &src, &dst, false);
+        SDL_GPUBufferRegion dstr{b, 0, std::uint32_t(bytes)};
+        SDL_UploadToGPUBuffer(cp, &src, &dstr, false);
         SDL_EndGPUCopyPass(cp);
         SDL_SubmitGPUCommandBuffer(cmd);
         SDL_ReleaseGPUTransferBuffer(dev_, tb);
+        upload_submitted();
         buffers_.push_back(b);
         return BufferId(buffers_.size() - 1);
     }
@@ -4843,6 +5163,7 @@ private:
     SDL_GPUShader* post_lean_fs_ = nullptr;   // shaders/post_lean.frag
     bool mirror_now_ = false;   // gameopts: the frame being drawn has a mirrored view (FrameParams::mirror_x)
     bool mirror_held_ = false;  // gameopts: the last single-view frame was mirrored (its RENDER SCALE target set is in use)
+    bool gpu_debug_ = false;   // rainfreeze: the device in its debug mode (B3_GPU_DEBUG=1: the work textures named)
     SDL_GPUGraphicsPipeline* post_pipe_[4] = {};   // [2]: the SOFT composite (bloom2); [3]: the one-draw composite (mode 5, no blend)
     // photo2 (FrameParams::Dof): dof.frag (made on first use; a failure turns the effect off, nothing else), its pipelines
     // ([0] its passes, [1] the composite), the depth pre-pass's ([0] mesh, [1] culled, [2] cars) and its depth format
@@ -4902,15 +5223,20 @@ private:
     struct Upload { SDL_GPUTransferBuffer* tb = nullptr; std::uint8_t* map = nullptr; std::uint32_t cap = 0, used = 0;
                     SDL_GPUCommandBuffer* cmd = nullptr; SDL_GPUCopyPass* cp = nullptr; } up_;   // perf3: the frame's batched uploads
     struct Batch { bool on = false; SDL_GPUTransferBuffer* tb = nullptr; std::uint8_t* map = nullptr; std::uint32_t used = 0;
-                   SDL_GPUCommandBuffer* cmd = nullptr; SDL_GPUCopyPass* cp = nullptr; std::vector<SDL_GPUTexture*> mips;
+                   SDL_GPUCommandBuffer* cmd = nullptr; SDL_GPUCopyPass* cp = nullptr;
+                   struct Mips { SDL_GPUTexture* tex; std::uint32_t w, h; };   // (rainfreeze: generate_mips takes the size)
+                   std::vector<Mips> mips;
                    std::uint32_t items = 0, total = 0, submits = 0; Uint64 t0 = 0;
                    // each upload recorded (flush_batch's fallback when the submit fails)
-                   struct Op { SDL_GPUTexture* tex; SDL_GPUBuffer* buf; std::uint32_t level, w, h, off, bytes; bool mips; };
+                   struct Op { SDL_GPUTexture* tex; SDL_GPUBuffer* buf; std::uint32_t level, w, h, off, bytes; bool mips; bool bc = false; };
                    std::vector<Op> ops;
                    bool broken = false; bool off_logged = false; } bat_;   // perf4: upload_batch (uploadbatch: off_logged)
     bool upload_batch_opt_ = true;   // uploadbatch: Options::upload_batch
     Stats stats_;   // perf1: take_stats()
     unsigned texture_failures_ = 0;   // texture_failed
+    unsigned uploads_unclean_ = 0;    // gh32: upload submits since the last window frame (upload_submitted)
+    unsigned upload_cleans_ = 0;      // gh32: SDL_WaitForGPUIdle calls made for them
+    unsigned upload_retries_ = 0;     // gh32: of them, for a failed staging buffer (the first 4 logged)
     unsigned texture_refusals_ = 0, refusals_logged_ = 0;   // texture_refused
     float dither_ = 0.0f;   // perf1: Options::dither
     float render_scale_ = 1.0f;   // effects2: Options::render_scale
@@ -4923,6 +5249,9 @@ private:
     Targets scaled_win_, scaled_off_;   // effects2: the 3D picture's targets at the scale (single-view frames)
     std::map<BufferId, Dyn> dyn_;   // dynamic buffers (update_*_buffer): their upload buffer and capacity
     SDL_GPUTexture* white_ = nullptr;
+    bool d3d12_ = false;                  // gh29: the device is SDL's D3D12 backend (bind_fs, d3d12_pad_blits)
+    bool vulkan_ = false;                 // gh32: SDL's Vulkan backend (upload_submitted)
+    SDL_GPUTexture* d3d12_blit_rt_ = nullptr;   // gh29: d3d12_pad_blits' 1 x 1 target
     // reflect-tunnel (render_env): the world env maps, one per split-screen view (MSAA target, its resolve = the sampled
     // atlas, depth); env_face_ while drawing their faces (mesh.frag: light_dir.w)
     EnvTarget env_[2];
@@ -4935,7 +5264,7 @@ private:
     bool hd_shown_ = true;
     bool bc_ok_ = false;   // hdgpu: supports_bc
     std::map<TextureId, std::pair<int, int>> dyn_tex_size_;   // update_texture's textures (menu1)
-    std::map<int, std::array<SDL_GPUGraphicsPipeline*, 10>> pipelines_;   // (8 / 9: whitesky keep_alpha)
+    std::map<int, std::array<SDL_GPUGraphicsPipeline*, 12>> pipelines_;   // (8 / 9: whitesky keep_alpha; 10 / 11: nightcover)
     Targets win_targets_, off_targets_, pic_targets_;   // (pic_targets_: paint3's draw_picture)
     struct PendingPicture { SDL_GPUFence* fence = nullptr; SDL_GPUTransferBuffer* tb = nullptr; std::uint32_t bytes = 0; };
     std::map<int, PendingPicture> pictures_;   // paint3: picture_begin's, until taken

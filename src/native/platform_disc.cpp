@@ -2,6 +2,7 @@
 #include "platform_disc.h"
 #include "disc_alias.h"   // trafficseries / customseries
 #include "b3port/fileio.h"   // fsrobust
+#include "b3port/user_dir.h"   // i25lang: the re-indexed table
 
 #include "platform.h"
 
@@ -11,10 +12,13 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <set>
+#include <unordered_map>
+#include <vector>
 
 namespace b3native::platform::disc {
 namespace {
@@ -79,6 +83,41 @@ bool set_language(const std::string& disc, const std::string& code) {
     g_lang_global = b3io::u8string(g);
     g_lang_head = b3io::u8string(h);
     g_lang_code = b3asset::language::normalise(code);
+    // i25lang (issue #25): the European table in the US ids (b3asset/language.h us_order): a copy with its offsets in the
+    // US order, in the user's folder (cache/lang), given to the game in its place; the disc's as it is when that fails
+    // (the US game's table: 4006 strings -- the retail SLUS_210.50 the port runs; root() is not read here: native_play
+    //  sets B3_DISC_ROOT after the language, and root() keeps its first value)
+    // (B3NATIVE_LANG_IDS=0: the disc's table as it is, 1.4's -- the checks' before)
+    std::vector<std::uint8_t> pal, fixed;
+    const auto off = b3io::getenv("B3NATIVE_LANG_IDS");
+    if (off && *off == "0") {
+        std::printf("language %s: the disc's table as it is (B3NATIVE_LANG_IDS=0)\n", g_lang_code.c_str());
+    } else if (!b3asset::disc::read_file(g, pal) || !b3asset::language::us_order(pal, b3asset::language::kUsGlobalCount, fixed)) {
+        std::printf("language %s: its table (%zu bytes) is not one of the European layouts: given to the game as it is\n", g_lang_code.c_str(),
+                    pal.size());
+    } else if (fixed != pal) {
+        const std::filesystem::path dir = b3io::user_dir() / "cache" / "lang", out = dir / ("GLOBAL" + g_lang_code + ".BIN");
+        const std::filesystem::path tmp = dir / ("GLOBAL" + g_lang_code + ".BIN.tmp");
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        bool ok = false;
+        {
+            std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
+            o.write(reinterpret_cast<const char*>(fixed.data()), std::streamsize(fixed.size()));
+            ok = bool(o);
+        }
+        if (ok) std::filesystem::rename(tmp, out, ec);
+        if (ok && !ec) {
+            g_lang_global = b3io::u8string(out);
+            std::printf("language %s: its table in the US ids from %u on (one string more there on the European discs): %s\n",
+                        g_lang_code.c_str(), b3asset::language::kPalInserted, g_lang_global.c_str());
+        } else {
+            std::filesystem::remove(tmp, ec);
+            std::printf("language %s: the table in the US ids could not be written (%s): given to the game as it is\n", g_lang_code.c_str(),
+                        b3io::u8string(out).c_str());
+        }
+    }
+    std::fflush(stdout);
     return true;
 }
 
@@ -261,12 +300,34 @@ std::string resolve(const std::string& guest_path) {
         if (same_ascii_ci(p, "DATA/HEADUS.BIN") || same_ascii_ci(p, "DATA\\HEADUS.BIN")) return g_lang_head;
     }
     if (std::string t = training_file(p); !t.empty()) return t;   // 1.3.0
-    const std::filesystem::path disc_root = b3io::u8path(root());   // UTF-8 (B3_DISC_ROOT is read wide)
-    if (!b3asset::disc::is_dir(disc_root))
-        b3host::fatal("platform disc: " + root() + " is neither a folder of the disc's files nor a disc image (set B3_DISC_ROOT)" +
-                      (b3asset::disc::image_error(disc_root).empty() ? std::string() : ": " + b3asset::disc::image_error(disc_root)));   // chd1
-    const std::filesystem::path host = b3asset::disc::resolve_ci(disc_root, p);   // '\' or '/', names case-insensitive
-    if (host.empty() || !b3asset::disc::is_file(host)) return {};
+    // perf15 (issue #15): a disc path's host file, looked up once a run. The disc (its folder or image, B3_DISC_ROOT) does
+    // not change while the game runs; each lookup on a folder stats every folder on the way (8 file-system calls an
+    // open), which the race start's loads (the cars' sound banks, the traffic's data) paid on the game thread. A name
+    // not on the disc is remembered as not there. (The overlay, the language pair, the training films and the DJ bank
+    // above and below stay per call: they can change during a run.)
+    static std::mutex memo_m;
+    static std::unordered_map<std::string, std::string> memo;
+    std::filesystem::path host;
+    bool known = false;
+    {
+        std::lock_guard<std::mutex> l(memo_m);
+        if (const auto it = memo.find(p); it != memo.end()) {
+            known = true;
+            host = b3io::u8path(it->second);
+        }
+    }
+    if (!known) {
+        b3asset::disc::set_static_folders(true);   // (the disc's folders, as its lookups: kept for the run)
+        const std::filesystem::path disc_root = b3io::u8path(root());   // UTF-8 (B3_DISC_ROOT is read wide)
+        if (!b3asset::disc::is_dir(disc_root))
+            b3host::fatal("platform disc: " + root() + " is neither a folder of the disc's files nor a disc image (set B3_DISC_ROOT)" +
+                          (b3asset::disc::image_error(disc_root).empty() ? std::string() : ": " + b3asset::disc::image_error(disc_root)));   // chd1
+        host = b3asset::disc::resolve_ci(disc_root, p);   // '\' or '/', names case-insensitive
+        if (!host.empty() && !b3asset::disc::is_file(host)) host.clear();
+        std::lock_guard<std::mutex> l(memo_m);
+        memo.emplace(p, b3io::u8string(host));
+    }
+    if (host.empty()) return {};
     if (g_dj_letter)   // 1.3.0: an English DJ bank in the chosen language
         if (std::string dj = dj_file(p, host); !dj.empty()) return dj;
     return b3io::u8string(host);

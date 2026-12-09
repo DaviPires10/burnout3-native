@@ -69,6 +69,14 @@ struct ChaseOrbit {
     static constexpr float kLookHold = 0.4f;         // s: the view held after the stick is let go
     static constexpr float kLookDeadZone = 0.2f;     // the stick's length
     int style = kLook;
+    // gh36 (ORBIT RETURN, issue #36): how the view comes back once the stick is let go. kEased (the default): as above
+    // (Look: held kLookHold, then kLookEase; Swing: kIdleSeconds, then kReturnSeconds). kQuick: no hold, Look eased
+    // kLookEaseQuick of the way every 1/60 s (behind to the game's view in ~0.4 s), Swing over kReturnQuickSeconds.
+    // kInstant: the game's view on the first tick without input
+    enum Return : int { kEased = 0, kQuick = 1, kInstant = 2 };
+    static constexpr float kLookEaseQuick = 0.30f;
+    static constexpr float kReturnQuickSeconds = 0.2f;
+    int ret_mode = kEased;
     bool engaged = false;           // look: the stick (or a drag) holds a target
     float hold = 0;                 // look: seconds since the stick was let go
     float target_yaw = 0, target_pitch = 0;
@@ -86,10 +94,12 @@ struct ChaseOrbit {
     // One tick of dt seconds: the stick (-1..1, y down positive, dead zone not yet applied) and the drag since the last
     // tick (window fractions). Stick (or drag) right: the view turns right; down: the eye rises (as the garage camera)
     // Returns whether this tick's input counted.
-    bool step(float dt, float stick_x, float stick_y, float drag_x, float drag_y);
+    // `held` (gh36): the mouse's right button down with no move this tick; with ORBIT RETURN Quick / Instant the view stays
+    // (Eased: as before, its hold covers the gaps between a drag's moves)
+    bool step(float dt, float stick_x, float stick_y, float drag_x, float drag_y, bool held = false);
     bool active() const { return yaw != 0.0f || pitch != 0.0f; }
-    void reset() { const int s = style; *this = ChaseOrbit{}; style = s; }
-    bool step_look(float dt, float stick_x, float stick_y, float drag_x, float drag_y);
+    void reset() { const int s = style, m = ret_mode; *this = ChaseOrbit{}; style = s; ret_mode = m; }
+    bool step_look(float dt, float stick_x, float stick_y, float drag_x, float drag_y, bool held);
 };
 
 // The race car a view chases: view 0 player 1's (kPlayerRaceCar), view 1 player 2's (the next player block)
@@ -175,6 +185,8 @@ public:
     // ORBIT STYLE (ChaseOrbit::Style; default Look)
     void set_style(int s) { style_.store(s == ChaseOrbit::kSwing ? ChaseOrbit::kSwing : ChaseOrbit::kLook); }
     int style() const { return style_.load(); }
+    void set_return(int m) { return_.store(m == ChaseOrbit::kQuick || m == ChaseOrbit::kInstant ? m : ChaseOrbit::kEased); }   // gh36
+    int return_mode() const { return return_.load(); }
     // window thread: player p's pads' right stick (-1..1, y down positive; the larger deflection of the pads whose right
     // stick is free)
     void set_window_stick(int p, float x, float y);
@@ -183,6 +195,8 @@ public:
     void set_test_stick(float x, float y);
     // the menu mouse (as its events come): a right-button drag by (dx, dy) window fractions
     void add_drag(float dx, float dy);
+    // gh36: the mouse's right button down for a drag (ORBIT RETURN Quick / Instant: the view stays while it is held)
+    void set_drag_held(bool on);
     // the input counts now: on, driving, not blocked (the menu mouse's right button then holds for a drag)
     bool takes_input() const { return enabled_.load() && driving_.load() && !blocked_.load(); }
     // orbitcam2: where the route's walls come from (render thread; the view's, null before a track); unset: no walls
@@ -198,12 +212,15 @@ private:
         std::uint32_t poll = 0;
         float x[kPlayers] = {}, y[kPlayers] = {};
         float dx = 0, dy = 0;
+        bool held = false;   // gh36: player 1's mouse right button down (a drag held still)
     };
     std::mutex mu_;
     std::atomic<bool> enabled_{true}, blocked_{false}, driving_{false};
     std::atomic<int> style_{ChaseOrbit::kLook};
+    std::atomic<int> return_{ChaseOrbit::kEased};   // gh36: ORBIT RETURN
     std::atomic<int> roll_level_{0};   // camroll1
     float win_x_[kPlayers] = {}, win_y_[kPlayers] = {}, test_x_ = 0, test_y_ = 0, drag_x_ = 0, drag_y_ = 0;   // (under mu_)
+    bool drag_held_ = false;   // gh36 (under mu_)
     Input last_;                 // the last stamped (under mu_)
     std::deque<Input> inputs_;   // stamped, not yet taken by the render thread (under mu_)
     // render thread

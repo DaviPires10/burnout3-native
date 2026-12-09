@@ -752,6 +752,41 @@ std::shared_ptr<const HudFrame> HudDecoder::decode(const Image& im, std::shared_
 
 // ---- wide1: the front end's wide layout --------------------------------------------------------------------------------
 
+std::vector<bool> hud_mosaic_tiles(const HudFrame& f) {
+    const std::size_t n = f.draws.size();
+    std::vector<bool> out(n, false);
+    struct Box { std::size_t di; float x0, y0, x1, y1; };
+    std::vector<Box> boxes;
+    for (std::size_t di = 0; di < n; ++di) {
+        const HudDraw& d = f.draws[di];
+        if (d.texture == 0 || d.tri.empty() || d.object < 0 || std::size_t(d.object) >= f.objects.size()) continue;
+        if (f.objects[std::size_t(d.object)].pc != kHudImageRender) continue;
+        Box b{di, 1e30f, 1e30f, -1e30f, -1e30f};
+        for (const HudVertex& v : d.tri) {
+            b.x0 = std::min(b.x0, v.x); b.y0 = std::min(b.y0, v.y);
+            b.x1 = std::max(b.x1, v.x); b.y1 = std::max(b.y1, v.y);
+        }
+        if (b.x1 - b.x0 > 0.5f && b.y1 - b.y0 > 0.5f) boxes.push_back(b);
+    }
+    // Fable's review: a bar of pieces (the loading screen's loading_bars 30..140 + 140..640 in rows) meets side to side
+    // too; a picture's tiles are different textures (its numbered parts) and also meet a tile above or below.
+    std::vector<bool> side(n, false), stacked(n, false);
+    for (std::size_t i = 0; i < boxes.size(); ++i)
+        for (std::size_t j = i + 1; j < boxes.size(); ++j) {
+            const Box &a = boxes[i], &b = boxes[j];
+            if (f.draws[a.di].texture == f.draws[b.di].texture) continue;
+            const float ha = a.y1 - a.y0, hb = b.y1 - b.y0, wa = a.x1 - a.x0, wb = b.x1 - b.x0;
+            if (std::fabs(ha - hb) <= 1.0f && std::min(a.y1, b.y1) - std::max(a.y0, b.y0) > 0.5f * ha &&
+                (std::fabs(a.x1 - b.x0) < 0.5f || std::fabs(b.x1 - a.x0) < 0.5f))
+                side[a.di] = side[b.di] = true;
+            if (std::fabs(wa - wb) <= 1.0f && std::min(a.x1, b.x1) - std::max(a.x0, b.x0) > 0.5f * wa &&
+                (std::fabs(a.y1 - b.y0) < 0.5f || std::fabs(b.y1 - a.y0) < 0.5f))
+                stacked[a.di] = stacked[b.di] = true;
+        }
+    for (std::size_t di = 0; di < n; ++di) out[di] = side[di] && stacked[di];
+    return out;
+}
+
 HudFrontendRule hud_frontend_rule(const HudDraw& d, float right) {
     HudFrontendRule r;
     if (d.video >= 0 || d.tri.empty()) return r;   // a movie never stretches
@@ -1139,6 +1174,19 @@ HostGear host_gear_decode(const Image& im) {   // gearbox
     const std::int32_t g = std::int32_t(rd32(head + 8));
     r.gear = g < -2 || g > 9 ? -2 : g;
     r.c30 = rd32(head + 16), r.c40 = rd32(head + 20), r.c50 = rd32(head + 24), r.c60 = rd32(head + 28);
+    return r;
+}
+
+HostHealth host_health_decode(const Image& im) {   // gh37
+    std::uint8_t head[16];
+    HostHealth r;
+    if (!im.read(kHostHealthBase, head, 16) || rd32(head) != 0x314C4848U) return r;   // 'HHL1'
+    for (int p = 0; p < 2; ++p) {
+        float h = 1.0f;
+        std::memcpy(&h, head + 8 + 4 * p, 4);
+        r.health[p] = std::isfinite(h) ? std::clamp(h, 0.0f, 1.0f) : 1.0f;
+    }
+    r.valid = true;
     return r;
 }
 

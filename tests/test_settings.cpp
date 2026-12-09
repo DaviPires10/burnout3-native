@@ -60,6 +60,11 @@ TEST(car_reflections_default_enhanced_and_original_in_the_ps2_and_low_presets) {
     const Settings d{};
     CHECK(d.car_reflections == 2);   // reflect1: the one remaster feature on by default
     CHECK(with_preset(d, Preset::kPs2).car_reflections == 1 && with_preset(d, Preset::kLow).car_reflections == 1);
+    CHECK(with_preset(d, Preset::kPs2).radial_blur == 100 && with_preset(d, Preset::kHigh).radial_blur == 50);   // issue #24
+    CHECK(d.hud_filter == 0 && with_preset(d, Preset::kPs2).hud_filter == 1);   // issue #24: HUD FILTER Game in PS2 ORIGINAL
+    for (Preset p : {Preset::kLow, Preset::kMedium, Preset::kHigh, Preset::kUltra})
+        CHECK(with_preset(with_preset(d, Preset::kPs2), p).hud_filter == 0);   // (the others back to Sharp)
+    CHECK(from_ini("hud_filter = 1\n").hud_filter == 1 && from_ini("hud_filter = 7\n").hud_filter == 0);
     CHECK(with_preset(d, Preset::kMedium).car_reflections == 2 && with_preset(d, Preset::kUltra).car_reflections == 2);
     CHECK(matching_preset(with_preset(d, Preset::kPs2)) == Preset::kPs2);
     Settings s = d;
@@ -1303,7 +1308,7 @@ TEST(accessibility_rows) {
             const Row& r = controls->rows[i];
             Settings x;
             if (r.label == "BOOST") {
-                CHECK(i > 0 && controls->rows[i - 1].label == "ANALOG TRIGGERS");
+                CHECK(i > 1 && controls->rows[i - 1].label == "STICK DEAD ZONE" && controls->rows[i - 2].label == "ANALOG TRIGGERS");   // (deadzone: between)
                 CHECK(r.kind == RowKind::kChoice && r.values.size() == 2 && r.values[0] == "Hold" && r.values[1] == "Toggle" && r.value == 0);
                 CHECK(apply_edit(x, Edit{r.id, 1, 0, false}) && x.boost_mode == 1);
                 CHECK(r.description.find("input") != std::string::npos);   // says it changes the game's input
@@ -1399,9 +1404,51 @@ TEST(speedrun_rows) {
                 CHECK(apply_edit(x, Edit{r.id, 1, 0, false}) && x.instant_restart == 1);
             }
         }
-        // settingsui: SPEEDRUN TIMER in GAME > MODES after GHOST; INSTANT RESTART in CONTROLS > DRIVING after BOOST
-        CHECK(ta > 0 && restart == ta + 3 && sec > restart && timer == sec + 2 && access > timer);
+        // settingsui: SPEEDRUN TIMER in GAME > MODES after GHOST; INSTANT RESTART in CONTROLS > DRIVING after BOOST (deadzone:
+        // ANALOG TRIGGERS, STICK DEAD ZONE, BOOST before it)
+        CHECK(ta > 0 && restart == ta + 4 && sec > restart && timer == sec + 2 && access > timer);
         CHECK(holding(c, "SPEEDRUN TIMER")->label == "GAME" && holding(c, "INSTANT RESTART")->label == "CONTROLS");
+    }
+}
+
+TEST(stick_dead_zone_row) {
+    // deadzone (1.4.1): STICK DEAD ZONE 0-50 % in steps of 2 (default 24: the port's own zone since 1.0), in CONTROLS >
+    // DRIVING after ANALOG TRIGGERS; in the file (stick_dead_zone), untouched by the presets
+    const Settings d{};
+    CHECK(d.stick_dead_zone == 24 && to_ini(d).find("stick_dead_zone = 24") != std::string::npos);
+    Settings s;
+    s.stick_dead_zone = 10;
+    CHECK(from_ini(to_ini(s)) == s);
+    std::vector<std::string> w;
+    CHECK(from_ini("stick_dead_zone = 51\n", &w).stick_dead_zone == 24 && w.size() == 1);
+    CHECK(from_ini("stick_dead_zone = -1\n").stick_dead_zone == 24 && from_ini("stick_dead_zone = 0\n").stick_dead_zone == 0);
+    CHECK(from_ini("stick_dead_zone = 25\n").stick_dead_zone == 24 && from_ini("stick_dead_zone = 49\n").stick_dead_zone == 48);   // (even)
+    for (Preset p : {Preset::kPs2, Preset::kLow, Preset::kMedium, Preset::kHigh, Preset::kUltra}) CHECK(with_preset(s, p).stick_dead_zone == 10);
+    for (const Env& env : {Env{true}, Env{false}}) {
+        const Tab* in = nullptr;
+        const Content c = build_content(Settings{}, env);
+        for (const Tab& t : c.tabs) if (t.label == "CONTROLS") in = &t;
+        CHECK(in != nullptr);
+        if (!in) return;
+        std::size_t pedals = 0, zone = 0;
+        for (std::size_t i = 0; i < in->rows.size(); ++i) {
+            const Row& r = in->rows[i];
+            Settings x;
+            if (r.label == "ANALOG TRIGGERS") pedals = i;
+            if (r.label == "STICK DEAD ZONE") {
+                zone = i;
+                CHECK(r.kind == RowKind::kSlider && r.levels == 26 && r.value == 12 && r.level_text == "24%");
+                CHECK(r.description.find("Changes the input the game gets; 24% is the original.") != std::string::npos);
+                CHECK(apply_edit(x, Edit{r.id, 0, 0, false}) && x.stick_dead_zone == 0);
+                CHECK(apply_edit(x, Edit{r.id, 5, 0, false}) && x.stick_dead_zone == 10);
+                CHECK(apply_edit(x, Edit{r.id, 25, 0, false}) && x.stick_dead_zone == 50);
+                CHECK(apply_edit(x, Edit{r.id, 40, 0, false}) && x.stick_dead_zone == 50);
+            }
+        }
+        CHECK(pedals > 0 && zone == pedals + 1);
+        for (const Tab& t : build_content(s, env).tabs)   // shown as set
+            for (const Row& r : t.rows)
+                if (r.label == "STICK DEAD ZONE") CHECK(r.value == 5 && r.level_text == "10%");
     }
 }
 
@@ -1598,6 +1645,82 @@ TEST(adaptive_trigger_rows) {
 
 // extras (2026-11-23): PC SETTINGS > EXTRAS -- every row off by default (a fresh install plays as the game shipped), each
 // row its own bit of extras_bits, the game's two limits as inverted rows, the extra cars of an older install by folder
+// wtextra (1.4.1): EXTRA CARS IN WORLD TOUR, shown under SELECT CAR with CUSTOM CARS or BETA CARS on, off by default;
+// its bit (29) in the word only with one of them on; through the file and the page and back
+TEST(extras_world_tour_cars_row) {
+    for (int k = 0; k < 4; ++k) {
+        Settings s;
+        s.extra_custom_cars = k & 1;
+        s.extra_beta_cars = (k & 2) ? 1 : 0;
+        const Row* row = nullptr;
+        const Content c = build_content(s, Env{true});
+        for (const Tab& t : c.tabs)
+            for (const Row& r : t.rows)
+                if (r.label == "EXTRA CARS IN WORLD TOUR") row = &r;
+        CHECK((row != nullptr) == (k != 0));
+        CHECK((extras_bits(s) & kExtraWorldTourCars) == 0);   // (off by default)
+        s.extra_world_tour_cars = true;
+        CHECK(((extras_bits(s) & kExtraWorldTourCars) != 0) == (k != 0));   // (without CUSTOM / BETA: nothing to offer)
+        CHECK(from_ini(to_ini(s)) == s);
+        if (!row) continue;
+        Settings e;
+        e.extra_custom_cars = s.extra_custom_cars;
+        e.extra_beta_cars = s.extra_beta_cars;
+        CHECK(row->value == 0 && apply_edit(e, Edit{row->id, 1, 0, false}) && e.extra_world_tour_cars);
+        CHECK(apply_edit(e, Edit{row->id, 0, 0, false}) && !e.extra_world_tour_cars);
+    }
+    CHECK(from_ini("version = 4\nextra_world_tour_cars = true\n").extra_world_tour_cars);
+}
+
+// wttraffic: EXTRAS > WORLD TOUR: TRAFFIC IN WORLD TOUR (the page's order, Normal the game's) and its TRAFFIC CHECK, always
+// shown, kept out of the EXTRAS word (World Tour's records count), clamped, in the ini
+TEST(world_tour_traffic_rows) {
+    const Settings d{};
+    CHECK(d.world_tour_traffic == 2 && d.world_tour_traffic_check == 0);
+    const Row* t = nullptr;
+    const Row* k = nullptr;
+    const Content c = build_content(d, Env{true});
+    for (const Tab& tab : c.tabs)
+        for (const Row& r : tab.rows) {
+            if (r.label == "TRAFFIC IN WORLD TOUR") t = &r;
+            if (r.label == "TRAFFIC CHECK IN WORLD TOUR") k = &r;
+        }
+    CHECK(t && k);
+    if (!t || !k) return;
+    CHECK(t->value == 2 && t->values.size() == 6 && t->values[5] == "Extreme");
+    CHECK(k->value == 0 && k->values.size() == 3 && k->values[1] == "Revenge");
+    Settings s;
+    CHECK(apply_edit(s, Edit{t->id, 5, 0, false}) && s.world_tour_traffic == 5);
+    CHECK(apply_edit(s, Edit{k->id, 2, 0, false}) && s.world_tour_traffic_check == 2);
+    CHECK(extras_bits(s) == extras_bits(d));   // (not a records-apart option)
+    CHECK(from_ini(to_ini(s)) == s);
+    CHECK(apply_edit(s, Edit{t->id, 9, 0, false}) && s.world_tour_traffic == 5);   // (clamped)
+    const Settings b = from_ini("version = 4\nworld_tour_traffic = 9\nworld_tour_traffic_check = -1\n");
+    CHECK(b.world_tour_traffic >= 0 && b.world_tour_traffic <= 5 && b.world_tour_traffic_check >= 0 && b.world_tour_traffic_check <= 2);
+}
+
+// extrascount: EXTRAS COUNT FOR PROGRESS, the EXTRAS tab's first row (PROGRESS), off by default: the word's bit 30, not in
+// "all" (a recording from before it kept its races apart), in the ini
+TEST(extras_count_row) {
+    const Settings d{};
+    CHECK(!d.extras_count && (extras_bits(d) & kExtraCount) == 0);
+    CHECK((kExtrasAll & kExtraCount) == 0 && (kExtrasMask & kExtraCount) != 0);
+    const Content c = build_content(d, Env{true});
+    const Tab* x = nullptr;
+    for (const Tab& t : c.tabs) if (t.label == "EXTRAS") x = &t;
+    CHECK(x && x->rows.size() > 2);
+    if (!x || x->rows.size() < 2) return;
+    CHECK(x->rows[0].kind == RowKind::kSection && x->rows[0].label == "PROGRESS");
+    const Row& row = x->rows[1];
+    CHECK(row.label == "EXTRAS COUNT FOR PROGRESS" && row.value == 0);
+    Settings s;
+    CHECK(apply_edit(s, Edit{row.id, 1, 0, false}) && s.extras_count && (extras_bits(s) & kExtraCount) != 0);
+    CHECK((extras_bits(s) ^ extras_bits(d)) == kExtraCount);
+    CHECK(from_ini(to_ini(s)) == s);
+    CHECK(from_ini("version = 4\nextras_count = true\n").extras_count);
+    CHECK(apply_edit(s, Edit{row.id, 0, 0, false}) && !s.extras_count);
+}
+
 TEST(extras_tab_rows_and_bits) {
     const Settings d{};
     // (ELIMINATOR on by default: the owner's, 2026-11-23; the rest off)
@@ -1613,7 +1736,7 @@ TEST(extras_tab_rows_and_bits) {
         if (r.kind == RowKind::kSection) continue;
         ++rows;
         // all off by default (NO IDLE PAUSE / NO EVENT TIME LIMIT: Off = the game's; DEFORMATION: the game's 100%)
-        CHECK(r.value == (r.label == "DEFORMATION" ? 2u : r.label == "ELIMINATOR" ? 1u : 0u));
+        CHECK(r.value == (r.label == "DEFORMATION" || r.label == "TRAFFIC IN WORLD TOUR" ? 2u : r.label == "ELIMINATOR" ? 1u : 0u));
         Settings s;
         CHECK(apply_edit(s, Edit{r.id, r.value == 1 ? 0u : 1u, 0, false}));
         CHECK(!(s == d));
@@ -1626,9 +1749,11 @@ TEST(extras_tab_rows_and_bits) {
         Settings back = s;
         CHECK(apply_edit(back, Edit{r.id, r.value, 0, false}) && back == d);
     }
-    CHECK(all == (kExtrasMask & ~(kExtraNightWorldTour | kExtraRainWorldTour)));   // (the World Tour rows: shown with NIGHT / RAIN)
+    // (the World Tour rows: shown with NIGHT / RAIN; EXTRA CARS IN WORLD TOUR with CUSTOM or BETA: below)
+    CHECK(all == (kExtrasMask & ~(kExtraNightWorldTour | kExtraRainWorldTour | kExtraWorldTourCars | kExtraCount)));   // (extrascount: below)
     CHECK((kExtrasAll & (kExtraNight | kExtraRain | kExtraNightWorldTour | kExtraRainWorldTour)) == 0);   // "all": not the experimental ones
-    CHECK(rows == 21 + 2 + 5 + 6 + 1);
+    CHECK((kExtrasAll & kExtraWorldTourCars) == 0 && (kExtrasMask & kExtraWorldTourCars) != 0);   // (nor wtextra's: older recordings)
+    CHECK(rows == 21 + 2 + 5 + 6 + 1 + 2 + 1);   // (+1: extrascount's PROGRESS row)   // (+2: wttraffic's WORLD TOUR rows)
     // EXPERIMENTAL NIGHT / RAIN, each combination: MOON (GRAPHICS > LIGHTING) and NIGHT IN WORLD TOUR with NIGHT, RAIN
     // VOLUME (AUDIO) and RAIN IN WORLD TOUR with RAIN; the World Tour values in the word only with their row
     for (int k = 0; k < 4; ++k) {
@@ -1997,6 +2122,83 @@ TEST(orbit_style_row) {
     }
 }
 
+// gh36 (issue #36): ORBIT RETURN, Eased by default (as before), drawn only; after ORBIT STYLE, row 442, disabled with ORBIT
+// CAMERA Off; the ini key (0..2); the presets keep it
+TEST(orbit_return_row) {
+    const Settings d;
+    CHECK(d.orbit_return == 0 && to_ini(d).find("orbit_return") != std::string::npos);
+    Settings o;
+    o.orbit_return = 2;
+    CHECK(from_ini(to_ini(o)).orbit_return == 2 && from_ini("orbit_return = 7\n").orbit_return == 0);
+    for (Preset p : {Preset::kPs2, Preset::kLow, Preset::kMedium, Preset::kHigh, Preset::kUltra}) CHECK(with_preset(o, p).orbit_return == 2);
+    for (const bool on : {true, false}) {
+        Settings s;
+        s.orbit_camera = on;
+        int seen = 0;
+        for (const Tab& t : build_content(s, Env{true}).tabs)
+            for (std::size_t k = 0; k < t.rows.size(); ++k) {
+                const Row& r = t.rows[k];
+                if (r.label != "ORBIT RETURN") continue;
+                ++seen;
+                CHECK(r.id == 442 && r.value == 0 && r.disabled == !on && k > 0 && t.rows[k - 1].label == "ORBIT STYLE");
+                CHECK(r.description.find("Drawn only.") != std::string::npos);
+                Settings x;
+                CHECK(apply_edit(x, Edit{r.id, 1, 0, false}) && x.orbit_return == 1);
+                CHECK(apply_edit(x, Edit{r.id, 2, 0, false}) && x.orbit_return == 2);
+                CHECK(apply_edit(x, Edit{r.id, 0, 0, false}) && x.orbit_return == 0);
+            }
+        CHECK(seen == 1);
+    }
+}
+
+// gh35 (src/b3replay/rivalpaint.h): RIVAL PAINT, Game by default, drawn only; CAR > RIVALS (its own section, after player 2's
+// paint), row 296; the ini key; the presets keep it
+TEST(rival_paint_row) {
+    const Settings d;
+    CHECK(d.rival_paint == 0 && to_ini(d).find("rival_paint") != std::string::npos);
+    Settings o;
+    o.rival_paint = 1;
+    CHECK(from_ini(to_ini(o)).rival_paint == 1 && from_ini("rival_paint = 3\n").rival_paint == 0);
+    for (Preset p : {Preset::kPs2, Preset::kLow, Preset::kMedium, Preset::kHigh, Preset::kUltra}) CHECK(with_preset(o, p).rival_paint == 1);
+    int seen = 0;
+    for (const Tab& t : build_content(Settings{}, Env{true}).tabs)
+        for (std::size_t k = 0; k < t.rows.size(); ++k) {
+            const Row& r = t.rows[k];
+            if (r.label != "RIVAL PAINT") continue;
+            ++seen;
+            CHECK(t.label == "CAR" && r.id == 296 && r.value == 0 && !r.disabled && k > 0 && t.rows[k - 1].label == "RIVALS");
+            CHECK(r.description.find("Drawn only.") != std::string::npos);
+            Settings x;
+            CHECK(apply_edit(x, Edit{r.id, 1, 0, false}) && x.rival_paint == 1);
+            CHECK(apply_edit(x, Edit{r.id, 0, 0, false}) && x.rival_paint == 0);
+        }
+    CHECK(seen == 1);
+}
+
+// gh37 (src/b3replay/lampdamage.h): HEADLIGHT DAMAGE, Off by default, drawn only; CAR > CAR LOOK after TURN SIGNALS, row
+// 297; the ini key; the presets keep it
+TEST(headlight_damage_row) {
+    const Settings d;
+    CHECK(d.headlight_damage == 0 && to_ini(d).find("headlight_damage") != std::string::npos);
+    Settings o;
+    o.headlight_damage = 1;
+    CHECK(from_ini(to_ini(o)).headlight_damage == 1 && from_ini("headlight_damage = 4\n").headlight_damage == 0);
+    for (Preset p : {Preset::kPs2, Preset::kLow, Preset::kMedium, Preset::kHigh, Preset::kUltra}) CHECK(with_preset(o, p).headlight_damage == 1);
+    int seen = 0;
+    for (const Tab& t : build_content(Settings{}, Env{true}).tabs)
+        for (std::size_t k = 0; k < t.rows.size(); ++k) {
+            const Row& r = t.rows[k];
+            if (r.label != "HEADLIGHT DAMAGE") continue;
+            ++seen;
+            CHECK(t.label == "CAR" && r.id == 297 && r.value == 0 && !r.disabled && k > 0 && t.rows[k - 1].label == "TURN SIGNALS");
+            CHECK(r.description.find("Road Rage") != std::string::npos && r.description.find("Drawn only.") != std::string::npos);
+            Settings x;
+            CHECK(apply_edit(x, Edit{r.id, 1, 0, false}) && x.headlight_damage == 1);
+            CHECK(apply_edit(x, Edit{r.id, 0, 0, false}) && x.headlight_damage == 0);
+        }
+    CHECK(seen == 1);
+}
+
 // camroll1 (src/b3replay/orbitcam.h ChaseRoll): CAMERA ROLL, Off by default, drawn only; DISPLAY > CAMERA after ORBIT STYLE,
 // row 460; the ini key; the presets keep it
 TEST(camera_roll_row) {
@@ -2013,7 +2215,7 @@ TEST(camera_roll_row) {
                 const Row& r = t.rows[k];
                 if (r.label != "CAMERA ROLL") continue;
                 ++seen;
-                CHECK(r.id == 460 && r.value == 0 && !r.disabled && k > 0 && t.rows[k - 1].label == "ORBIT STYLE");   // (orbitcam2: after ORBIT STYLE)
+                CHECK(r.id == 460 && r.value == 0 && !r.disabled && k > 0 && t.rows[k - 1].label == "ORBIT RETURN");   // (gh36: after ORBIT RETURN)
                 CHECK(r.description.find("corners") != std::string::npos && r.description.find("The game is unchanged.") != std::string::npos);
                 Settings x;
                 CHECK(apply_edit(x, Edit{r.id, 2, 0, false}) && x.camera_roll == 2);
@@ -2847,6 +3049,29 @@ TEST(translations_cover_the_controls_change_notes) {
     CHECK(translate_text("{}: saved (the game reads it at its next start).", "") == "{}: saved (the game reads it at its next start).");
 }
 
+// langstatus (1.4.1): a `{}` entry with two `{}`s (the launcher's language status lines), each value carried over in
+// its place; the longest entry wins over a shorter one that also matches; one-`{}` entries as before
+TEST(translations_fill_entries_with_two_values) {
+    using namespace b3settings;
+    CHECK(translate_text("Imported: the DJ in Deutsch (German) (in 12.5 s).", "FR") == "Importé : le DJ en Deutsch (German) (en 12.5 s).");
+    CHECK(translate_text("Not imported: 300 MB of free space needed, 120 MB free.", "GE") ==
+          "Nicht importiert: 300 MB freier Speicher nötig, 120 MB frei.");
+    CHECK(translate_text("Imported: Français (French), Deutsch (German). Choose one in LANGUAGE (from the next start).", "SP")
+              .rfind("Importados: Français (French), Deutsch (German). ", 0) == 0);
+    CHECK(translate_text("Not imported: no disk space.", "IT") == "Non importato: no disk space.");
+    // the launcher's status after a disc: every sentence translated (no English sentence left)
+    const std::string st = "Imported: Italiano (Italian). Choose one in LANGUAGE (from the next start). The disc also has the DJ's voice in "
+                           "Italiano (Italian) (19 MB): import it in the DJ VOICE rows below (optional). And the race training videos in "
+                           "Italiano (Italian) (130 MB) (TRAINING VIDEOS rows, optional).";
+    for (const std::string& code : translation_codes()) {
+        const std::string t = translate_text(st, code);
+        CHECK(t.find("The disc also has") == std::string::npos && t.find("And the race") == std::string::npos && t.find("Imported:") == std::string::npos);
+        CHECK(t.find("Italiano (Italian) (19 MB)") != std::string::npos && t.find("(130 MB)") != std::string::npos);
+    }
+    CHECK(translate_format("Imported: {}", "2 cars", "GE") == "Importiert: 2 cars");   // a one-`{}` key looked up by itself
+    CHECK(translate_text("Imported: the DJ in X (in 3 s).", "") == "Imported: the DJ in X (in 3 s).");
+}
+
 TEST(translations_cover_the_player_rows) {
     // 1.2.1: CONTROLS > Player 1 / Player 2: every game action's label, its "Driving: ..." and "Menus: ..." sentences and
     // the Bound / CONFIRM sentences, in each language, on the keyboard (driving and menus views) and the controller. The
@@ -3187,6 +3412,82 @@ TEST(tunnel_lights_row) {
     CHECK(from_ini(to_ini(s)).tunnel_lights == 1);
     CHECK(with_preset(s, Preset::kPs2).tunnel_lights == 0 && with_preset(s, Preset::kHigh).tunnel_lights == 1);
     CHECK(matching_preset(Settings{}) == Preset::kHigh);
+}
+
+TEST(road_arrows_row) {
+    // arrowglow (remaster-features §35.6): GRAPHICS > LIGHTING's ROAD ARROWS AT NIGHT As by day / Glow (id 375, ini
+    // `road_arrows`), Glow by default; on the page with EXPERIMENTAL NIGHT only (after MOON); the presets leave it;
+    // translated in every language
+    Settings s;
+    CHECK(s.road_arrows == 1);
+    for (const Tab& t : build_content(s, Env{true}).tabs)
+        for (const Row& r : t.rows) CHECK(r.label != "ROAD ARROWS AT NIGHT");   // (night off: no row)
+    s.extra_night = true;
+    const Content c = build_content(s, Env{true});
+    const Row* row = nullptr;
+    for (const Tab& t : c.tabs)
+        for (std::size_t k = 0; k < t.rows.size(); ++k)
+            if (t.rows[k].label == "ROAD ARROWS AT NIGHT") {
+                row = &t.rows[k];
+                CHECK(t.label == "GRAPHICS" && k > 0 && t.rows[k - 1].label == "MOON");
+            }
+    CHECK(row != nullptr);
+    if (!row) return;
+    CHECK(row->id == 375 && row->kind == RowKind::kChoice && row->value == 1);
+    CHECK(row->values == std::vector<std::string>({"As by day", "Glow"}));
+    Settings e;
+    CHECK(apply_edit(e, Edit{row->id, 0, 0, false}) && e.road_arrows == 0);
+    CHECK(from_ini(to_ini(e)).road_arrows == 0 && from_ini(to_ini(s)).road_arrows == 1);
+    CHECK(apply_edit(e, Edit{row->id, 1, 0, false}) && e.road_arrows == 1);
+    CHECK(from_ini("road_arrows = 2\n").road_arrows == 1);   // out of range: the default
+    CHECK(with_preset(e, Preset::kPs2).road_arrows == 1 && with_preset(Settings{}, Preset::kLow).road_arrows == 1);
+    e.road_arrows = 0;
+    CHECK(with_preset(e, Preset::kHigh).road_arrows == 0);
+    for (const char* code : {"FR", "GE", "IT", "SP", "DU", "SW"})
+        for (const std::string& m : untranslated(c, code)) {
+            const bool ours = m.find("ROAD ARROWS") != std::string::npos || m == "As by day" || m.find("arrow and cross") != std::string::npos ||
+                              m.find("As by day:") != std::string::npos;
+            if (ours) std::printf("  %s lacks: %s\n", code, m.c_str());
+            CHECK(!ours);
+        }
+}
+
+TEST(window_light_row) {
+    // windowtint (remaster-features §35.10): GRAPHICS > LIGHTING's WINDOW LIGHT COLOUR As set / Warm / Neutral / Cool /
+    // Mixed (id 376, ini `window_light` 0-4), As set by default; with EXPERIMENTAL NIGHT only (after ROAD ARROWS AT NIGHT);
+    // the presets leave it; translated in every language
+    Settings s;
+    CHECK(s.window_light == 0);
+    for (const Tab& t : build_content(s, Env{true}).tabs)
+        for (const Row& r : t.rows) CHECK(r.label != "WINDOW LIGHT COLOUR");
+    s.extra_night = true;
+    const Content c = build_content(s, Env{true});
+    const Row* row = nullptr;
+    for (const Tab& t : c.tabs)
+        for (std::size_t k = 0; k < t.rows.size(); ++k)
+            if (t.rows[k].label == "WINDOW LIGHT COLOUR") {
+                row = &t.rows[k];
+                CHECK(t.label == "GRAPHICS" && k > 0 && t.rows[k - 1].label == "ROAD ARROWS AT NIGHT");
+            }
+    CHECK(row != nullptr);
+    if (!row) return;
+    CHECK(row->id == 376 && row->kind == RowKind::kChoice && row->value == 0);
+    CHECK(row->values == std::vector<std::string>({"As set", "Warm", "Neutral", "Cool", "Mixed"}));
+    Settings e;
+    for (std::size_t v = 0; v < 5; ++v) {
+        CHECK(apply_edit(e, Edit{row->id, v, 0, false}) && e.window_light == int(v));
+        CHECK(from_ini(to_ini(e)).window_light == int(v));
+    }
+    CHECK(from_ini("window_light = 5\n").window_light == 0);   // out of range: the default
+    CHECK(with_preset(e, Preset::kPs2).window_light == 4 && with_preset(e, Preset::kHigh).window_light == 4);
+    for (const char* code : {"FR", "GE", "IT", "SP", "DU", "SW"})
+        for (const std::string& m : untranslated(c, code)) {
+            const bool ours = m.find("WINDOW LIGHT") != std::string::npos || m == "As set" || m == "Warm" || m == "Neutral" || m == "Cool" ||
+                              m.find("lit window") != std::string::npos || m.find("As set:") != std::string::npos ||
+                              m.find("each window") != std::string::npos;
+            if (ours) std::printf("  %s lacks: %s\n", code, m.c_str());
+            CHECK(!ours);
+        }
 }
 
 TEST(weather_setting_held_back) {
@@ -3606,12 +3907,12 @@ TEST(settingsui_tabs_and_sections) {
     CHECK((sections(c.tabs[1]) == std::vector<std::string>{"IMAGE", "TEXTURES", "WORLD", "LIGHTING"}));
     CHECK(c.tabs[1].rows[0].label == "QUALITY PRESET");   // the first row of the tab it changes
     CHECK((sections(c.tabs[2]) == std::vector<std::string>{"POST", "CRASHES"}));
-    CHECK((sections(c.tabs[3]) == std::vector<std::string>{"CAR PAINT", "PLAYER 2 CAR PAINT", "CAR LOOK", "GARAGE"}));
+    CHECK((sections(c.tabs[3]) == std::vector<std::string>{"CAR PAINT", "PLAYER 2 CAR PAINT", "RIVALS", "CAR LOOK", "GARAGE"}));
     CHECK((sections(c.tabs[4]) == std::vector<std::string>{"FEEDBACK", "DRIVING", "BINDINGS", "GYRO"}));
     CHECK((sections(c.tabs[5]) == std::vector<std::string>{"OUTPUT", "RACE SOUNDS", "MUSIC"}));   // audioq: OUTPUT; hudmods: RACE SOUNDS
     CHECK(c.tabs[5].rows[0].label == "VOLUMES AND DJ" && c.tabs[5].rows[0].disabled);
     CHECK((sections(c.tabs[6]) == std::vector<std::string>{"INTERFACE", "LANGUAGE AND UNITS", "MODES", "ACCESSIBILITY", "STARTING AND LOADING"}));
-    CHECK((sections(c.tabs[7]) == std::vector<std::string>{"SINGLE EVENT", "SELECT OPTIONS", "SELECT CAR", "GAMEPLAY", "PARTY MODES", "EXPERIMENTAL", "REPLAYS"}));   // extras
+    CHECK((sections(c.tabs[7]) == std::vector<std::string>{"PROGRESS", "SINGLE EVENT", "SELECT OPTIONS", "SELECT CAR", "WORLD TOUR", "GAMEPLAY", "PARTY MODES", "EXPERIMENTAL", "REPLAYS"}));   // extras
     CHECK((sections(c.tabs[9]) == std::vector<std::string>{"DEVELOPER"}));
     // each tab's first row is selectable, or a section heading followed by one
     for (const Tab& t : c.tabs) CHECK(!t.rows.empty() && (t.rows[0].kind != RowKind::kSection || t.rows.size() > 1));

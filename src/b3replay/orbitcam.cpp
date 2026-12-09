@@ -36,7 +36,7 @@ bool ChaseOrbit::stick_counts(float dt, float x, float y) {
     return std::max(std::fabs(x), std::fabs(y)) >= kFirm || still < kIdleSeconds;
 }
 
-bool ChaseOrbit::step_look(float dt, float stick_x, float stick_y, float drag_x, float drag_y) {
+bool ChaseOrbit::step_look(float dt, float stick_x, float stick_y, float drag_x, float drag_y, bool held) {
     const bool counts = stick_counts(dt, stick_x, stick_y);   // (the drift guard)
     const bool stick = counts && stick_x * stick_x + stick_y * stick_y > kLookDeadZone * kLookDeadZone;
     const bool drag = drag_x != 0.0f || drag_y != 0.0f;
@@ -50,14 +50,14 @@ bool ChaseOrbit::step_look(float dt, float stick_x, float stick_y, float drag_x,
         target_yaw = yaw;
         target_pitch = pitch;
     }
-    const bool input = stick || drag;
+    const bool input = stick || drag || (held && ret_mode != kEased && active());   // gh36 (a turned view held)
     if (input) {
         engaged = true;
         hold = 0;
         returning = false;
     } else if (engaged) {
         hold += dt;
-        if (hold >= kLookHold) {
+        if (hold >= (ret_mode == kEased ? kLookHold : 0.0f)) {   // gh36: Quick / Instant: no hold
             engaged = false;
             target_yaw = target_pitch = 0.0f;
             returning = true;
@@ -65,7 +65,13 @@ bool ChaseOrbit::step_look(float dt, float stick_x, float stick_y, float drag_x,
             from_pitch = pitch;
         }
     }
-    const float a = 1.0f - std::pow(1.0f - kLookEase, dt * 60.0f);
+    if (!engaged && ret_mode == kInstant) {   // gh36: the game's view at once
+        yaw = pitch = 0.0f;
+        returning = false;
+        return input;
+    }
+    const float ease = !engaged && ret_mode == kQuick ? kLookEaseQuick : kLookEase;   // (towards the stick: as before)
+    const float a = 1.0f - std::pow(1.0f - ease, dt * 60.0f);
     yaw = wrap(yaw + wrap(target_yaw - yaw) * a);
     pitch += (target_pitch - pitch) * a;
     if (!engaged && std::fabs(yaw) < 1e-3f && std::fabs(pitch) < 1e-3f) {   // back: the game's view exactly
@@ -75,12 +81,12 @@ bool ChaseOrbit::step_look(float dt, float stick_x, float stick_y, float drag_x,
     return input;
 }
 
-bool ChaseOrbit::step(float dt, float stick_x, float stick_y, float drag_x, float drag_y) {
+bool ChaseOrbit::step(float dt, float stick_x, float stick_y, float drag_x, float drag_y, bool held) {
     dt = std::clamp(dt, 0.0f, 0.25f);
-    if (style == kLook) return step_look(dt, stick_x, stick_y, drag_x, drag_y);
+    if (style == kLook) return step_look(dt, stick_x, stick_y, drag_x, drag_y, held);
     const bool counts = stick_counts(dt, stick_x, stick_y);
     const float sx = counts ? dead(stick_x) : 0.0f, sy = counts ? dead(stick_y) : 0.0f;
-    const bool input = sx != 0.0f || sy != 0.0f || drag_x != 0.0f || drag_y != 0.0f;
+    const bool input = sx != 0.0f || sy != 0.0f || drag_x != 0.0f || drag_y != 0.0f || (held && ret_mode != kEased && active());   // gh36 (a turned view held)
     if (input) {
         idle = 0;
         returning = false;
@@ -95,14 +101,20 @@ bool ChaseOrbit::step(float dt, float stick_x, float stick_y, float drag_x, floa
         return false;
     }
     idle += dt;
-    if (idle < kIdleSeconds) return false;
+    if (ret_mode == kInstant) {   // gh36: the game's view at once
+        yaw = pitch = 0.0f;
+        returning = false;
+        idle = 0;
+        return false;
+    }
+    if (ret_mode == kEased && idle < kIdleSeconds) return false;
     if (!returning) {
         returning = true;
         ret = 0;
         from_yaw = yaw;
         from_pitch = pitch;
     }
-    ret = std::min(1.0f, ret + dt / kReturnSeconds);
+    ret = std::min(1.0f, ret + dt / (ret_mode == kQuick ? kReturnQuickSeconds : kReturnSeconds));
     const float e = 1.0f - ret * ret * (3.0f - 2.0f * ret);   // smoothstep: eases out of the turn and into the game's view
     yaw = ret >= 1.0f ? 0.0f : from_yaw * e;
     pitch = ret >= 1.0f ? 0.0f : from_pitch * e;
@@ -244,6 +256,11 @@ void OrbitCam::set_test_stick(float x, float y) {
     test_y_ = y;
 }
 
+void OrbitCam::set_drag_held(bool on) {
+    std::lock_guard<std::mutex> l(mu_);
+    drag_held_ = on;
+}
+
 void OrbitCam::add_drag(float dx, float dy) {
     std::lock_guard<std::mutex> l(mu_);
     drag_x_ += dx;
@@ -265,9 +282,10 @@ void OrbitCam::note_poll(std::uint32_t poll) {
         }
         in.dx = drag_x_;
         in.dy = drag_y_;
+        in.held = drag_held_;
     }
     drag_x_ = drag_y_ = 0;
-    bool same = in.dx == 0.0f && in.dy == 0.0f;
+    bool same = in.dx == 0.0f && in.dy == 0.0f && in.held == last_.held;
     for (int p = 0; p < kPlayers; ++p) same = same && in.x[p] == last_.x[p] && in.y[p] == last_.y[p];
     if (same) return;
     last_ = in;
@@ -285,6 +303,7 @@ void OrbitCam::on_tick(Tick& t) {
                 now_.x[p] = inputs_.front().x[p];
                 now_.y[p] = inputs_.front().y[p];
             }
+            now_.held = inputs_.front().held;   // gh36
             dx += inputs_.front().dx;
             dy += inputs_.front().dy;
             inputs_.pop_front();
@@ -315,6 +334,7 @@ void OrbitCam::on_tick(Tick& t) {
         }
         ChaseOrbit& o = orbit_[p];
         o.style = style_.load();   // orbitcam2 (ORBIT STYLE)
+        o.ret_mode = return_.load();   // gh36 (ORBIT RETURN)
         if (p == 1 && t.split && t.view2.valid && t.fe_car == 0 && !race && !warned_p2_ && enabled_.load()) {   // (a check's line)
             warned_p2_ = true;
             std::printf("[orbitcam] poll %u: a split-screen tick without player 2's race car %08X: view 2 not orbited\n", t.poll, id);
@@ -340,7 +360,7 @@ void OrbitCam::on_tick(Tick& t) {
         // horizontal input turns the view the other way in the world and stays right on screen (as photo mode's)
         const float hx = (t.race_time.game_options & 1u) ? -1.0f : 1.0f;
         const float ddx = p == 0 ? hx * dx : 0.0f, ddy = p == 0 ? dy : 0.0f;
-        const bool input = o.step(dt, hx * now_.x[p], now_.y[p], ddx, ddy);
+        const bool input = o.step(dt, hx * now_.x[p], now_.y[p], ddx, ddy, p == 0 && now_.held);
         t.race_orbit[p][0] = o.yaw;
         t.race_orbit[p][1] = o.pitch;
         {   // orbitcam2: the walls between the car and this tick's turned eye, the distance eased in game time

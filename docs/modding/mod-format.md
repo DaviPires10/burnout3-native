@@ -16,6 +16,7 @@ install and make a mod: [getting-started.md](getting-started.md). The plan behin
         DATA/FRONTEND.TXD.b3patch
         TRACKS/US/C2_V2/STATIC.DAT.b3patch
     textures/        HD replacement textures for the renderer ([textures] pack, optional)
+    lights/          night mode's lights files, <region>/<place>.lights ([lights] folder, optional)
     bin/linux/x.so   a code mod's library per system ([code]; bin/windows/x.dll, bin/macos/x.dylib)
     scripts/main.lua a script mod's Lua scripts ([script] main and its folder; a mod has [code] or [script])
     tuning/x.ini     a tuning preset ([tuning] preset, optional)
@@ -108,6 +109,17 @@ over the player's pack's for that texture, and the player's pack still supplies 
 mod's textures follow its on / off switch: they are drawn when the mod is on even if the player's own pack is off or
 not set. With no mod that has `[textures]`, nothing changes. The textures are not part of the set hash (below): they
 never change what the game does.
+
+### [lights]
+
+| Key | Meaning |
+|---|---|
+| `folder` | A folder inside the mod holding night lights files, `<region>/<place>.lights` (for example `US/C2.lights`): lights added to, changed in or removed from what night mode finds on that place's routes. The format is in [night-lights.md](night-lights.md). |
+
+The files are layered: the port's own file for a place first, then the active mods' (the lowest priority first, so a
+higher mod goes over a lower one), then the player's own `lights` folder (in the user data folder); each file changes
+the lights as the ones before it left them. The files change only what is drawn at night:
+they are not part of the set hash (below) and do not make a mod a gameplay mod.
 
 ### [requires]
 

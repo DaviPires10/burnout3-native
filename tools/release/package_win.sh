@@ -2,7 +2,7 @@
 # package_win.sh -- the Windows test build for testers, as one zip (WSL):
 #   burnout3-native-<version>-win64.zip under $REL (default $WIN/release, outside the repo) holding
 #     burnout3-native-<version>-win64/
-#       Burnout3Launcher.exe  native_play.exe  b3render.dll  SDL3.dll  b3-icon.png  b3modtool.exe
+#       Burnout3Launcher.exe  native_play.exe  b3render.dll  SDL3.dll  b3-icon.png  b3modtool.exe  mod-catalogue.ini
 #       b3_car_tools.zip  (the Blender add-on for car mods, a front end on b3modtool: tools/blender/make_addon_zip.py)
 #       README-TESTERS.txt  KNOWN-ISSUES.txt  VERSION.txt
 #       LICENSES/  (THIRD-PARTY-NOTICES.txt and the license texts: SDL3, zlib, stb_truetype, the decoders, Lua, libchdr
@@ -35,7 +35,7 @@ if [ -z "${OUT:-}" ]; then
     echo "package_win: building into $OUT (tools/native/build_win.sh RENDER=1 STRIP=1) ..."
     OUT="$OUT" RENDER=1 STRIP=1 "$PORT/tools/native/build_win.sh"
 fi
-FILES=(Burnout3Launcher.exe native_play.exe b3render.dll SDL3.dll b3-icon.png b3modtool.exe)   # b3modtool: the mod kit's asset tool (docs/modding/b3modtool.md)
+FILES=(Burnout3Launcher.exe native_play.exe b3render.dll SDL3.dll b3-icon.png b3modtool.exe mod-catalogue.ini)   # b3modtool: the mod kit's asset tool (docs/modding/b3modtool.md); getmods: the GET MODS list
 for f in "${FILES[@]}"; do [ -f "$OUT/$f" ] || die "no $OUT/$f (OUT=<a build with RENDER=1>)"; done
 
 # the version the build carries (version.h: "<base>+<commit>[-dirty]", from the repo's VERSION base)
@@ -63,6 +63,7 @@ python3 -I -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)
 mkdir -p "$ST/LICENSES"
 for f in "${FILES[@]}"; do cp "$OUT/$f" "$ST/"; done
 python3 -I "$PORT/tools/blender/make_addon_zip.py" "$ST/b3_car_tools.zip" > /dev/null || die "make_addon_zip failed"   # blender1
+cp -r "$PORT/lights" "$ST/lights"   # nightlights2: the port's night lights files (<region>/<place>.lights, docs/modding/night-lights.md)
 
 # strip the port's own programs (a no-op on a STRIP=1 build) with the toolchain's strip.exe, through cmd.exe as the
 # build scripts run the toolchain

@@ -91,6 +91,10 @@ private:
     [[noreturn]] void no_program(std::uint32_t entry, std::uint32_t caller_pc, const vu0aot::Image* img) const;
     struct Interp;                        // the interpreter cores (B3_VU0_INTERP=1 only; null otherwise)
     std::unique_ptr<Interp> interp_;
+    struct Capture;                       // B3_VU0_CAPTURE=<file>: sampled launch records (vu0_capture.h); null otherwise
+    std::unique_ptr<Capture> cap_;
+    void cap_begin(const vu0aot::Image* img, std::uint32_t entry);
+    void cap_end();
 };
 
 }  // namespace b3native

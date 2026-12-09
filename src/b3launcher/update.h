@@ -103,6 +103,7 @@ struct Response {
     int status = 0;
     std::string body;
     std::string error;        // !ok: why, in a few words
+    std::string location;     // getmods: a redirect's target (https_get with follow = false: the caller follows it)
 };
 // The test hook's file (B3LAUNCHER_UPDATE_FILE, the --screenshot checks): the JSON body alone is a 200 answer;
 // a file starting "HTTP/1.1 404 Not Found" has its status there and the body after the first empty line.

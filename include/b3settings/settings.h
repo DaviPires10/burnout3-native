@@ -59,6 +59,8 @@ struct Settings {
                                       // drawn at, then scaled up; the HUD and menus stay at the window's size. 100 (the default) is the
                                       // picture as before, byte for byte. 50..200 (perf4: above 100 supersampled, brought down with a box
                                       // filter); the presets: LOW 75, the others 100. Drawn only
+    int hud_filter = 0;               // issue #24: HUD FILTER 0 Sharp (the HUD's text and icons kept crisp when magnified), 1 Game
+                                      // (the PS2's plain bilinear scaling); drawn only. PS2 ORIGINAL sets Game, the other presets Sharp
     bool dither = false;              // perf1: an ordered dither at the final output against 8-bit gradient bands (the presets leave it)
     bool hd_textures = true;          // the HD pack, when one is given ($B3_HD_PACK / --hd-pack)
     std::string hd_pack_dir;          // mac5 (remaster-features §8): the HD pack folder chosen on the SETTINGS page or in the
@@ -145,6 +147,14 @@ struct Settings {
     // fittings' lit parts -- the textures' alpha glow masks -- self-lit as the Xbox draws them, glowing through the bloom).
     // 3 (Xbox all lamps, withdrawn) is read from an older ini as 2
     int tunnel_lights = 1;
+    // ROAD ARROWS AT NIGHT (arrowglow, remaster-features §35.6), drawn only, night only: 1 Glow (default: the road-closure
+    // boards -- the chasing arrows and the crosses -- glow at night in their bulbs' colour), 0 As by day (graded dark with
+    // the frame, lit only by headlights). On the page with EXPERIMENTAL NIGHT; the presets leave it
+    int road_arrows = 1;
+    // WINDOW LIGHT COLOUR (windowtint, remaster-features §35.10), drawn only, night only: 0 As set (default: each windows
+    // texture's tint from the night lights files), 1 Warm, 2 Neutral, 3 Cool (every lit window that colour), 4 Mixed (each
+    // window one of the three, at random, steady). On the page with EXPERIMENTAL NIGHT; the presets leave it
+    int window_light = 0;
     // WEATHER (weather, remaster-features §38), drawn only: 0 Dry (default, the game's), 1 Rain (falling rain, wet roads,
     // spray, a grey sky). Held back with night mode until it is released: the row is not shown, the races stay dry
     int weather = 0;
@@ -259,6 +269,8 @@ struct Settings {
     // (docs/pc-settings.md §3.8). Strength and triggers are host-only.
     int rumble = 0;
     int rumble_strength = 100;        // the motors' speed the pads are given, percent (10..100)
+    int stick_dead_zone = 24;         // deadzone (1.4.1) STICK DEAD ZONE: percent of each stick axis ignored around centre
+                                      // (0..50, even; 24 the port's own since 1.0: src/native/input_keys.h GamepadTuning)
     bool analog_pedals = true;        // 1.0.1 ANALOG TRIGGERS: a trigger on accelerate / brake is the game's analog throttle /
                                       // brake (src/native/input_keys.h GamepadTuning::analog_pedals); off: 1.0.0's pressure
     bool rumble_triggers = false;     // also the triggers' own motors (Xbox One / Series impulse triggers) where a pad has them
@@ -325,6 +337,18 @@ struct Settings {
     bool extra_heavyweights = false;
     bool extra_traffic_series = false;
     bool extra_car_viewer = false;
+    // wtextra (1.4.1): EXTRA CARS IN WORLD TOUR -- the CUSTOM / BETA cars on, each in World Tour's SELECT CAR of its donor's
+    // class (always available; World Tour's progress counts, the records kept apart). Shown with CUSTOM or BETA on
+    bool extra_world_tour_cars = false;
+    // extrascount (1.4.1, the owner's): EXTRAS COUNT FOR PROGRESS: races with the extras on count as the game's own (totals,
+    // unlocks, records; ghosts and best times in the usual folders); an extra car's / a traffic vehicle's race still
+    // keeps no game records (the save could not name the car). Off: kept apart, as before. The word's bit 30
+    bool extras_count = false;
+    // wttraffic (1.4.1): World Tour's race events with SELECT OPTIONS' TRAFFIC (the page's order: 0 Off, 1 Light, 2 Normal
+    // -- the game's, the default --, 3 Busy, 4 Heavy, 5 Extreme) and TRAFFIC CHECK (0 Off, 1 Revenge, 2 Extreme), taken at
+    // each event's load (not Crash events, not an event that gives the car); World Tour's progress and records count
+    int world_tour_traffic = 2;
+    int world_tour_traffic_check = 0;
     // CUSTOM / BETA series: 0 off, 1 on, -1 an install from before EXTRAS (pc_settings.ini version 1 or 2): on when the
     // folder already holds a usable car (resolve_extra_cars; the player put them there). The launcher's imports turn on
     int extra_custom_cars = 0;
@@ -351,6 +375,15 @@ struct Settings {
     // the view looks, eased 10 % of the way every 1/60 s, held 0.4 s after the stick is let go, the field of view up to
     // 20 degrees narrower with the eye in front of the car), 1 Swing (orbitcam1's: the stick turns the view while held)
     int orbit_style = 0;
+    // Rival paint (gh35; src/b3replay/rivalpaint.h): 0 Game (the default: the paint the game gives them), 1 Schemes (the
+    // other racers' cars in liveries from a list, a different one each, the same on a track every time). Drawn only
+    int rival_paint = 0;
+    // Headlight damage (gh37; src/b3replay/lampdamage.h): 0 Off (the default), 1 On: a player's headlights flicker and go out
+    // as the race car's health falls (the game's health: Road Rage, or races a mod gives its damage). Drawn only
+    int headlight_damage = 0;
+    // Orbit return (gh36; ChaseOrbit::Return): how the orbit camera's view comes back once the stick is let go. 0 Eased (the
+    // default: as orbit_style above), 1 Quick (no hold, ~0.4 s), 2 Instant (the game's view at once). Drawn only
+    int orbit_return = 0;
     // Camera roll (camroll1; src/b3replay/orbitcam.h ChaseRoll): 0 off (the default), 1
     // subtle (up to 4 degrees), 2 strong (up to 8): in a race the chase camera leans into corners. Drawn only
     int camera_roll = 0;
@@ -432,13 +465,18 @@ enum ExtraBit : std::uint32_t {
     kExtraNight = 1u << 23, kExtraRain = 1u << 24,   // EXPERIMENTAL
     // World Tour (with NIGHT / RAIN): 0 Off, 1 Always, 2 Random in two bits each (extras_world_tour_night / _rain)
     kExtraNightWorldTour = 3u << 25, kExtraRainWorldTour = 3u << 27,
+    kExtraWorldTourCars = 1u << 29,   // wtextra: EXTRA CARS IN WORLD TOUR (only with CUSTOM or BETA on)
+    kExtraCount = 1u << 30,           // extrascount: EXTRAS COUNT FOR PROGRESS
 };
 inline int extras_world_tour_night(std::uint32_t w) { return int(w >> 25 & 3u) % 3; }
 inline int extras_world_tour_rain(std::uint32_t w) { return int(w >> 27 & 3u) % 3; }
 inline constexpr std::uint32_t kExtraRaceRows = 0x1FF7u;   // bits 0..2, 4..12
 // "all" (B3NATIVE_EXTRAS=all, race_check's default, a recording from before EXTRAS): every extra but the experimental ones
+// and EXTRA CARS IN WORLD TOUR (wtextra: a recording from before it raced its World Tour cars as their donors), nor
+// EXTRAS COUNT FOR PROGRESS (extrascount: a recording from before it kept its races apart)
 inline constexpr std::uint32_t kExtrasAll = kExtraRaceRows | 0x7F0000u;
-inline constexpr std::uint32_t kExtrasMask = kExtrasAll | kExtraNight | kExtraRain | kExtraNightWorldTour | kExtraRainWorldTour;
+inline constexpr std::uint32_t kExtrasMask = kExtrasAll | kExtraNight | kExtraRain | kExtraNightWorldTour | kExtraRainWorldTour |
+                                             kExtraWorldTourCars | kExtraCount;
 // The word. CUSTOM / BETA at -1 (not resolved yet) count as on: the game side then takes them when the folder has cars,
 // as before EXTRAS
 std::uint32_t extras_bits(const Settings& s);

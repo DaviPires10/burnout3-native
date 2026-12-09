@@ -45,7 +45,7 @@ game data.
 
 - On slower PCs a race can fall behind real time, and the sound then stutters. FRAME RATE LIMIT: Auto (the default)
   holds the frame rate to 60 on a processor with 4 threads or fewer, and on any PC the frame rate is held to 60 while
-  the game is behind. If it still falls behind, lower the settings (the **Low** preset, no MSAA) or start in safe mode from the launcher.
+  the game is behind (on a high-refresh screen, the nearest rate that divides its refresh: 72 on 144 Hz, 55 on 165 Hz). If it still falls behind, lower the settings (the **Low** preset, no MSAA) or start in safe mode from the launcher.
 
 ## Platforms
 

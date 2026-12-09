@@ -27,6 +27,17 @@ constexpr b3host::gaddr kRecordsUpdate = 0x003D1090u;                          /
 constexpr b3host::gaddr kRecordsLastType = 0x004E2EE0u, kRecordsLastTrack = 0x004E2EE8u, kRecordsLastCrash = 0x004E2EF0u;
 constexpr b3host::gaddr kRecordsCurrentStage = 0x0051BA88u;                    // the current stage record's pointer
 
+// extrascount (1.4.1): EXTRAS > EXTRAS COUNT FOR PROGRESS on: every race the port keeps apart counts as the game's own --
+// its records hooks pass CB3Records::Update through, its profile hooks leave 0x136F30's answer (totals, unlocks) -- but
+// for the player's car: an extra car's or a traffic vehicle's race still writes no records (a record holds its car's race
+// index, -1 for them: the save could not name the car). Set by native_play each VBlank (the setting; a replay: its
+// "extras_count" entry); off: every hook as before
+inline bool& extras_count_flag() { static bool on = false; return on; }
+inline bool extras_count() { return extras_count_flag(); }
+// The records word's bit 63 with it on (src/b3replay/records.h): the race's extras stay in the word, its ghosts and best
+// times go to the usual folders
+constexpr std::uint64_t kRecordsCounted = 1ull << 63;
+
 // Calls `next` (the layer below on 0x3D1090) with no record kinds; returns the kinds the game asked for
 inline std::uint64_t records_without_kinds(void (*next)(const b3host::CallArgs&, b3host::CallResult&),
                                            const b3host::CallArgs& a, b3host::CallResult& r) {

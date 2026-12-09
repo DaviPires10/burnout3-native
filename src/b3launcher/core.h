@@ -45,6 +45,9 @@ struct Config {
     // (file names; one unsaved_left line each)
     std::vector<std::string> unsaved_left;
     int showroom_series = -1;   // showroom2: the SHOWROOM's last series (showroom.h's ids; -1: none yet, the first)
+    // getmods: GET MODS' ONLINE LIST (on: the page asks GitHub for the port's current mod list when it opens; off: the
+    // list shipped with the release, no request). Written only when off (mod_catalogue = 0).
+    bool mod_catalogue = true;
     bool operator==(const Config&) const = default;
 };
 std::string config_to_ini(const Config& c);

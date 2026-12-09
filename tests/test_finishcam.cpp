@@ -88,6 +88,46 @@ TEST(set_piece_timeline) {
     CHECK(sp == 0 && shot == 0);
 }
 
+// finishfollow (1.4.1): the line of sight. A "wall" 10 m from the aim (every segment longer than that is blocked): the
+// shot's eye (20 m out) comes in at the cut to the largest clear share; with the wall gone it eases back out (0.5 / s)
+TEST(sight_pulls_the_eye_in) {
+    FinishShots s;
+    CHECK(s.parse(make_vdb(FinishShots::kShots)));
+    Mat34 car;   // crossing the line at the origin heading +z
+    FinishView v;
+    v.follow = true;
+    bool wall = true;
+    const FinishView::Sight sight = [&wall](const float a[3], const float b[3]) {
+        const float d = std::sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2]));
+        return wall && d > 10.0f;
+    };
+    v.step(s, 0.0f, car, &sight);   // shot 1: offset (-3, 2, -20), 20.3 m out
+    const float d0 = std::sqrt((v.eye[0] - v.look[0]) * (v.eye[0] - v.look[0]) + (v.eye[1] - v.look[1]) * (v.eye[1] - v.look[1]) +
+                               (v.eye[2] - v.look[2]) * (v.eye[2] - v.look[2]));
+    CHECK(v.scale < 0.5f && v.scale >= 0.38f && d0 < 10.0f);   // the largest clear share: 0.38 (7.7 m + the 0.5 m past it)
+    wall = false;
+    for (int k = 0; k < 30; ++k) v.step(s, 1.0f / 30.0f, car, &sight);
+    CHECK(v.scale > 0.85f && v.scale < 0.9f);   // one second later: +0.5
+    for (int k = 0; k < 15; ++k) v.step(s, 1.0f / 30.0f, car, &sight);
+    CHECK(v.scale == 1.0f && v.eye[2] == -20.0f);
+    // mid-shot: blocked for one tick only, nothing moves; for kBlockTicks, the eye comes in
+    wall = true;
+    v.step(s, 1.0f / 30.0f, car, &sight);
+    CHECK(v.scale == 1.0f);
+    v.step(s, 1.0f / 30.0f, car, &sight);
+    CHECK(v.scale < 0.5f);
+    // blocked at every share (a wall 1 m from the aim): in as far as it goes, then the next shot
+    FinishView w;
+    w.follow = true;
+    const FinishView::Sight shut = [](const float a[3], const float b[3]) {
+        return std::fabs(b[0] - a[0]) + std::fabs(b[1] - a[1]) + std::fabs(b[2] - a[2]) > 1.0f;
+    };
+    w.step(s, 0.0f, car, &shut);
+    CHECK(w.shot == 0 && w.scale == 0.2f);
+    for (int k = 0; k < FinishView::kBlockTicks + 1; ++k) w.step(s, 1.0f / 30.0f, car, &shut);
+    CHECK(w.shot == 1);
+}
+
 TEST(shot_camera) {
     FinishShots s;
     CHECK(s.parse(make_vdb(FinishShots::kShots)));
@@ -230,15 +270,26 @@ TEST(point_to_point_decision) {
         f.on_tick(t);
         return t;
     };
+    // finishfollow (1.4.1): DRAW DISTANCE PS2 (the streamed set) and Whole track (every unit drawn)
+    for (const bool whole : {false, true})
     for (const float line : {40.0f, 2500.0f}) {   // a circuit (the line by the grid), a point-to-point race
+        f.set_whole_track(whole);
         tick(0, 0x4DE360u, 0, 0.0f);   // the countdown on the grid at z 0
         tick(2, 0x4DE360u, 0, line / 2);
         Tick t = tick(3, b3replay::kFinishCameraState, 1, line);   // the finish
         CHECK(t.finish_cam.on);
-        // the circuit's eye stays by the line; the point-to-point's came along with the car (190 m on, then the game's)
-        if (line < 100.0f) {
+        // the circuit's eye stays by the line with the PS2's set; with the whole track drawn it comes along with the
+        // car, past kFollowEnd too (a circuit's world goes on); the point-to-point's came along with the car (190 m on,
+        // then the game's) either way
+        if (line < 100.0f && !whole) {
             for (int k = 0; k < 19; ++k) t = tick(3, b3replay::kFinishCameraState, 1, line + 10.0f * float(k + 1));
             CHECK(t.finish_cam.on && std::fabs(t.finish_cam.eye[2] - (line - 20.0f)) < 0.01f);
+        } else if (line < 100.0f) {
+            for (int k = 0; k < 19; ++k) t = tick(3, b3replay::kFinishCameraState, 1, line + 10.0f * float(k + 1));
+            CHECK(t.finish_cam.on && std::fabs(t.finish_cam.eye[2] - (line + 190.0f - 20.0f)) < 0.01f);
+            for (int k = 0; k < 40; ++k) t = tick(3, b3replay::kFinishCameraState, 1, line + 200.0f + 10.0f * float(k + 1));
+            CHECK(t.finish_cam.on && std::fabs(t.finish_cam.eye[2] - (line + 600.0f - 20.0f)) < 0.01f);
+            CHECK(std::fabs(t.finish_cam.look[2] - (line + 600.0f)) < 0.01f);   // the aim on the car, not trailing it
         } else {
             for (int k = 0; k < 19; ++k) t = tick(3, b3replay::kFinishCameraState, 1, line + 10.0f * float(k + 1));
             CHECK(t.finish_cam.on && std::fabs(t.finish_cam.eye[2] - (line + 190.0f - 20.0f)) < 0.01f);
@@ -249,6 +300,7 @@ TEST(point_to_point_decision) {
         }
         tick(3, 0x4DE360u, 1, line + 300.0f);   // the game moves on
     }
+    f.set_whole_track(true);
     f.set_level(0);
 }
 

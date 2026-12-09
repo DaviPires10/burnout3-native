@@ -139,6 +139,7 @@ void add_finish_line(const CrashScene& cs, const float pos[3], const float dir[3
     sz *= r;
     b3gfx::DrawItem d = cs.finish_quad[rgba == kSplitColour ? 1 : 0];
     d.texture = cs.finish_tex[texture];
+    d.night_glow = true;   // checkglow: at night drawn after the grade, in its day colours (a race marker, as the HUD)
     const float m[16] = {sx * half_w, 0, sz * half_w, 0, 0, half_h, 0, 0, 0, 0, 1, 0, pos[0], pos[1] + kFinishRise, pos[2], 1};
     std::memcpy(d.model, m, sizeof m);
     out.push_back(d);

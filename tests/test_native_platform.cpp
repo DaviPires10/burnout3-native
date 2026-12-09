@@ -1687,4 +1687,50 @@ TEST(k2_hw_model_queue_rules) {
     }
 }
 
+// extreme5: the frame budget's headroom (platform.h set_work_scale). Last in the file: the clock is the process's, and
+// the work's offset stays after the scale is back to 1.
+TEST(extreme5_work_scale) {
+    NativeBackend nb;
+    BackendScope scope(nb);
+    namespace p = b3native::platform;
+    NativeOverride table[] = {{kK2Alarm, &k2_alarm, 0, &g_k2_on, &g_k2_nested}};
+    set_native_overrides(table, 1);
+    nb.set_stack_pointer(0x01F00000u);
+    std::vector<K2Event> ev;
+    g_k2 = &ev;
+    p::vblank();
+    p::arm_virtual_time(nb);
+    CHECK(p::work_scale() == 1 && p::work_cycles(nb.cost()) == nb.cost());   // the PS2's: the work is the cost counter
+    const std::uint64_t v0 = p::virtual_cycles(), waited = v0 - p::work_cycles(nb.cost());
+    const std::uint64_t d1 = nb.time_event_ - nb.cost();                     // the next event, in instructions
+    p::set_work_scale(2);
+    CHECK(p::virtual_cycles() == v0);                                        // no jump
+    CHECK(nb.time_event_ - nb.cost() == 2 * d1);                             // the same event, twice the work away
+    nb.add_cost(1000);
+    CHECK(p::virtual_cycles() == v0 + 500 && p::virtual_cycles() - p::work_cycles(nb.cost()) == waited);
+    nb.add_cost(1);
+    CHECK(p::virtual_cycles() == v0 + 500);                                  // (half an EE cycle: not yet)
+    nb.add_cost(1);
+    CHECK(p::virtual_cycles() == v0 + 501);
+    // an alarm of one tick (18,750 EE cycles) is due after twice that much work
+    CallResult r;
+    p::set_alarm(k2_args(1, kK2Alarm, 0xE), r);
+    nb.add_cost(2 * 18750 - 2);
+    p::time_check();
+    CHECK(ev.empty());
+    nb.add_cost(2);
+    p::time_check();
+    CHECK(ev.size() == 1 && ev[0].kind == 'a' && ev[0].a2 == 0xE);
+    // back to the PS2's rate: the clock goes on from where it is
+    const std::uint64_t v1 = p::virtual_cycles();
+    p::set_work_scale(1);
+    CHECK(p::virtual_cycles() == v1 && p::work_scale() == 1);
+    nb.add_cost(10);
+    CHECK(p::virtual_cycles() == v1 + 10);
+    p::set_work_scale(0);                                                    // (0: ignored)
+    CHECK(p::work_scale() == 1);
+    g_k2 = nullptr;
+    set_native_overrides(nullptr, 0);
+}
+
 TEST_MAIN("native platform tier: C runtime vs retail")

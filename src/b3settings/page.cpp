@@ -33,12 +33,14 @@ enum : std::uint32_t {
     kRowTrafficCheck = 433,   // trafficcheck (GAME > GAMEPLAY: TRAFFIC CHECK (2 PLAYERS); 430-432 are gameopts')
     kRowRumble = 150, kRowRumbleStrength, kRowRumbleTriggers,   // rumble1 (controller rumble)
     kRowAnalogPedals = 272,   // 1.0.1 ANALOG TRIGGERS
+    kRowStickDeadZone = 273,  // deadzone (1.4.1) STICK DEAD ZONE (CONTROLS > DRIVING)
     kRowGarageCamera = 290,   // garagecam1 (GARAGE CAMERA; CAR > GARAGE, first)
     kRowBootTo = 470, kRowIdlePause = 471, kRowLongEventEnd = 472,   // gamemods1 (470-489 gamemods1's)
     kRowOrbitCamera = 440,    // orbitcam1 (ORBIT CAMERA; DISPLAY > CAMERA, after CAMERA HEIGHT; 440-444 orbitcam's)
     kRowRpmMeter = 450, kRowBoostShake = 451,   // hudmods (DISPLAY > RACE HUD; 450-459 hudmods')
     kRowTakedownPitch = 452,                    // hudmods (AUDIO > SOUND)
     kRowOrbitStyle = 441,     // orbitcam2 (ORBIT STYLE: Look / Swing; after ORBIT CAMERA)
+    kRowOrbitReturn = 442,    // gh36 (ORBIT RETURN: Eased / Quick / Instant; after ORBIT STYLE)
     kRowCameraRoll = 460,     // camroll1 (CAMERA ROLL; DISPLAY > CAMERA, after ORBIT STYLE; 460-469 betacam's)
     kRowFinishCamera = 461,   // finishcam1 (FINISH CAMERA; DISPLAY > CAMERA, after CAMERA ROLL)
     kRowCrashCamera = 500,    // options3 (CRASH CAMERA; DISPLAY > CAMERA, after ORBIT CAMERA; 500-529 options3's)
@@ -51,12 +53,17 @@ enum : std::uint32_t {
     kRowSplitLayout = 180,     // splitlayout1 (the 2-player split screen's layout; DISPLAY > LAYOUT)
     kRowCarPaint = 280, kRowPaintRed, kRowPaintGreen, kRowPaintBlue, kRowDecals,   // carpaint (CAR > CAR PAINT)
     kRowPaintFinish = 285, kRowP2Paint, kRowP2Red, kRowP2Green, kRowP2Blue,           // padpaint (FINISH; PLAYER 2 CAR PAINT)
+    kRowRivalPaint = 296,     // gh35 (RIVAL PAINT; CAR > RIVALS, after player 2's paint)
+    kRowHeadlightDamage = 297,   // gh37 (HEADLIGHT DAMAGE; CAR > CAR LOOK, after TURN SIGNALS)
     kRowP2Decals = 291,                                                              // (290: GARAGE CAMERA)
     kRowPaintPreset = 292, kRowP2PaintPreset = 293,   // settingsui: COLOUR / P2 COLOUR (CAR > CAR PAINT: the ready colours)
     kRowBoostElsewhere = 124,                         // settingsui: GAME > ACCESSIBILITY's pointer to CONTROLS > DRIVING > BOOST
     kRowTimeOfDay = 370, kRowMoon, kRowSurfaceDetail, kRowAmbientOcclusion,   // night (GRAPHICS > LIGHTING, after WORLD; 300-351: page.h CONTROLS)
+    kRowHudFilter = 395,    // issue #24 (HUD FILTER; DISPLAY > LAYOUT, after RACE HUD LAYOUT)
     kRowSunShadows = 390,   // sunshadow (GRAPHICS > LIGHTING, after AMBIENT OCCLUSION; 390-394 are sunshadow's)
     kRowTunnelLights = 374,   // nightfix (TUNNEL LIGHTS; GRAPHICS > LIGHTING, after SUN SHADOWS)
+    kRowRoadArrows = 375,     // arrowglow (ROAD ARROWS AT NIGHT; GRAPHICS > LIGHTING, after MOON, with EXPERIMENTAL NIGHT)
+    kRowWindowLight = 376,    // windowtint (WINDOW LIGHT COLOUR; after ROAD ARROWS AT NIGHT, with EXPERIMENTAL NIGHT)
     kRowWeather = 650,        // weather (WEATHER; GRAPHICS > LIGHTING, after TUNNEL LIGHTS; 650-659 are weather's)
     kRowRainVolume = 651,     // weather (RAIN VOLUME: AUDIO, held back with WEATHER)
     kRowAdaptiveTriggers = 190, kRowAdaptiveStrength,   // pad1 (DualSense adaptive triggers; CONTROLS > FEEDBACK)
@@ -82,6 +89,9 @@ enum : std::uint32_t {
     kRowExtraHeavyweights = 713, kRowExtraTrafficSeries, kRowExtraCustomCars, kRowExtraBetaCars, kRowExtraCarViewer,   // 713-717
     kRowExtraRoadRageRivals = 718,
     kRowExtraNight = 719, kRowExtraRain = 720, kRowNightWorldTour = 721, kRowRainWorldTour = 722,   // EXPERIMENTAL
+    kRowExtraWorldTourCars = 723,   // wtextra: EXTRA CARS IN WORLD TOUR (SELECT CAR, with CUSTOM or BETA on)
+    kRowWorldTourTraffic = 724, kRowWorldTourTrafficCheck = 725,   // wttraffic: the WORLD TOUR section
+    kRowExtrasCount = 726,   // extrascount: EXTRAS COUNT FOR PROGRESS (the PROGRESS section, the tab's first)
     kSection = 0xFFFF0000u,
 };
 
@@ -105,6 +115,8 @@ bool* extra_row_field(Settings& s, std::uint32_t id) {
     case kRowExtraHeavyweights: return &s.extra_heavyweights;
     case kRowExtraTrafficSeries: return &s.extra_traffic_series;
     case kRowExtraCarViewer: return &s.extra_car_viewer;
+    case kRowExtraWorldTourCars: return &s.extra_world_tour_cars;
+    case kRowExtrasCount: return &s.extras_count;
     case kRowExtraNight: return &s.extra_night;
     case kRowExtraRain: return &s.extra_rain;
     default: return nullptr;
@@ -393,6 +405,9 @@ Content build_content(const Settings& s, const Env& env) {
         t.rows.push_back(section(31, "LAYOUT"));
         t.rows.push_back(choice(kRowHud, "RACE HUD LAYOUT", {"4:3", "Wide"}, s.hud_wide ? 1 : 0,
                                 "Wide moves the race HUD to the window's edges. 4:3 keeps the PS2 layout."));
+        t.rows.push_back(choice(kRowHudFilter, "HUD FILTER", {"Sharp", "Game"}, std::size_t(std::clamp(s.hud_filter, 0, 1)),
+                                "Sharp keeps the HUD's text and icons crisp at any window size. Game scales them up smoothly, as the PS2 "
+                                "does. Drawn only."));
         t.rows.push_back(choice(kRowFeLayout, "MENU LAYOUT", {"Edges", "4:3", "Panels"}, std::size_t(std::clamp(s.fe_layout, 0, 2)),
                                 "The menus on a wide screen: panels to the edges, the PS2's 4:3 picture, or anchored to the edges."));
         t.rows.push_back(choice(kRowMovieFill, "MENU MOVIE SIDES", {"Black", "Blur"}, s.movie_fill ? 1 : 0,
@@ -438,6 +453,13 @@ Content build_content(const Settings& s, const Env& env) {
             r.disabled = !s.orbit_camera;
             t.rows.push_back(std::move(r));
         }
+        {   // gh36 (issue #36): how the view comes back when the stick is let go
+            Row r = choice(kRowOrbitReturn, "ORBIT RETURN", {"Eased", "Quick", "Instant"}, std::size_t(std::clamp(s.orbit_return, 0, 2)),
+                           "Eased: the view stays a moment after you let go of the stick, then eases back behind the car. "
+                           "Quick: it swings straight back. Instant: it is behind the car at once. Drawn only.");
+            r.disabled = !s.orbit_camera;
+            t.rows.push_back(std::move(r));
+        }
         // camroll1 (src/b3replay/orbitcam.h ChaseRoll): drawn only
         t.rows.push_back(choice(kRowCameraRoll, "CAMERA ROLL", {"Off", "Subtle", "Strong"}, std::size_t(std::clamp(s.camera_roll, 0, 2)),
                                 "In a race, the chase camera leans into corners. "
@@ -445,8 +467,8 @@ Content build_content(const Settings& s, const Env& env) {
                                 "The game is unchanged."));
         // finishcam1 (src/b3replay/finishcam.h): drawn only
         t.rows.push_back(choice(kRowFinishCamera, "FINISH CAMERA", {"Game", "Set pieces"}, std::size_t(std::clamp(s.finish_camera, 0, 1)),
-                                "After you cross the finish line, the camera cycles through 12 set pieces of angles around the finish, "
-                                "5 seconds each, from the game's own data. "
+                                "After you cross the finish line, the camera cycles through 12 set pieces of angles around your car, "
+                                "5 seconds each, from the game's own data. With DRAW DISTANCE PS2 they stay around the finish line. "
                                 "Game: the game's finish shot. "
                                 "The game is unchanged."));
         // options3 (src/b3replay/crashhold.h: drawn only)
@@ -562,6 +584,16 @@ Content build_content(const Settings& s, const Env& env) {
             t.rows.push_back(toggle(kRowMoon, "MOON", s.moon,
                                     "The moon in the night sky, and its cool light on the cars, the road and the walls facing it. "
                                     "It lights the road's relief too, a small extra cost even with SURFACE DETAIL off."));
+        if (s.extra_night)   // arrowglow (remaster-features §35.6): the road-closure boards at night
+            t.rows.push_back(choice(kRowRoadArrows, "ROAD ARROWS AT NIGHT", {"As by day", "Glow"}, s.road_arrows != 0 ? 1 : 0,
+                                    "Glow: the flashing arrow and cross boards that close off lanes light up at night in their bulbs' colour, "
+                                    "the lit bulbs bright. As by day: they stay as dark as the road around them until headlights reach them. "
+                                    "Drawn only."));
+        if (s.extra_night)   // windowtint (remaster-features §35.10): the lit windows' colour at night
+            t.rows.push_back(choice(kRowWindowLight, "WINDOW LIGHT COLOUR", {"As set", "Warm", "Neutral", "Cool", "Mixed"},
+                                    std::size_t(std::clamp(s.window_light, 0, 4)),
+                                    "The colour of lit windows at night. As set: each building's own, as the night lights give it. "
+                                    "Warm, Neutral or Cool: every lit window that colour. Mixed: each window one of the three. Drawn only."));
         // AMBIENT OCCLUSION (row 373) is held back in 1.3.0: it draws noise lines over the picture; it returns fixed in an update
         t.rows.push_back(toggle(kRowSunShadows, "SUN SHADOWS", s.sun_shadows,
                                 "Real shadows of the cars on the road, cast by the sun or, at night, the moon. "
@@ -666,6 +698,10 @@ Content build_content(const Settings& s, const Env& env) {
         t.rows.push_back(toggle(kRowP2Decals, "P2 DECALS", s.p2_car_decals,
                                 "Off: player 2's car without its logos, numbers and stripes, in plain paint. Drawn only."));
         layer_rows(1);   // paint2
+        t.rows.push_back(section(52, "RIVALS"));   // gh35 (src/b3replay/rivalpaint.h)
+        t.rows.push_back(choice(kRowRivalPaint, "RIVAL PAINT", {"Game", "Schemes"}, std::size_t(std::clamp(s.rival_paint, 0, 1)),
+                                "Schemes: the other racers' cars in liveries from a list of colour schemes, a different one for each. "
+                                "On a track they get the same schemes every time. Game: the paint the game gives them. Drawn only."));
         t.rows.push_back(section(34, "CAR LOOK"));
         t.rows.push_back(choice(kRowCarDetail, "CAR DETAIL", {"Game", "Highest"}, s.car_detail_highest ? 1 : 0,
                                 "Highest draws every car at full detail at any distance."));
@@ -687,6 +723,11 @@ Content build_content(const Settings& s, const Env& env) {
         t.rows.push_back(choice(kRowTurnSignals, "TURN SIGNALS", {"Off", "On"}, std::size_t(std::clamp(s.turn_signals, 0, 1)),
                                 "On: the other racers' indicators blink before a bend, on every track. "
                                 "Their lights only: the race is unchanged."));
+        // gh37 (src/b3replay/lampdamage.h): drawn only
+        t.rows.push_back(choice(kRowHeadlightDamage, "HEADLIGHT DAMAGE", {"Off", "On"}, std::size_t(std::clamp(s.headlight_damage, 0, 1)),
+                                "On: your headlights flicker, then go out one by one, as your car's health falls. "
+                                "The game keeps a health in Road Rage (and in races a mod gives Road Rage's damage); elsewhere they stay whole. "
+                                "Drawn only."));
         t.rows.push_back(section(35, "GARAGE"));
         // garagecam1 (src/b3replay/garagecam.h): drawn only
         t.rows.push_back(toggle(kRowGarageCamera, "GARAGE CAMERA", s.garage_camera,
@@ -736,6 +777,13 @@ Content build_content(const Settings& s, const Env& env) {
         t.rows.push_back(toggle(kRowAnalogPedals, "ANALOG TRIGGERS", s.analog_pedals,
                                 "On: a trigger set to accelerate or brake works gradually, like a pedal (light pressure, light "
                                 "throttle). Both triggers together still powerslide. Off: a trigger acts as a button."));
+        {   // deadzone (1.4.1): the host-side zone of each stick axis (src/native/input_keys.h GamepadTuning::stick_dead_zone)
+            const int pct = std::clamp(s.stick_dead_zone, 0, 50) / 2 * 2;
+            t.rows.push_back(slider(kRowStickDeadZone, "STICK DEAD ZONE", 26, std::size_t(pct / 2), std::to_string(pct) + "%",
+                                    "How far a stick moves from the centre before the game sees it, on each axis. A smaller zone "
+                                    "steers at smaller stick angles; past the zone the stick's travel still reaches full lock. "
+                                    "Changes the input the game gets; 24% is the original."));
+        }
         t.rows.push_back(choice(kRowBoostMode, "BOOST", {"Hold", "Toggle"}, std::size_t(std::clamp(s.boost_mode, 0, 1)),
                                 "Toggle: press boost once to keep boosting, again to stop (also stops when you pause or the "
                                 "race ends). Changes the input the game gets; Hold is the original."));
@@ -872,8 +920,12 @@ Content build_content(const Settings& s, const Env& env) {
             if (env.language_import) {
                 std::string idesc = "Choose a European disc image (or its folder) of Burnout 3: Takedown: its languages are copied "
                                     "to this PC (two small files each); the disc is not needed afterwards.";
-                idesc += " Its DJ voices (about 300 MB a language) and race training videos (about 130 MB a language) can then be imported in the rows below.";
-                if (!env.language_status.empty()) idesc += " " + env.language_status;
+                // textfit (1.4.1): with a status (what the chosen disc gave and has), the status in place of the general
+                // sentence on the DJ / training rows (the description fits the launcher's footer)
+                if (env.language_status.empty())
+                    idesc += " Its DJ voices (about 300 MB a language) and race training videos (about 130 MB a language) can then be imported in the rows below.";
+                else
+                    idesc += " " + env.language_status;
                 Row imp = note(kActionImportLanguages, "IMPORT LANGUAGES", "Choose disc", idesc);
                 imp.disabled = false;
                 t.rows.push_back(imp);
@@ -984,6 +1036,12 @@ Content build_content(const Settings& s, const Env& env) {
         // with every row off, the game plays as it shipped (the visual ones are on GRAPHICS / DISPLAY with the presets)
         Tab t{"EXTRAS", {}};
         constexpr const char* kRowOn = "On: SINGLE EVENT's SELECT OPTIONS has this row. Off: the game's own page.";
+        t.rows.push_back(section(51, "PROGRESS"));   // extrascount (the owner's, 1.4.1)
+        t.rows.push_back(toggle(kRowExtrasCount, "EXTRAS COUNT FOR PROGRESS", s.extras_count,
+                                "On: races with these extras on count like the game's own: your totals, unlocks and records, "
+                                "with your ghosts and best times in the usual folders. The PARTY MODES and installed mods that "
+                                "change gameplay count too. A race in a custom, BETA or traffic car "
+                                "still keeps its records apart. Off: such races are kept apart."));
         t.rows.push_back(section(45, "SINGLE EVENT"));
         t.rows.push_back(toggle(kRowExtraEliminator, "ELIMINATOR", s.extra_eliminator,
                                 "On: SINGLE EVENT's SELECT MODE has a fifth mode, ELIMINATOR: the last car is out at the end of "
@@ -1009,8 +1067,24 @@ Content build_content(const Settings& s, const Env& env) {
                                 "On: the car mods in your custom cars folder, as the CUSTOM series. Applies at the next start."));
         t.rows.push_back(toggle(kRowExtraBetaCars, "BETA CARS", s.extra_beta_cars != 0,
                                 "On: the prototype cars the launcher imported, as the BETA series. Applies at the next start."));
+        if (s.extra_custom_cars != 0 || s.extra_beta_cars != 0)   // wtextra
+            t.rows.push_back(toggle(kRowExtraWorldTourCars, "EXTRA CARS IN WORLD TOUR", s.extra_world_tour_cars,
+                                    "On: the CUSTOM and BETA cars in World Tour too, each among the cars of its donor's class, "
+                                    "always available. Your World Tour progress counts; best times and records are kept apart."));
         t.rows.push_back(toggle(kRowExtraCarViewer, "CAR VIEWER", s.extra_car_viewer,
                                 "On: YOUR GARAGE opens the game's leftover car viewer."));
+        // wttraffic (tools/native/race_options.h, traffic_check.h): World Tour's race events with these, at each event's
+        // load; off (the game's) by default; World Tour's progress and records count with them
+        t.rows.push_back(section(50, "WORLD TOUR"));
+        t.rows.push_back(choice(kRowWorldTourTraffic, "TRAFFIC IN WORLD TOUR", {"Off", "Light", "Normal", "Busy", "Heavy", "Extreme"},
+                                std::size_t(std::clamp(s.world_tour_traffic, 0, 5)),
+                                "World Tour's race events with this much traffic, as SELECT OPTIONS' TRAFFIC row. Normal: the "
+                                "game's. Not in Crash events or events that give you a car. Your World Tour progress and records "
+                                "count as usual."));
+        t.rows.push_back(choice(kRowWorldTourTrafficCheck, "TRAFFIC CHECK IN WORLD TOUR", {"Off", "Revenge", "Extreme"},
+                                std::size_t(std::clamp(s.world_tour_traffic_check, 0, 2)),
+                                "World Tour's race events with traffic checking, as SELECT OPTIONS' TRAFFIC CHECK row. Not in "
+                                "Crash events or events that give you a car. Your World Tour progress and records count as usual."));
         // gameopts (tools/native/game_options.h): the gameplay options, off by default; their races keep their results apart
         t.rows.push_back(section(41, "GAMEPLAY"));
         t.rows.push_back(toggle(kRowMirrorMode, "MIRROR MODE", s.mirror_mode,
@@ -1040,7 +1114,7 @@ Content build_content(const Settings& s, const Env& env) {
                                 "wrecking you, for boost and a scored chain, as in Burnout Revenge. A car you check that hits your "
                                 "rival takes them out for you. Revenge: oncoming traffic, buses and big rigs still crash you. Extreme: "
                                 "they are shoved aside too. Single races have their own TRAFFIC CHECK row on SELECT OPTIONS. "
-                                "These races keep their results apart from your records. Applies from the next race."));
+                                "These races keep their results apart from your records."));
         // options3 (tools/native/game_mods.h)
         t.rows.push_back(choice(kRowDeformation, "DEFORMATION", {"None", "50%", "100%", "150%", "200%"},
                                 index_of(kDeformOrder, std::clamp(s.deformation, 0, 4)),
@@ -1163,7 +1237,8 @@ namespace {
 // 1.1 (i18n.h): one language's table, looked up by the English text; the `{}` entries apart, longest first
 struct Lookup {
     std::unordered_map<std::string, std::string> exact;
-    struct Pattern { std::string head, tail, text; };
+    // a `{}` entry: its key, the key's text around each `{}` (one more part than `{}`s), its translation
+    struct Pattern { std::string key; std::vector<std::string> parts; std::string text; std::size_t literal = 0; };
     std::vector<Pattern> patterns;
 };
 const Lookup* lookup_for(const std::string& code) {
@@ -1173,12 +1248,22 @@ const Lookup* lookup_for(const std::string& code) {
             Lookup& l = m[t.code];
             for (std::size_t k = 0; k < t.count; ++k) {
                 const std::string en = t.entries[k].en;
-                const std::size_t at = en.find("{}");
-                if (at == std::string::npos) l.exact.emplace(en, t.entries[k].text);
-                else l.patterns.push_back({en.substr(0, at), en.substr(at + 2), t.entries[k].text});
+                if (en.find("{}") == std::string::npos) {
+                    l.exact.emplace(en, t.entries[k].text);
+                    continue;
+                }
+                Lookup::Pattern p{en, {}, t.entries[k].text, 0};
+                for (std::size_t from = 0;;) {   // langstatus (1.4.1): any number of `{}`s
+                    const std::size_t at = en.find("{}", from);
+                    p.parts.push_back(en.substr(from, at == std::string::npos ? std::string::npos : at - from));
+                    p.literal += p.parts.back().size();
+                    if (at == std::string::npos) break;
+                    from = at + 2;
+                }
+                l.patterns.push_back(std::move(p));
             }
             std::stable_sort(l.patterns.begin(), l.patterns.end(), [](const Lookup::Pattern& a, const Lookup::Pattern& b) {
-                return a.head.size() + a.tail.size() > b.head.size() + b.tail.size();
+                return a.literal > b.literal;
             });
         }
         return m;
@@ -1190,21 +1275,47 @@ const Lookup* lookup_for(const std::string& code) {
 // then added to `missing` when given).
 std::string translate_one(const Lookup& l, const std::string& s, std::vector<std::string>* missing = nullptr) {
     if (const auto it = l.exact.find(s); it != l.exact.end()) return it->second;
-    for (const Lookup::Pattern& p : l.patterns)
-        if (s.size() > p.head.size() + p.tail.size() && s.compare(0, p.head.size(), p.head) == 0 &&
-            s.compare(s.size() - p.tail.size(), p.tail.size(), p.tail) == 0) {
-            std::string out = p.text;
-            const std::size_t at = out.find("{}");
-            if (at != std::string::npos) out.replace(at, 2, s.substr(p.head.size(), s.size() - p.head.size() - p.tail.size()));
-            return out;
+    for (const Lookup::Pattern& p : l.patterns) {
+        // the parts in order, each `{}` standing for at least one character (a middle part: its first place after that)
+        const std::string& head = p.parts.front();
+        const std::string& tail = p.parts.back();
+        if (s.size() < p.literal + (p.parts.size() - 1) || s.compare(0, head.size(), head) != 0 ||
+            s.compare(s.size() - tail.size(), tail.size(), tail) != 0)
+            continue;
+        std::vector<std::string> args;
+        std::size_t at = head.size();
+        const std::size_t end = s.size() - tail.size();
+        bool ok = true;
+        for (std::size_t k = 1; k + 1 < p.parts.size() && ok; ++k) {
+            const std::size_t f = at + 1 <= end ? s.find(p.parts[k], at + 1) : std::string::npos;
+            if (f == std::string::npos || f + p.parts[k].size() > end) ok = false;
+            else {
+                args.push_back(s.substr(at, f - at));
+                at = f + p.parts[k].size();
+            }
         }
+        if (!ok || at >= end) continue;
+        args.push_back(s.substr(at, end - at));
+        std::string out = p.text;
+        std::size_t put = 0;
+        for (const std::string& arg : args) {
+            const std::size_t ph = out.find("{}", put);
+            if (ph == std::string::npos) break;
+            out.replace(ph, 2, arg);
+            put = ph + arg.size();
+        }
+        return out;
+    }
     if (missing) missing->push_back(s);
     return s;
 }
 std::string translate_with(const Lookup& l, const std::string& text, std::vector<std::string>* missing = nullptr) {
     if (text.empty()) return text;
     if (l.exact.count(text)) return l.exact.at(text);
-    if (const std::string whole = translate_one(l, text); whole != text) return whole;
+    // a `{}` entry for the whole text only when it is one sentence (no entry spans two: "Imported: {}" would otherwise
+    // take a whole status line, its later sentences with it; langstatus)
+    if (text.find(". ") == std::string::npos)
+        if (const std::string whole = translate_one(l, text); whole != text) return whole;
     // a description: sentence by sentence (a sentence ends at ". "), each the table's or itself
     std::string out;
     std::size_t from = 0;
@@ -1227,6 +1338,12 @@ std::string ui_language(const Settings& s, const Env& env) {
     return {};
 }
 
+std::vector<std::string> translation_codes() {
+    std::vector<std::string> o;
+    for (const i18n::Table& t : i18n::kTables) o.push_back(t.code);
+    return o;
+}
+
 std::string translate_text(const std::string& text, const std::string& language) {
     const Lookup* l = language.empty() ? nullptr : lookup_for(language);
     return l ? translate_with(*l, text) : text;
@@ -1239,7 +1356,7 @@ std::string translate_format(const std::string& pattern, const std::string& arg,
         if (const auto it = l->exact.find(pattern); it != l->exact.end()) out = it->second;
     if (l && out == pattern)   // the table keeps `{}` entries apart: the one whose key is this pattern
         for (const Lookup::Pattern& p : l->patterns)
-            if (p.head + "{}" + p.tail == pattern) { out = p.text; break; }
+            if (p.key == pattern) { out = p.text; break; }
     if (const std::size_t at = out.find("{}"); at != std::string::npos) out.replace(at, 2, arg);
     return out;
 }
@@ -1602,6 +1719,7 @@ bool apply_edit(Settings& s, const Edit& e) {
     }
     case kRowInterp: s.interpolation = v != 0; return true;
     case kRowHud: s.hud_wide = v != 0; return true;
+    case kRowHudFilter: s.hud_filter = int(std::min<std::size_t>(v, 1)); return true;   // issue #24
     case kRowFeLayout: s.fe_layout = int(std::min<std::size_t>(v, 2)); return true;
     case kRowMovieFill: s.movie_fill = v != 0; return true;
     case kRowSplitLayout: s.split_layout = v ? 1 : 0; return true;   // splitlayout1
@@ -1657,6 +1775,7 @@ bool apply_edit(Settings& s, const Edit& e) {
     case kRowP2Green: s.p2_paint_green = int(std::min(v, kPaintLevels - 1)) * kPaintStep; return true;
     case kRowP2Blue: s.p2_paint_blue = int(std::min(v, kPaintLevels - 1)) * kPaintStep; return true;
     case kRowP2Decals: s.p2_car_decals = v != 0; return true;
+    case kRowRivalPaint: s.rival_paint = int(std::min<std::size_t>(v, 1)); return true;   // gh35
     case kActionPaintFactory:       // paint2: FACTORY COLOURS (player 1, 2)
     case kActionPaintFactory + 1:
         if (!e.action) return false;
@@ -1680,6 +1799,8 @@ bool apply_edit(Settings& s, const Edit& e) {
     case kRowSunShadows: s.sun_shadows = v != 0; return true;   // sunshadow
     case kRowPropShadows: s.prop_shadows = v != 0; return true;   // propshadow1
     case kRowTunnelLights: s.tunnel_lights = int(std::min<std::size_t>(v, 2)); return true;   // nightfix, xboxglow
+    case kRowRoadArrows: s.road_arrows = v != 0 ? 1 : 0; return true;   // arrowglow
+    case kRowWindowLight: s.window_light = int(std::min<std::size_t>(v, 4)); return true;   // windowtint
     case kRowWeather: s.weather = v != 0 ? 1 : 0; return true;   // weather
     case kRowRainVolume: s.rain_volume = int(std::min<std::size_t>(v, 20)) * 10; return true;   // weather (a slider of 21 steps: 0..200 %)
     case kRowFps: s.fps_view = int(std::min<std::size_t>(v, 3)); return true;   // fpsoverlay2
@@ -1720,6 +1841,7 @@ bool apply_edit(Settings& s, const Edit& e) {
     case kRowRumbleStrength: s.rumble_strength = int(std::min<std::size_t>(v, 9) + 1) * 10; return true;
     case kRowRumbleTriggers: s.rumble_triggers = v != 0; return true;
     case kRowAnalogPedals: s.analog_pedals = v != 0; return true;   // 1.0.1
+    case kRowStickDeadZone: s.stick_dead_zone = int(std::min<std::size_t>(v, 25)) * 2; return true;   // deadzone
     case kRowAdaptiveTriggers: s.adaptive_triggers = v ? 1 : 0; return true;   // pad1
     case kRowAdaptiveStrength: s.adaptive_triggers_strength = int(std::min<std::size_t>(v, 9) + 1) * 10; return true;
     case kRowSaveScreens: s.hide_save_screens = v == 0; return true;   // autosave1 (Hide, Show)
@@ -1728,22 +1850,26 @@ bool apply_edit(Settings& s, const Edit& e) {
     case kRowLongEventEnd: s.long_event_end = v == 0; return true;   // extras: NO EVENT TIME LIMIT (On: the change)
     case kRowExtraCustomCars: s.extra_custom_cars = v != 0 ? 1 : 0; return true;   // extras
     case kRowNightWorldTour: s.night_world_tour = int(std::min<std::size_t>(v, 2)); return true;
+    case kRowWorldTourTraffic: s.world_tour_traffic = int(std::min<std::size_t>(v, 5)); return true;   // wttraffic
+    case kRowWorldTourTrafficCheck: s.world_tour_traffic_check = int(std::min<std::size_t>(v, 2)); return true;
     case kRowRainWorldTour: s.rain_world_tour = int(std::min<std::size_t>(v, 2)); return true;
     case kRowExtraBetaCars: s.extra_beta_cars = v != 0 ? 1 : 0; return true;
     case kRowExtraEliminator: case kRowExtraMoreRivals: case kRowExtraTraffic: case kRowExtraLaps: case kRowExtraTimedElimination:
     case kRowExtraRoadRageRivals: case kRowExtraNight: case kRowExtraRain:
     case kRowExtraTransmission: case kRowExtraStart: case kRowExtraRivalStyle: case kRowExtraBurnoutPoints: case kRowExtraTimeLimit:
     case kRowExtraTrafficPattern: case kRowExtraRivalsCars: case kRowExtraTrafficCheck: case kRowExtraHeavyweights:
-    case kRowExtraTrafficSeries: case kRowExtraCarViewer:
+    case kRowExtraTrafficSeries: case kRowExtraCarViewer: case kRowExtraWorldTourCars: case kRowExtrasCount:
         *extra_row_field(s, e.id) = v != 0;
         return true;
     case kRowSeriesShoulders: s.series_shoulders = v ? 1 : 0; return true;   // carsel1
     case kRowCarStats: s.car_stats = v ? 1 : 0; return true;                 // carstats1
+    case kRowHeadlightDamage: s.headlight_damage = int(std::min<std::size_t>(v, 1)); return true;   // gh37
     case kRowTurnSignals: s.turn_signals = v ? 1 : 0; return true;           // blinkers1
     case kRowRoadRageParts: s.road_rage_parts = v ? 1 : 0; return true;      // rrparts1
     case kRowGarageCamera: s.garage_camera = v != 0; return true;   // garagecam1
     case kRowOrbitCamera: s.orbit_camera = v != 0; return true;     // orbitcam1
     case kRowOrbitStyle: s.orbit_style = int(std::min<std::size_t>(v, 1)); return true;   // orbitcam2
+    case kRowOrbitReturn: s.orbit_return = int(std::min<std::size_t>(v, 2)); return true;   // gh36
     case kRowCameraRoll: s.camera_roll = int(std::min<std::size_t>(v, 2)); return true;   // camroll1
     case kRowFinishCamera: s.finish_camera = v != 0 ? 1 : 0; return true;   // finishcam1
     case kRowCrashCamera: s.crash_camera = v != 0; return true;     // options3

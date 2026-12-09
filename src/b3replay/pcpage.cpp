@@ -10,6 +10,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <set>
 #include <string_view>
 #include <system_error>
 #include <vector>
@@ -293,6 +294,7 @@ bool PcPage::frame(const std::array<std::uint8_t, 32>& pad, float seconds, const
         visit_next_profile_ = env.next_profile;
     }
     if (ask_open_) return ask_frame(in, env, ini);   // nextstart: the question box takes the input until answered
+    if (!audit_done_ && b3io::getenv("B3_TEXT_AUDIT")) { audit_env_ = env; audit_env_ready_ = true; }   // textfit
     b3settings::Content content = b3settings::build_content(settings_, env);
     if (flow_.active()) content.popup = flow_.message(pad_style());   // the menu takes no input while it shows
     // settingsui: the prompt bar follows the last input: the mouse (its words), the keyboard or a controller (glyphs)
@@ -1398,6 +1400,74 @@ void PcPage::build_glyphs() {
     glyph_image_ = std::move(im);
 }
 
+// textfit (1.4.1): every text of the page in every language against its box. Each tab is laid out with the focus on each of
+// its rows in turn (the focused row's description shows), once per value index k with every row showing its k-th value
+// (so every choice of every row is drawn), as Menu::items lays them out; a text item whose measured width exceeds its
+// box is written as "<language>\t<tab>\t<width>\t<box>\t<text>" (English as "EN"). The paint panel the same way.
+void PcPage::text_audit(const char* path, const b3settings::Measure& measure) {
+    using namespace b3settings;
+    std::FILE* out = std::fopen(path, "w");
+    if (!out) { std::printf("[textfit] cannot write %s\n", path); return; }
+    std::vector<std::string> codes = {""};
+    for (const auto& l : audit_env_.languages) codes.push_back(l.first);
+    std::size_t over = 0, checked = 0;
+    std::set<std::string> seen;
+    const auto check = [&](const std::string& lang, const std::string& where, const std::vector<Item>& items) {
+        for (const Item& it : items) {
+            if (it.kind != ItemKind::kText || it.text.empty() || (it.flags & kGlyph) || it.w <= 0) continue;
+            ++checked;
+            const float w = measure(it.text, it.h, it.flags);
+            if (w <= it.w + 0.5f) continue;
+            char line[64];
+            std::snprintf(line, sizeof line, "\t%.1f\t%.1f\t", double(w), double(it.w));
+            const std::string rec = (lang.empty() ? std::string("EN") : lang) + "\t" + where + line + it.text;
+            if (seen.insert(rec).second) { std::fprintf(out, "%s\n", rec.c_str()); ++over; }
+        }
+    };
+    const auto sweep = [&](const std::string& lang, const Content& base, bool panel) {
+        std::size_t kmax = 1;
+        for (const Tab& t : base.tabs) for (const Row& r : t.rows) kmax = std::max(kmax, r.values.size());
+        for (std::size_t k = 0; k < kmax; ++k) {
+            Content c = base;
+            for (Tab& t : c.tabs) for (Row& r : t.rows) if (!r.values.empty()) r.value = std::min(k, r.values.size() - 1);
+            for (std::size_t tab = 0; tab < (panel ? std::size_t(1) : c.tabs.size()); ++tab) {
+                Menu m;
+                m.open(tab);
+                Input none;
+                m.update(c, none);
+                const std::string where = panel ? std::string("(paint panel)") : c.tabs[tab].label;
+                const std::size_t rows = c.tabs[tab].rows.size();
+                for (std::size_t step = 0; step <= rows; ++step) {
+                    check(lang, where, panel ? m.panel_items("", "", measure) : m.items("", "", measure));
+                    Input down;
+                    down.down = true;
+                    m.update(c, down);
+                    m.update(c, none);
+                }
+            }
+        }
+    };
+    for (const std::string& code : codes) {
+        Settings s = settings_;
+        s.language = code;
+        Content page = build_content(s, audit_env_), paint = paint_panel_content(s, 0);
+        translate(page, code);   // (as the page does: build_content is English, then translated)
+        translate(paint, code);
+        sweep(code, page, false);
+        sweep(code, paint, true);
+        // nextstart: the question box, with the longest next-start rows' labels as the changes it names
+        std::vector<PendingChange> changes;
+        for (const char* l : {"GRAPHICS API", "HD TEXTURE MEMORY", "FRAMES IN FLIGHT", "ANTI-ALIASING"})
+            changes.push_back(PendingChange{0, translate_text(l, code), translate_text("Auto", code), translate_text("Compressed", code)});
+        Content ask = restart_ask_content(changes, true, true);
+        translate(ask, code);
+        sweep(code, ask, true);
+    }
+    std::fclose(out);
+    std::printf("[textfit] %zu texts checked in %zu languages: %zu wider than their box (written to %s)\n", checked, codes.size(), over, path);
+    std::fflush(stdout);
+}
+
 std::shared_ptr<const HostUi> PcPage::ui(const std::shared_ptr<const HostFonts>& fonts,
                                          const std::map<std::uint64_t, std::shared_ptr<const HudTexture>>& textures) {
     using namespace b3settings;
@@ -1475,6 +1545,8 @@ std::shared_ptr<const HostUi> PcPage::ui(const std::shared_ptr<const HostFonts>&
         if (!f) return fallback_measure(text, h, flags);
         return f->width(fit_to_font(*f, to_u16(text)), size_for(*f, h)) * widen(flags);
     };
+    if (!audit_done_ && audit_env_ready_)   // textfit: once, with the fonts the page draws with
+        if (const auto p = b3io::getenv("B3_TEXT_AUDIT")) { audit_done_ = true; text_audit(p->c_str(), measure); }
     // One line of glyphs from `x` (the first glyph's left edge), clipped to [clip0, clip1) in x; with `slant`, every
     // point moves right by slant x its height above `bottom`.
     const auto glyph_run = [&](const HostFont& f, const HudTexture& t, std::u16string_view s, float x, float y, float size,

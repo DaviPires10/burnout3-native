@@ -66,7 +66,7 @@ layer and a renderer of our own. Nothing pretends to be a PS2 and no PS2 code ru
 | **Loading** | The PS2's load times | Fast loading (on by default) |
 | **Online** | Gone with EA's servers | Coming in a future release |
 
-> **Version 1.4.0.** Found a problem? Please [report it](#reporting-a-bug).
+> **Version 1.5.0.** Found a problem? Please [report it](#reporting-a-bug).
 
 ## Screenshots
 

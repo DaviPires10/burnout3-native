@@ -64,6 +64,7 @@ const Key kKeys[] = {
     {"radial_blur", nullptr, &Settings::radial_blur, 0, 100},
     {"bloom", &Settings::bloom, nullptr, 0, 0},
     {"bloom_level", nullptr, &Settings::bloom_level, 1, 2},   // bloom2
+    {"hud_filter", nullptr, &Settings::hud_filter, 0, 1},     // issue #24: HUD FILTER (0 Sharp, 1 Game)
     {"post_pc", &Settings::post_pc, nullptr, 0, 0},
     {"sparks", nullptr, &Settings::sparks, 0, 3},                           // effects2 (levels; true / false still read)
     {"scrapes", &Settings::scrapes, nullptr, 0, 0},
@@ -116,6 +117,8 @@ const Key kKeys[] = {
     {"sun_shadows", &Settings::sun_shadows, nullptr, 0, 0},                // sunshadow (drawn only)
     {"prop_shadows", &Settings::prop_shadows, nullptr, 0, 0},              // propshadow1 (drawn only)
     {"tunnel_lights", nullptr, &Settings::tunnel_lights, 0, 3},           // nightfix, xboxglow (drawn only; 3 read as 2)
+    {"road_arrows", nullptr, &Settings::road_arrows, 0, 1},               // arrowglow (drawn only, night only)
+    {"window_light", nullptr, &Settings::window_light, 0, 4},             // windowtint (drawn only, night only)
     {"weather", nullptr, &Settings::weather, 0, 1},                       // weather (drawn only)
     {"rain_volume", nullptr, &Settings::rain_volume, 0, 200},              // weather (the rain's sound)
     {"fps_view", nullptr, &Settings::fps_view, 0, 3},                     // fpsoverlay2
@@ -156,6 +159,7 @@ const Key kKeys[] = {
     {"rumble_strength", nullptr, &Settings::rumble_strength, 10, 100},
     {"rumble_triggers", &Settings::rumble_triggers, nullptr, 0, 0},
     {"analog_pedals", &Settings::analog_pedals, nullptr, 0, 0},   // 1.0.1
+    {"stick_dead_zone", nullptr, &Settings::stick_dead_zone, 0, 50},   // deadzone (1.4.1)
     {"adaptive_triggers", nullptr, &Settings::adaptive_triggers, 0, 1},   // pad1 (DualSense adaptive triggers)
     {"adaptive_triggers_strength", nullptr, &Settings::adaptive_triggers_strength, 10, 100},
     {"series_shoulders", nullptr, &Settings::series_shoulders, 0, 1},     // carsel1 (car series on L1 / R1)
@@ -185,6 +189,10 @@ const Key kKeys[] = {
     {"extra_heavyweights", &Settings::extra_heavyweights, nullptr, 0, 0},
     {"extra_traffic_series", &Settings::extra_traffic_series, nullptr, 0, 0},
     {"extra_car_viewer", &Settings::extra_car_viewer, nullptr, 0, 0},
+    {"extra_world_tour_cars", &Settings::extra_world_tour_cars, nullptr, 0, 0},   // wtextra
+    {"extras_count", &Settings::extras_count, nullptr, 0, 0},   // extrascount
+    {"world_tour_traffic", nullptr, &Settings::world_tour_traffic, 0, 5},          // wttraffic
+    {"world_tour_traffic_check", nullptr, &Settings::world_tour_traffic_check, 0, 2},
     {"extra_custom_cars", nullptr, &Settings::extra_custom_cars, -1, 1},
     {"extra_night", &Settings::extra_night, nullptr, 0, 0},   // EXPERIMENTAL
     {"extra_rain", &Settings::extra_rain, nullptr, 0, 0},
@@ -195,6 +203,9 @@ const Key kKeys[] = {
     {"boost_shake", &Settings::boost_shake, nullptr, 0, 0},               // hudmods (BOOST BAR SHAKE, drawn only)
     {"takedown_pitch", &Settings::takedown_pitch, nullptr, 0, 0},         // hudmods (TAKEDOWN STREAK PITCH, sound only)
     {"orbit_style", nullptr, &Settings::orbit_style, 0, 1},               // orbitcam2 (0 Look, 1 Swing)
+    {"rival_paint", nullptr, &Settings::rival_paint, 0, 1},               // gh35 (0 Game, 1 Schemes)
+    {"headlight_damage", nullptr, &Settings::headlight_damage, 0, 1},     // gh37 (0 Off, 1 On)
+    {"orbit_return", nullptr, &Settings::orbit_return, 0, 2},             // gh36 (0 Eased, 1 Quick, 2 Instant)
     {"camera_roll", nullptr, &Settings::camera_roll, 0, 2},               // camroll1 (the chase camera leans into corners)
     {"finish_camera", nullptr, &Settings::finish_camera, 0, 1},           // finishcam1 (the set pieces after the finish)
     {"driver_labels", nullptr, &Settings::driver_labels, 0, 3},           // options3 (names / distance over the rival cars)
@@ -276,6 +287,7 @@ Settings with_preset(Settings s, Preset p) {
     s.bloom = d.bloom;
     s.bloom_level = d.bloom_level;
     s.post_pc = d.post_pc;
+    s.hud_filter = d.hud_filter;   // issue #24
     s.scrapes = true;
     s.sparks = d.sparks;
     s.popcorn = d.popcorn;
@@ -285,6 +297,8 @@ Settings with_preset(Settings s, Preset p) {
         s.msaa = 1;
         s.car_reflections = 1;   // the game's own env pass (the exact original picture)
         s.bloom_level = 2;       // bloom2: the game's own bloom strength
+        s.hud_filter = 1;        // issue #24: the HUD scaled as the PS2 does
+        s.radial_blur = 100;     // issue #24: the game's own radial blur (the other presets keep the PC's half strength)
         s.filter = Filter::kBilinear;
         s.post_pc = false;
         s.whole_track = false;
@@ -444,6 +458,7 @@ Settings from_ini(std::string_view text, std::vector<std::string>* warnings, int
     // is looked at (resolve_extra_cars)
     if (version > 0 && version < 4) s.extra_custom_cars = s.extra_beta_cars = -1;
     if (s.tunnel_lights == 3) s.tunnel_lights = 2;   // xboxglow: the withdrawn Xbox all lamps reads as Xbox
+    s.stick_dead_zone -= s.stick_dead_zone % 2;      // deadzone: the page's steps (25 -> 24): the row shows what is applied
     if (version_out) *version_out = version;
     return s;
 }
@@ -464,6 +479,8 @@ std::uint32_t extras_bits(const Settings& s) {
     for (const auto& [o, bit] : on) if (o) b |= bit;
     if (s.extra_night) b |= std::uint32_t(std::clamp(s.night_world_tour, 0, 2)) << 25;   // (World Tour's only with its row)
     if (s.extra_rain) b |= std::uint32_t(std::clamp(s.rain_world_tour, 0, 2)) << 27;
+    if (s.extra_world_tour_cars && (s.extra_custom_cars != 0 || s.extra_beta_cars != 0)) b |= kExtraWorldTourCars;   // wtextra
+    if (s.extras_count) b |= kExtraCount;   // extrascount
     return b;
 }
 

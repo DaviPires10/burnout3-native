@@ -1,0 +1,18 @@
+generated off
+# the windows textures' panes found from their pictures (b3view --auto-windows): review in the editor's TEXTURE view
+# b3lights 1
+texture R_H1_build01 = windows
+texture R_Flats01 = windows
+texture R_Blocks_03 = windows
+texture R_Building_01 = windows
+texture R_Building_04 = windows
+texture R_Building_03 = windows
+texture R_Flats03 = windows
+texture R_Hotelblocks = windows
+texture R_Hotelblocks2 = windows
+texture R_Hotelblocks3 = windows rects=0.0234,0.1406,0.3203,0.3281;0.3672,0.1406,0.6484,0.3281;0.6875,0.1406,0.9531,0.3281;0.0547,0.3594,0.1562,0.4531;0.5391,0.3594,0.6328,0.4375;0.7188,0.3594,0.8047,0.4375;0.0625,0.5625,0.0938,0.8125;0.3828,0.5625,0.6250,0.9688;0.9062,0.5625,0.9375,0.8125
+texture R_House04 = windows
+texture R_Flats02 = windows
+texture R_Tower01 = windows
+texture R_Building_05 = windows
+texture ATB_SunHouses = windows

@@ -222,6 +222,17 @@ bool load_model(const std::string& path, const LoadOptions& opt, b3asset::Model&
 
 namespace {
 
+// lampleak: blended textures that stay out of the night lights' depth although nearly opaque (DrawItem::solid_blend).
+// HK_boat (AS/C2) is the harbour water round the ferries; one of its faces is a 1 m wide skirt hanging 10 m straight
+// down 1.5 m beside a head lamp, which then lit it as a hard bright band down the water's edge. Nothing in the data
+// (alpha 254, material word, its faces' slopes) tells it from the car park's blended walls, which must stay in
+bool see_through_at_night(const std::string& texture) {
+    static const char* const kSeeThrough[] = {"HK_boat"};
+    for (const char* n : kSeeThrough)
+        if (texture == n) return true;
+    return false;
+}
+
 // Track draw -> the game model [docs/native-renderer.md §11]: material type and parameters for the VU1 math, GS TEST_1,
 // the ALPHA blend (As or FIX), back-face culling unless flag 0x20, instance colours from the placement.
 void track_item(const b3asset::Model& m, const b3asset::DrawRange& d, b3gfx::DrawItem& it) {
@@ -319,6 +330,9 @@ bool build_scene(b3gfx::Device& dev, b3asset::Model&& model, bool prelit, Scene&
         it.blend = d.blend == b3asset::DrawRange::kBlend ? b3gfx::Blend::kAlpha
                  : d.blend == b3asset::DrawRange::kAlphaTest ? b3gfx::Blend::kAlphaTest : b3gfx::Blend::kOpaque;
         for (int k = 0; k < 4; ++k) it.tint[k] = ((d.tint >> (8 * k)) & 0xFF) / 255.0f;
+        it.solid_blend = d.blend == b3asset::DrawRange::kBlend && ((d.tint >> 24) & 0xFF) == 0xFF && d.texture >= 0 &&
+                         std::size_t(d.texture) < m.textures.size() && m.textures[std::size_t(d.texture)].solid_share >= b3gfx::kSolidBlendShare &&
+                         !see_through_at_night(m.textures[std::size_t(d.texture)].name);
         it.lighting = prelit ? 0.0f : 1.0f;
         it.alpha_ref = d.alpha_ref;
         if (d.transform >= 0 && std::size_t(d.transform) < m.transforms.size())

@@ -110,6 +110,14 @@ public:
     bool rumble_on() const { return rumble_on_.load(); }
     // 1.0.1 ANALOG TRIGGERS (input_keys.h GamepadTuning::analog_pedals): from PC SETTINGS, live
     void set_analog_pedals(bool on) { analog_pedals_.store(on); }
+    // deadzone (1.4.1) STICK DEAD ZONE (input_keys.h GamepadTuning::stick_dead_zone): percent, from PC SETTINGS, live
+    void set_stick_dead_zone(int percent) { dead_zone_.store(std::clamp(percent, 0, 50)); }
+    b3native::input::GamepadTuning tuning() const {
+        b3native::input::GamepadTuning t;
+        t.analog_pedals = analog_pedals_.load();
+        t.stick_dead_zone = float(dead_zone_.load()) / 100.0f;
+        return t;
+    }
     void set_motors(int port, std::uint8_t small, std::uint8_t large);
     // pad1 (PC SETTINGS > CONTROLLER > ADAPTIVE TRIGGERS; src/native/pad_triggers.h): presentation only, off by default
     // (then no effect is ever sent). On: DualSense (PS5) pads get trigger effects from the game's state the window reads
@@ -309,6 +317,7 @@ private:
     // rumble1
     std::atomic<bool> rumble_on_{false}, rumble_triggers_{false};
     std::atomic<bool> analog_pedals_{true};   // 1.0.1
+    std::atomic<int> dead_zone_{24};          // deadzone (1.4.1): percent
     std::atomic<int> rumble_strength_{100};
     b3native::pad::Motors motors_[2];      // (under mu_) the game's, per port
     std::uint64_t motors_ms_[2] = {0, 0};  // (under mu_) when they were handed (SDL ticks)

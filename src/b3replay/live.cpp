@@ -1,3 +1,4 @@
+#include "b3port/spawn.h"   // spawnsafe
 #include "live.h"
 #include "b3gfx/perf.h"   // perf3
 #include "b3gfx/frames_auto.h"   // perf4
@@ -8,6 +9,7 @@
 #include "clock.h"
 #include "motion_stats.h"   // stutter: the window run's motion summary
 #include "fastforward.h"   // fastload1: FAST LOADING's display rule
+#include "trail_blend.h"   // issue #23: the skid marks with the extrapolated cars
 #include "game_behind.h"   // slowcpu: the frame limit while the game is behind real time
 #include "nativeaudio.h"   // play1
 #include "nativepad.h"   // play1
@@ -64,10 +66,23 @@
 namespace b3replay {
 
 namespace {
+// wfwalls (checks): $B3_SHOT_WHOLE_TRACK=1: the offscreen shots drawn as the window draws (DRAW DISTANCE: the whole track
+// with Whole track), not culled to what the game streamed as the golden's are
+bool shot_whole_track() {
+    static const bool on = [] { const char* e = std::getenv("B3_SHOT_WHOLE_TRACK"); return e && *e == '1'; }();
+    return on;
+}
+}  // namespace
+
+namespace {
 // slowcpu (b3settings::effective_frame_cap): FRAME RATE LIMIT with Auto resolved for this PC's logical processors; the
 // first time Auto holds to 60, the log says why
 int frame_cap_in_effect(int frame_cap) {
-    static const int cpus = int(std::thread::hardware_concurrency());
+    // (evencap, dev only: $B3_AUTO_CAP_THREADS=<n> takes n for the processor's threads, to try Auto's cap on any PC)
+    static const int cpus = [] {
+        if (const char* e = std::getenv("B3_AUTO_CAP_THREADS"); e && *e) return std::atoi(e);
+        return int(std::thread::hardware_concurrency());
+    }();
     const int cap = b3settings::effective_frame_cap(frame_cap, cpus);
     static bool told = false;
     if (frame_cap == b3settings::kFrameCapAuto && cap > 0 && !told) {
@@ -186,6 +201,7 @@ struct LiveScene {
         view.movie_fill = o.movie_fill;
         view.whole_track = o.whole_track;
         view.hud_sharp = o.hud_sharp;
+        view.hud_sharp_arg = o.hud_sharp;   // issue #24
         view.hud_reproject = o.hud_reproject;
         view.cars = scan_cars(o.game);
         if (o.settings) apply_view(view, *o.settings);   // settings1
@@ -263,7 +279,7 @@ struct LiveScene {
         return true;
     }
     void preload(b3gfx::Device& dev) {
-        if (prep_job.valid() && prep_job.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {   // loadlag1
+        if (prep_job.valid() && b3port::future_done(prep_job)) {   // loadlag1 (spawnsafe: a deferred one is read here)
             TrackPrep p = prep_job.get();
             if (p.route == want_route && p.route != view.route) {
                 route_building().store(true, std::memory_order_release);   // scenewait: the GPU half on this thread
@@ -301,7 +317,7 @@ struct LiveScene {
     void start_route() {
         prep_t0 = b3live::now_ns();
         route_building().store(true, std::memory_order_release);   // scenewait (fastforward.h): until the worker returns
-        prep_job = std::async(std::launch::async, [route = want_route, game = view.game] {
+        prep_job = b3port::async_or_deferred([route = want_route, game = view.game] {   // (spawnsafe: refused, read here)
             SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);   // below the game's thread (as the render thread on Windows)
             struct Done { ~Done() { route_building().store(false, std::memory_order_release); } } done;
             // scenewait checks only: $B3_TEST_ROUTE_DELAY_MS a slow route, $B3_TEST_ROUTE_FAIL=1 one that fails (after the delay)
@@ -419,6 +435,7 @@ struct LiveScene {
             if (f.split && e.split) f.cam2 = e.cam2;
             f.fx.now = e.fx.now;
             f.anim_now = e.anim_now;
+            if (e.alpha > 1.0f) blend_trails(f.fx.trails, seg.at(hi - 1).trails, e.alpha, false);   // issue #23: with the cars
             for (auto& v : f.vehicles)
                 for (const auto& w : e.vehicles)
                     if (w.id == v.id && w.data == v.data) {   // the motion only (lerp's fields); the rest is the newest tick's
@@ -445,7 +462,7 @@ struct LiveScene {
             f.lap_time = e.lap_time;
             crash_hold(f, hi, lo);               // options3: CRASH CAMERA Off (before the FOV, as a game camera)
             view.chase_clock = double(feed.at(hi).poll) + (x - double(hi));   // camfixes2: the offsets' easing clock
-            view.apply_fov(f.cam, f.vehicles);   // perf1: as interpolated frames (the drawn-only FOV and its dolly)
+            view.apply_fov(f.cam, f.vehicles, kPlayerRaceCar, &feed.models().heads, f.race_options);   // perf1: as interpolated frames (the drawn-only FOV and its dolly; tallcam)
             race_orbit(f, hi, 0.0, hi);          // orbitcam1: the newest tick's look
             return true;
         }
@@ -455,7 +472,7 @@ struct LiveScene {
         view.frame_lights(seg, i, f.alpha, f);   // taillights
         crash_hold(f, i, lo);                // options3: CRASH CAMERA Off
         view.chase_clock = double(feed.at(i).poll) + (x - double(i));   // camfixes2
-        view.apply_fov(f.cam, f.vehicles);   // settings1 (drawn-only FOV)
+        view.apply_fov(f.cam, f.vehicles, kPlayerRaceCar, &feed.models().heads, f.race_options);   // settings1 (drawn-only FOV; tallcam: the heads)
         race_orbit(f, i, interpolate ? x - double(i) : 0.0, hi);   // orbitcam1
         return true;
     }
@@ -1525,11 +1542,15 @@ int run_live_offscreen(const LiveOptions& o) {
     GarageCam::instance().set_enabled(pc_page.settings().garage_camera);   // garagecam1 (drawn only)
     OrbitCam::instance().set_enabled(pc_page.settings().orbit_camera);     // orbitcam1 (drawn only)
     OrbitCam::instance().set_style(pc_page.settings().orbit_style);        // orbitcam2
+    OrbitCam::instance().set_return(pc_page.settings().orbit_return);      // gh36
     OrbitCam::instance().set_roll(pc_page.settings().camera_roll);          // camroll1
     FinishCam::instance().set_level(pc_page.settings().finish_camera);      // finishcam1
+    FinishCam::instance().set_whole_track(ls.view.whole_track);   // finishfollow (1.4.1): DRAW DISTANCE (after apply_view)
+    FinishCam::instance().set_sight([&v = ls.view](const float a[3], const float b[3]) { return v.sight_blocked(a, b); });   // finishfollow
     ReplayCams::instance().set_stay(pc_page.settings().replay_camera_stay);   // replaycams
     NativePad::instance().set_rumble(pc_page.settings().rumble == 1, pc_page.settings().rumble_strength, pc_page.settings().rumble_triggers);   // rumble1
     NativePad::instance().set_analog_pedals(pc_page.settings().analog_pedals);   // 1.0.1
+    NativePad::instance().set_stick_dead_zone(pc_page.settings().stick_dead_zone);   // deadzone (1.4.1)
     NativePad::instance().set_adaptive_triggers(pc_page.settings().adaptive_triggers == 1, pc_page.settings().adaptive_triggers_strength);   // pad1
     std::uint64_t pc_page_ns = 0;
     SkipHint skip_hint;   // mac5
@@ -1664,11 +1685,14 @@ int run_live_offscreen(const LiveOptions& o) {
                 GarageCam::instance().set_enabled(pc_page.settings().garage_camera);   // garagecam1
                 OrbitCam::instance().set_enabled(pc_page.settings().orbit_camera);     // orbitcam1
                 OrbitCam::instance().set_style(pc_page.settings().orbit_style);        // orbitcam2
+                OrbitCam::instance().set_return(pc_page.settings().orbit_return);      // gh36
                 OrbitCam::instance().set_roll(pc_page.settings().camera_roll);          // camroll1
                 FinishCam::instance().set_level(pc_page.settings().finish_camera);      // finishcam1
+                FinishCam::instance().set_whole_track(ls.view.whole_track);   // finishfollow (1.4.1): DRAW DISTANCE (after apply_view)
                 ReplayCams::instance().set_stay(pc_page.settings().replay_camera_stay);   // replaycams
                 NativePad::instance().set_rumble(pc_page.settings().rumble == 1, pc_page.settings().rumble_strength, pc_page.settings().rumble_triggers);
                 NativePad::instance().set_analog_pedals(pc_page.settings().analog_pedals);   // 1.0.1
+                NativePad::instance().set_stick_dead_zone(pc_page.settings().stick_dead_zone);   // deadzone (1.4.1)
                 NativePad::instance().set_adaptive_triggers(pc_page.settings().adaptive_triggers == 1, pc_page.settings().adaptive_triggers_strength);
             }
             // mac5 (menumouse.h): scripted mouse events against the newest tick's 2D, laid out as a shot of it would be
@@ -1898,7 +1922,7 @@ int run_live_offscreen(const LiveOptions& o) {
                               o.size_set ? float(w) / float(h) : 4.0f / 3.0f);
                     std::vector<b3gfx::DrawItem> witems;
                     ls.view.render_aspect = o.size_set ? float(w) / float(h) : 0.0f;
-                    ls.view.draw_list(*dev, wf, ls.feed.models().heads, !ls.feed.at(k).replay_cam.on, wp.eye, witems);
+                    ls.view.draw_list(*dev, wf, ls.feed.models().heads, !shot_whole_track() && !ls.feed.at(k).replay_cam.on && !ls.feed.at(k).finish_cam.on, wp.eye, witems);
                     dev->draw_offscreen(w, h, wp, witems, scratch);
                 }
             }
@@ -1907,8 +1931,9 @@ int run_live_offscreen(const LiveOptions& o) {
                       o.size_set ? float(w) / float(h) : 4.0f / 3.0f);
             ls.view.render_aspect = o.size_set ? float(w) / float(h) : 0.0f;
             // (shots draw what the game streamed, culled by its camera, as it does: the golden's pictures; replaycams: a view of
-            // ours on a car far from the game's camera has the whole track, as the window always draws it)
-            ls.view.draw_list(*dev, f, ls.feed.models().heads, !ls.feed.at(idx).replay_cam.on, fp.eye, items);
+            // ours on a car far from the game's camera has the whole track, as the window always draws it; finishfollow: the
+            // finish camera's set pieces too; $B3_SHOT_WHOLE_TRACK=1, checks: every shot as the window draws it, DRAW DISTANCE's)
+            ls.view.draw_list(*dev, f, ls.feed.models().heads, !shot_whole_track() && !ls.feed.at(idx).replay_cam.on && !ls.feed.at(idx).finish_cam.on, fp.eye, items);
             std::memcpy(hp.view_proj, fp.view_proj, sizeof hp.view_proj);
             hp.vehicles = &f.vehicles;
             driver_labels_list(ls, driver_labels, *dev, f, fp.view_proj, o.size_set ? float(w) / float(h) : 4.0f / 3.0f, items, h, w);   // options3
@@ -2313,18 +2338,23 @@ struct StageLog {
     std::thread watch;
     StageLog() {
         since = b3live::now_ns();
-        watch = std::thread([this] {
-            std::uint64_t reported = 0;
-            while (!done) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(250));
-                const std::uint64_t at = since, now = b3live::now_ns();
-                if (!done && now - at > 5000000000ull && now - reported > 5000000000ull) {
-                    std::printf("[b3live] watchdog: still in stage '%s' after %.1f s\n", stage.load(), double(now - at) * 1e-9);
-                    std::fflush(stdout);
-                    reported = now;
+        try {   // spawnsafe: a diagnostic; refused, the start goes on without it
+            if (b3port::spawn_refused()) throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+            watch = std::thread([this] {
+                std::uint64_t reported = 0;
+                while (!done) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+                    const std::uint64_t at = since, now = b3live::now_ns();
+                    if (!done && now - at > 5000000000ull && now - reported > 5000000000ull) {
+                        std::printf("[b3live] watchdog: still in stage '%s' after %.1f s\n", stage.load(), double(now - at) * 1e-9);
+                        std::fflush(stdout);
+                        reported = now;
+                    }
                 }
-            }
-        });
+            });
+        } catch (const std::system_error&) {
+            b3port::spawn_note("the start's stage watchdog");
+        }
     }
     ~StageLog() { finish(); }
     void enter(const char* s) {
@@ -2456,6 +2486,9 @@ int run_live_window(const LiveOptions& o) {
     bool running = true, interpolate = true, game_cull = false, fog = o.fog, specular = o.specular;
     // settings1: our PC settings (--settings at start, then each HSET record the game publishes when they change)
     double max_fps = o.max_fps;
+    bool auto_cap = false;          // evencap: max_fps is FRAME RATE LIMIT Auto's (not the player's own number)
+    double limit_was = -1.0;        // evencap: the limit last frame (its changes are logged)
+    unsigned limit_changes = 0;
     bool skip_hint_setting = true;
     // fpsoverlay2: the FPS COUNTER's view (the setting, or --fps-counter; the shortcut cycles it for the session) and its corner
     FpsView fps_view = o.fps_counter ? FpsView::kStandard : FpsView::kOff;
@@ -2496,15 +2529,19 @@ int run_live_window(const LiveOptions& o) {
         GarageCam::instance().set_enabled(s.garage_camera);   // garagecam1: GARAGE CAMERA (drawn only)
         OrbitCam::instance().set_enabled(s.orbit_camera);     // orbitcam1: ORBIT CAMERA (drawn only)
         OrbitCam::instance().set_style(s.orbit_style);        // orbitcam2: ORBIT STYLE
+        OrbitCam::instance().set_return(s.orbit_return);      // gh36: ORBIT RETURN
         OrbitCam::instance().set_roll(s.camera_roll);          // camroll1: CAMERA ROLL (drawn only)
         FinishCam::instance().set_level(s.finish_camera);      // finishcam1: FINISH CAMERA (drawn only)
+        FinishCam::instance().set_whole_track(ls.view.whole_track);   // finishfollow (1.4.1): DRAW DISTANCE (after apply_view)
         ReplayCams::instance().set_stay(s.replay_camera_stay);   // replaycams: REPLAY CAMERA CUTS (drawn only)
         NativePad::instance().set_rumble(s.rumble == 1, s.rumble_strength, s.rumble_triggers);   // rumble1 (opt-in, game-visible)
         NativePad::instance().set_analog_pedals(s.analog_pedals);   // 1.0.1
+        NativePad::instance().set_stick_dead_zone(s.stick_dead_zone);   // deadzone (1.4.1)
         NativePad::instance().set_adaptive_triggers(s.adaptive_triggers == 1, s.adaptive_triggers_strength);   // pad1 (presentation only)
         interpolate = s.interpolation;
         specular = o.specular && s.specular;
         max_fps = frame_cap_in_effect(s.frame_cap) > 0 ? double(frame_cap_in_effect(s.frame_cap)) : o.max_fps;   // slowcpu: Auto
+        auto_cap = s.frame_cap == b3settings::kFrameCapAuto && frame_cap_in_effect(s.frame_cap) > 0;   // evencap
         fps_view = fps_view_from_setting(s.fps_view);
         if (o.fps_counter && fps_view == FpsView::kOff) fps_view = FpsView::kStandard;
         fps_corner = fps_corner_from_setting(s.fps_corner);
@@ -3017,12 +3054,12 @@ int run_live_window(const LiveOptions& o) {
                 in.origin = "the game (F10)";
                 std::printf("[b3live] F10: a bug report into %s\n", in.out_dir.string().c_str());
                 std::fflush(stdout);
-                report_job = std::async(std::launch::async, [in] { return b3port::make_bug_report(in); });
+                report_job = b3port::async_or_deferred([in] { return b3port::make_bug_report(in); });   // (spawnsafe)
                 notice.show({"MAKING A BUG REPORT"}, 5.0f);
                 notice_ns = 0;
             }
         }
-        if (report_job.valid() && report_job.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        if (report_job.valid() && b3port::future_done(report_job)) {
             const b3port::BugReportResult r = report_job.get();
             const std::string where = r.zip.parent_path().filename().string();
             std::printf("[b3live] bug report %s %s\n", r.ok ? "saved to" : "NOT written:", r.ok ? r.zip.string().c_str() : r.error.c_str());
@@ -3085,12 +3122,14 @@ int run_live_window(const LiveOptions& o) {
                 auto res = std::make_shared<ShotResult>();
                 res->name = std::filesystem::path(path).filename().string();
                 shot_results.push_back(res);
-                shot_writers.emplace_back([path, sw, sh, res, px = std::move(px)] {
+                auto write = std::make_shared<std::function<void()>>([path, sw, sh, res, px = std::move(px)] {
                     const bool wrote = b3asset::write_png_rgba(path, sw, sh, px.data());
                     std::printf("[b3live] screenshot %s %s\n", wrote ? "saved to" : "NOT written:", path.c_str());
                     std::fflush(stdout);
                     res->state.store(wrote ? 1 : 2);
                 });
+                // spawnsafe: the work kept outside the thread object, so a refused thread leaves it whole to write here
+                if (!b3port::try_thread(shot_writers, [write] { (*write)(); })) (*write)();
             } else {
                 notice.show({"SCREENSHOT FAILED"}, 1.5f);
                 notice_ns = 0;
@@ -3188,29 +3227,56 @@ int run_live_window(const LiveOptions& o) {
                     e->popcorn = s.popcorn;
                 }
                 max_fps = frame_cap_in_effect(s.frame_cap) > 0 ? double(frame_cap_in_effect(s.frame_cap)) : o.max_fps;
+                auto_cap = s.frame_cap == b3settings::kFrameCapAuto && frame_cap_in_effect(s.frame_cap) > 0;   // evencap
                 fps_info.target_fps = max_fps > 0 ? float(max_fps) : 60.0f;
                 if (on_batt) std::printf("[b3settings] on battery: BATTERY SAVER holds the frame rate to 60 and the effects to Medium at most\n");
                 else std::printf("[b3settings] on mains power: the settings as chosen\n");
             }
         }
         // slowcpu (game_behind.h): while the game is behind real time, no faster than the game (else the player's limit)
-        const double limit_fps = behind_limit(max_fps, game_behind().load(std::memory_order_relaxed));
+        const bool behind_now = game_behind().load(std::memory_order_relaxed);
+        double limit_fps = behind_limit(max_fps, behind_now);
+        if (refresh_hz < 0.0f) {   // robust2: read again after a display change (the events above)
+            const SDL_DisplayMode* dm = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
+            refresh_hz = dm && dm->refresh_rate > 0.0f ? dm->refresh_rate : 0.0f;
+            // (evencap, dev only: $B3_REFRESH_HZ=<hz> stands in for the display's rate, to try the limit "as if" on any screen)
+            if (const char* e = std::getenv("B3_REFRESH_HZ"); e && *e && std::atof(e) > 0) refresh_hz = float(std::atof(e));
+        }
+        // evencap (issue #15): a limit of our own choosing -- Auto's, or the hold's 60 -- at a divisor of the refresh, so frames
+        // are paced evenly (60 on 144 Hz: 72); the player's own number stays as chosen
+        const bool ours = auto_cap || (behind_now && !(max_fps > 0 && max_fps < kBehindFps));
+        if (ours) limit_fps = even_cap(limit_fps, double(refresh_hz));
+        if (limit_fps != limit_was) {   // (the hold's changes and a display change; logged, the first 40 and then every 100th)
+            if (limit_was < 0.0)   // (the first: what the run starts with)
+                std::printf("[b3live] frame limit %.1f (%s%s; display %.2f Hz)\n", limit_fps, limit_fps > 0 ? (ours ? "the port's own" : "the player's") : "none",
+                            ours ? ", a divisor of the refresh" : "", double(refresh_hz));
+            else if (++limit_changes <= 40 || limit_changes % 100 == 0)
+                std::printf("[b3live] frame limit %.1f -> %.1f (%s%s; display %.2f Hz)\n", limit_was, limit_fps, behind_now ? "the game is behind" : "the game keeps up",
+                            ours ? ", a divisor of the refresh" : "", double(refresh_hz));
+            limit_was = limit_fps;
+            fps_info.target_fps = limit_fps > 0 ? float(limit_fps) : 60.0f;
+        }
         if (limit_fps > 0) {   // --max-fps / FRAME RATE LIMIT
             // 1.1: on a fixed schedule (each frame's deadline one period after the last one's), so the average is the
             // limit exactly; a frame that ran late starts a new schedule instead of rushing to catch up. With vsync at a
             // refresh the limit does not go above, vsync alone paces the frames: a second clock at the same rate beats
             // against the display's and drops a frame now and then (a 60 limit on a 60 Hz screen showed 55-58).
             std::uint64_t& next_ns = pace_next_ns;
-            if (refresh_hz < 0.0f) {   // robust2: read again after a display change (the events above)
-                const SDL_DisplayMode* dm = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
-                refresh_hz = dm && dm->refresh_rate > 0.0f ? dm->refresh_rate : 0.0f;
-            }
             const bool vsync_paces = std::strcmp(dev->present_mode_name(), "vsync") == 0 && refresh_hz > 0.0f && limit_fps >= double(refresh_hz) - 1.0;
             const std::uint64_t period = std::uint64_t(1e9 / limit_fps), t_end = b3live::now_ns();
             if (vsync_paces) next_ns = 0;
             else {
                 next_ns = next_ns == 0 || t_end > next_ns + period ? t_end + (t_end - now < period ? period - (t_end - now) : 0) : next_ns + period;
                 if (next_ns > t_end) { B3PERF_SCOPE(kLimiter); SDL_DelayPrecise(next_ns - t_end); }
+            }
+        }
+        {   // evencap (dev only): $B3_FRAME_TRACE=<file>: each frame's start-to-start time (ms), the limit and the hold
+            static std::FILE* ft = [] { const char* e = std::getenv("B3_FRAME_TRACE"); return e && *e ? std::fopen(e, "w") : nullptr; }();
+            static std::uint64_t last_ns = 0;
+            if (ft) {
+                const std::uint64_t t = b3live::now_ns();
+                if (last_ns != 0) std::fprintf(ft, "%.3f %.1f %d %d\n", double(t - last_ns) * 1e-6, limit_fps, int(behind_now), int(drawn));
+                last_ns = t;
             }
         }
         b3perf::frame_end(w, h);   // perf3

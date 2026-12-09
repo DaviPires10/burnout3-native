@@ -8,7 +8,7 @@
 #                            native_play  libb3render.so  libSDL3.0.dylib  b3modtool
 #                            (the launcher starts native_play from its own folder; native_play loads libb3render.so
 #                            from its own; SDL3 is found beside them through @rpath = @executable_path / @loader_path)
-#       Contents/Resources/  b3.icns  b3-icon.png  b3_car_tools.zip (the Blender add-on, tools/blender/make_addon_zip.py)
+#       Contents/Resources/  b3.icns  b3-icon.png  mod-catalogue.ini  b3_car_tools.zip (the Blender add-on, tools/blender/make_addon_zip.py)
 #                            README-TESTERS.txt  KNOWN-ISSUES.txt  VERSION.txt
 #                            LICENSES/ (THIRD-PARTY-NOTICES.txt and the license texts: SDL3, stb_truetype, dr_libs,
 #                                       minimp3, stb_vorbis, Lua, libchdr with LZMA SDK / miniz / zstd)
@@ -274,7 +274,9 @@ python3 -I "$PORT/tools/release/make_icons.py" --check > /dev/null || die "the i
 install -m 644 "$PORT/assets/icon/b3-icon.icns" "$R/b3.icns"
 [ -s "$R/b3.icns" ] || die "no assets/icon/b3-icon.icns"
 install -m 644 "$PORT/assets/b3-icon.png" "$R/b3-icon.png"   # the launcher's header (Contents/Resources: main.cpp's icon list)
+install -m 644 "$PORT/mods/catalogue.ini" "$R/mod-catalogue.ini"   # getmods: the GET MODS list shipped with the release
 python3 -I "$PORT/tools/blender/make_addon_zip.py" "$R/b3_car_tools.zip" > /dev/null || die "make_addon_zip failed"
+cp -r "$PORT/lights" "$R/lights"   # nightlights2: the port's night lights files (Contents/Resources/lights: the renderer looks there)
 chmod 644 "$R/b3_car_tools.zip"
 
 # ---- the texts: @VERSION@ / @SDL_VERSION@ / @MACOS_MIN@ filled in ----

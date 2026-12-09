@@ -23,8 +23,10 @@ namespace b3launcher::update {
 // 1.1: `download` asks for a file (a release asset: Accept: application/octet-stream, no API version header) instead of
 // the API's JSON. robust2: the connection (name lookup, connect, TLS) is bounded by min(`timeout_ms`, 15 s); `cancel`
 // (when set, checked while the answer comes, at least once a second) stops the request: !ok, error "cancelled".
+// getmods: `follow` false leaves a redirect to the caller: the 3xx answer comes back with its target in
+// Response::location (the GET MODS page checks each address's host before it asks it).
 Response https_get(const std::string& url, const std::string& user_agent, int timeout_ms = 8000, std::size_t max_bytes = std::size_t(1) << 20,
-                   bool download = false, const std::atomic<bool>* cancel = nullptr);
+                   bool download = false, const std::atomic<bool>* cancel = nullptr, bool follow = true);
 
 }  // namespace b3launcher::update
 

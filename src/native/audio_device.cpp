@@ -112,6 +112,11 @@ void AudioDevice::push(const int16_t* lr, size_t frames) {
         SDL_SetAudioStreamFrequencyRatio(static_cast<SDL_AudioStream*>(stream_), float(r));
         ratio_set_ = r;
     }
+    if (!told_raise_ && queue_.raised()) {   // perf15: the adaptive cushion (audio_queue.h)
+        std::fprintf(stderr, "audio: the game's sound was late twice within 10 s: its cushion raised to %zu frames (back to the usual after a "
+                     "minute on time; logged once)\n", queue_.target());
+        told_raise_ = true;
+    }
     if (!told_pad_ && under > 0) {
         std::fprintf(stderr, "audio: the game's sound was late (the device ran the queue dry): faded out, then back in after a %zu-frame cushion "
                      "(device block %zu; logged once)\n", queue_.target(), block_);

@@ -590,6 +590,63 @@ b3replay::HudDraw quads(std::uint64_t texture, std::initializer_list<std::array<
 }
 }  // namespace
 
+TEST(mosaic_tiles_crash_nav_map) {
+    // issue #25: Crash Nav's map is six CGt2dObjectImage tiles (213.3 x 194.1, two rows of three), each its own object;
+    // under MENU LAYOUT Edges they stay together. The logo, the grid and a strip of another class are not tiles.
+    b3replay::HudFrame f;
+    auto object = [&](std::uint32_t pc) {
+        b3replay::HudObject o;
+        o.pc = pc;
+        f.objects.push_back(o);
+        return int(f.objects.size()) - 1;
+    };
+    auto add = [&](std::uint32_t pc, b3replay::HudDraw d) { d.object = object(pc); f.draws.push_back(d); };
+    constexpr std::uint32_t kImage = 0x001D5FB0U, kHeading = 0x0031B130U;
+    add(kImage, quads(1, {{0, 0, 656, 463, 0, 41}}));            // 0 the grid
+    for (int row = 0; row < 2; ++row)                            // 1..6 the tiles
+        for (int col = 0; col < 3; ++col) {
+            const float x0 = 213.3f * float(col), x1 = col == 2 ? 639.9f : 213.3f * float(col + 1);
+            add(kImage, quads(10 + std::uint64_t(3 * row + col), {{x0, 194.1f * float(row), x1, 194.1f * float(row + 1), 0, 1}}));
+        }
+    add(kImage, quads(20, {{0, 22, 320, 97, 0, 1}}));            // 7 the logo, alone
+    add(kHeading, quads(21, {{320, 22, 640, 97, 0, 1}}));        // 8 meets the logo, but the heading's class
+    add(kImage, quads(0, {{639.9f, 0, 700, 194.1f, 0, 0}}));     // 9 untextured, meets a tile
+    const std::vector<bool> m = b3replay::hud_mosaic_tiles(f);
+    CHECK(m.size() == f.draws.size());
+    if (m.size() != f.draws.size()) return;
+    CHECK(!m[0]);
+    for (int k = 1; k <= 6; ++k) CHECK(m[std::size_t(k)]);
+    CHECK(!m[7] && !m[8] && !m[9]);
+    // the loading screen's bars (Fable's review): one texture in pieces 30..140 + 140..640, rows 4.7 apart: not tiles
+    b3replay::HudFrame lb;
+    for (const float y : {86.8f, 117.6f, 148.4f})
+        for (const auto& [x0, x1] : {std::pair{30.0f, 140.0f}, std::pair{140.0f, 640.0f}}) {
+            b3replay::HudObject o;
+            o.pc = kImage;
+            lb.objects.push_back(o);
+            b3replay::HudDraw d = quads(30, {{x0, y, x1, y + 26.1f, 0, 1}});
+            d.object = int(lb.objects.size()) - 1;
+            lb.draws.push_back(d);
+        }
+    for (const bool t : b3replay::hud_mosaic_tiles(lb)) CHECK(!t);
+    // one row of three different tiles (no row above or below) is not a picture's either
+    b3replay::HudFrame row;
+    for (int col = 0; col < 3; ++col) {
+        b3replay::HudObject o;
+        o.pc = kImage;
+        row.objects.push_back(o);
+        b3replay::HudDraw d = quads(40 + std::uint64_t(col), {{213.3f * float(col), 0, 213.3f * float(col + 1), 194.1f, 0, 1}});
+        d.object = col;
+        row.draws.push_back(d);
+    }
+    for (const bool t : b3replay::hud_mosaic_tiles(row)) CHECK(!t);
+    // a lone tile (the other two moved off by the zoom) is not one
+    b3replay::HudFrame g;
+    g.objects.push_back(f.objects[1]);
+    b3replay::HudDraw d = f.draws[1]; d.object = 0; g.draws.push_back(d);
+    CHECK(!b3replay::hud_mosaic_tiles(g)[0]);
+}
+
 TEST(frontend_wide_layout_rules) {
     // wide1: which front-end draws extend at wide aspects, and how (menu-menu1 / inproc2's draws, simplified)
     const float right = 640, ext = 100;
@@ -968,3 +1025,44 @@ TEST(thumbnail_names) {
 }
 
 TEST_MAIN("test_hud")
+
+// issue #25 (edgeline): MENU LAYOUT Edges -- a selection marker's line (Driver Details' Signature Takedowns: a 13 px strip
+// from x 0 to its bracket, the strip's zero-area joins between the pieces) stretches to the window's edge instead of moving
+// its object; a tall panel, a short tab or a draw away from the edges does not
+TEST(hud_edge_line_marker) {
+    using b3replay::HudDraw;
+    using b3replay::HudVertex;
+    const auto tri = [](HudDraw& d, float x0, float y0, float x1, float y1, float x2, float y2) {
+        const float p[3][2] = {{x0, y0}, {x1, y1}, {x2, y2}};
+        for (const auto& q : p) {
+            HudVertex v{};
+            v.x = q[0];
+            v.y = q[1];
+            d.tri.push_back(v);
+        }
+    };
+    HudDraw marker;   // the captured strip (ddrewards' Signature Takedowns, 4:3 coordinates)
+    tri(marker, 88, 209.1f, 88, 222.1f, 75.5f, 209.1f);
+    tri(marker, 88, 222.1f, 75.5f, 209.1f, 75.5f, 222.1f);
+    tri(marker, 75.5f, 209.1f, 75.5f, 222.1f, 0, 209.1f);
+    tri(marker, 75.5f, 222.1f, 0, 209.1f, 0, 222.1f);
+    tri(marker, 0, 209.1f, 0, 222.1f, 0, 222.1f);         // (joins: no area)
+    tri(marker, 0, 222.1f, 0, 222.1f, 200, 209.1f);
+    tri(marker, 200, 209.1f, 200, 222.1f, 212.5f, 209.1f);
+    CHECK(b3replay::hud_edge_line(marker, 640.0f));
+    HudDraw panel;   // a panel against the left edge, 120 px tall
+    tri(panel, 0, 100, 200, 100, 0, 220);
+    tri(panel, 200, 100, 200, 220, 0, 220);
+    CHECK(!b3replay::hud_edge_line(panel, 640.0f));
+    HudDraw tab;     // a short tab at the right edge (13 x 20: not four times as long)
+    tri(tab, 627, 50, 640, 50, 627, 70);
+    CHECK(!b3replay::hud_edge_line(tab, 640.0f));
+    HudDraw inside;  // a thin line not touching an edge
+    tri(inside, 100, 50, 300, 50, 100, 60);
+    CHECK(!b3replay::hud_edge_line(inside, 640.0f));
+    HudDraw right;   // a thin line to the right edge
+    tri(right, 400, 50, 640, 50, 400, 60);
+    tri(right, 640, 50, 640, 60, 400, 60);
+    CHECK(b3replay::hud_edge_line(right, 640.0f));
+}
+

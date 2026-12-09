@@ -14,6 +14,70 @@ struct Entry { const char* en; const char* text; };
 struct Table { const char* code; const Entry* entries; std::size_t count; };
 
 inline constexpr Entry kFR[] = {   // French
+    // getmods: the GET MODS page
+    {"A mod is being downloaded and installed: wait for it to finish (or cancel it).", "Un mod est en cours de téléchargement et d'installation : attendez la fin (ou annulez)."},
+    {"Get Mods", "Obtenir des mods"},
+    {"Mods from the port's list, checked by its maintainer: download and install them here.", "Les mods de la liste du portage, vérifiés par son mainteneur : téléchargez-les et installez-les ici."},
+    {"Asking GitHub for the current list...", "Demande de la liste actuelle à GitHub..."},
+    {"The current list, from the port's GitHub page: {} mods.", "La liste actuelle, depuis la page GitHub du portage : {} mods."},
+    {"Online list off: the list that came with this version ({} mods).", "Liste en ligne désactivée : la liste fournie avec cette version ({} mods)."},
+    {"Couldn't get the current list ({}): the one that came with this version is shown.", "Impossible d'obtenir la liste actuelle ({}) : celle fournie avec cette version est affichée."},
+    {"Mods listed: {}.", "Mods dans la liste : {}."},
+    {"Each mod here was checked by the port's maintainer at the version shown.", "Chaque mod ici a été vérifié par le mainteneur du portage dans la version indiquée."},
+    {"Its download must match that check (its SHA-256) before it is unpacked; a file that differs is refused and nothing is written.", "Son téléchargement doit correspondre à cette vérification (son SHA-256) avant d'être décompressé ; un fichier différent est refusé et rien n'est écrit."},
+    {"Downloading {}...", "Téléchargement de {}..."},
+    {"Mod list", "Liste des mods"},
+    {"List", "Liste"},
+    {"Checked", "Vérifié"},
+    {"In progress", "En cours"},
+    {"Refresh", "Actualiser"},
+    {"Online list: On", "Liste en ligne : Activé"},
+    {"Online list: Off", "Liste en ligne : Désactivé"},
+    {"Install from file...", "Installer depuis un fichier..."},
+    {"Update", "Mettre à jour"},
+    {"Up to date", "À jour"},
+    {"Open page", "Ouvrir la page"},
+    {"Asks GitHub for the port's current mod list again.", "Redemande à GitHub la liste actuelle des mods du portage."},
+    {"On: opening this page asks GitHub for the port's current mod list (nothing else is sent).", "Activé : ouvrir cette page demande à GitHub la liste actuelle des mods du portage (rien d'autre n'est envoyé)."},
+    {"Off: no request; the list that came with this version is shown.", "Désactivé : aucune requête ; la liste fournie avec cette version est affichée."},
+    {"Installs a mod from a .b3mod or .zip file you have, checked and unpacked as Add mod does.", "Installe un mod depuis un fichier .b3mod ou .zip que vous avez, vérifié et décompressé comme le fait Ajouter un mod."},
+    {"A file from elsewhere has no SHA-256 in the list to be checked against: install files only from people you trust.", "Un fichier venu d'ailleurs n'a pas de SHA-256 dans la liste pour être vérifié : n'installez que des fichiers de personnes de confiance."},
+    {"DOWNLOADING", "TÉLÉCHARGEMENT"},
+    {"INSTALLED", "INSTALLÉ"},
+    {"UPDATE", "MISE À JOUR"},
+    {"NOT FOR THIS SYSTEM", "PAS POUR CE SYSTÈME"},
+    {"NOT INSTALLED", "NON INSTALLÉ"},
+    {"Contains code: runs as a program on your PC.", "Contient du code : s'exécute comme un programme sur votre PC."},
+    {"You are asked before it is installed, and again before it first runs.", "Vous êtes consulté avant son installation, puis à nouveau avant sa première exécution."},
+    {"A Lua script: it runs inside the game and can only do what the script API offers.", "Un script Lua : il s'exécute dans le jeu et ne peut faire que ce que propose l'API de script."},
+    {"Data only: files the game reads instead of the disc's.", "Données uniquement : des fichiers que le jeu lit à la place de ceux du disque."},
+    {"Nothing in it runs.", "Rien ne s'y exécute."},
+    {"Installed: version {}.", "Installé : version {}."},
+    {"No download for this system in the list: see its page.", "Aucun téléchargement pour ce système dans la liste : voir sa page."},
+    {"Nothing is installed.", "Rien n'est installé."},
+    {"Downloads the listed version, checks it and replaces the installed one; its place in the list and its on / off switch stay.", "Télécharge la version de la liste, la vérifie et remplace celle installée ; sa place dans la liste et son état activé / désactivé sont conservés."},
+    {"This version (or a newer one) is in the mods folder: the Mods page turns it on.", "Cette version (ou une plus récente) est dans le dossier mods : la page Mods l'active."},
+    {"The list has no download of this mod for this system.", "La liste n'a pas de téléchargement de ce mod pour ce système."},
+    {"Downloads it from GitHub, checks it against the list and installs it into the mods folder.", "Le télécharge depuis GitHub, le vérifie selon la liste et l'installe dans le dossier mods."},
+    {"New mods are off: turn it on on the Mods page.", "Les nouveaux mods sont désactivés : activez-le sur la page Mods."},
+    {"Opens the mod's page ({}) in your browser: its readme, its source and how to reach its author.", "Ouvre la page du mod ({}) dans votre navigateur : son readme, son code source et comment joindre son auteur."},
+    {"No mods in the list.", "Aucun mod dans la liste."},
+    {"The list is the port's own (mods/catalogue.ini in its source); only its maintainer adds mods to it.", "La liste appartient au portage (mods/catalogue.ini dans ses sources) ; seul son mainteneur y ajoute des mods."},
+    {"How to get a mod listed: docs/modding in the port's source.", "Comment faire ajouter un mod à la liste : docs/modding dans les sources du portage."},
+    {"Install a mod that contains code?", "Installer un mod qui contient du code ?"},
+    {"{} runs its own code on your PC.", "{} exécute son propre code sur votre PC."},
+    {"The download is checked against the port's mod list (its SHA-256) before it is unpacked.", "Le téléchargement est vérifié selon la liste de mods du portage (son SHA-256) avant d'être décompressé."},
+    {"It is installed off; when you turn it on, you are asked once more whether to allow its code.", "Il est installé désactivé ; quand vous l'activez, on vous demande encore une fois d'autoriser son code."},
+    {"Mod not installed", "Mod non installé"},
+    {"Download cancelled: nothing was installed.", "Téléchargement annulé : rien n'a été installé."},
+    {"Not installed: {}", "Non installé : {}"},
+    {"Installed {}.", "{} installé."},
+    {"Updated {}.", "{} mis à jour."},
+    {"It is off: turn it on on the Mods page.", "Il est désactivé : activez-le sur la page Mods."},
+    // issue #24 (HUD FILTER)
+    {"HUD FILTER", "FILTRE DU HUD"},
+    {"Sharp keeps the HUD's text and icons crisp at any window size.", "Net garde le texte et les icônes du HUD nets à toute taille de fenêtre."},
+    {"Game scales them up smoothly, as the PS2 does.", "Jeu les agrandit en douceur, comme la PS2."},
     {"HD TEXTURE MEMORY", "MÉMOIRE DES TEXTURES HD"},   // texpack: HD TEXTURE MEMORY
     {"Full quality", "Qualité maximale"},   // texpack: HD TEXTURE MEMORY
     {"Compressed", "Compressée"},   // texpack: HD TEXTURE MEMORY
@@ -28,20 +92,46 @@ inline constexpr Entry kFR[] = {   // French
     {"Original: the PS2's own output, which crackles when it clips.", "Original : la sortie de la PS2 elle-même, qui grésille quand elle sature."},   // audioq
     {"Revenge", "Revenge"},   // trafficcheck (the game's name)
     {"TRAFFIC CHECK (2 PLAYERS)", "BOUSCULADE (2 JOUEURS)"},   // trafficcheck
+    {"TRAFFIC IN WORLD TOUR", "TRAFIC EN WORLD TOUR"},   // wttraffic
+    {"TRAFFIC CHECK IN WORLD TOUR", "BOUSCULADE EN WORLD TOUR"},
+    {"WORLD TOUR", "WORLD TOUR"},
+    {"Light", "Léger"},
+    {"Normal", "Normal"},
+    {"Busy", "Chargé"},
+    {"Heavy", "Dense"},
+    {"World Tour's race events with this much traffic, as SELECT OPTIONS' TRAFFIC row.", "Les épreuves de course du World Tour avec autant de trafic, comme la ligne TRAFFIC de SELECT OPTIONS."},
+    {"Normal: the game's.", "Normal : celui du jeu."},
+    {"Not in Crash events or events that give you a car.", "Pas dans les épreuves Crash ni dans celles qui vous donnent une voiture."},
+    {"Your World Tour progress and records count as usual.", "Votre progression et vos records dans le World Tour comptent comme d'habitude."},
+    {"PROGRESS", "PROGRESSION"},   // extrascount
+    {"EXTRAS COUNT FOR PROGRESS", "LES EXTRAS COMPTENT POUR LA PROGRESSION"},
+    {"On: races with these extras on count like the game's own: your totals, unlocks and records, with your ghosts and best times in the usual folders.", "Activé : les courses avec ces extras comptent comme celles du jeu : vos totaux, déblocages et records, avec vos fantômes et meilleurs temps dans les dossiers habituels."},
+    {"The PARTY MODES and installed mods that change gameplay count too.", "Les MODES DÉLIRANTS et les mods installés qui changent le jeu comptent aussi."},
+    {"A race in a custom, BETA or traffic car still keeps its records apart.", "Une course avec une voiture personnalisée, BETA ou de la circulation garde toujours ses records à part."},
+    {"Off: such races are kept apart.", "Désactivé : ces courses sont tenues à part."},
+    {"World Tour's race events with traffic checking, as SELECT OPTIONS' TRAFFIC CHECK row.", "Les épreuves de course du World Tour avec la bousculade du trafic, comme la ligne TRAFFIC CHECK de SELECT OPTIONS."},
     {"Extreme", "Extrême"},   // trafficcheck
-    {"Two-player races: ram a car, van or lorry going your way and it is launched ahead instead of wrecking you, for boost and a scored chain, as in Burnout Revenge.", "Courses à deux joueurs : percutez une voiture, une camionnette ou un camion qui roule dans votre sens et il est projeté devant vous au lieu de vous faire crasher, pour du boost et une série notée, comme dans Burnout Revenge."},   // trafficcheck
-    {"A car you check that hits your rival takes them out for you.", "Une voiture bousculée qui touche votre rival l'élimine pour vous."},   // trafficcheck
-    {"Revenge: oncoming traffic, buses and big rigs still crash you.", "Revenge : la circulation en sens inverse, les bus et les semi-remorques vous font toujours crasher."},   // trafficcheck
+    {"Two-player races: ram a car, van or lorry going your way and it is launched ahead instead of wrecking you, for boost and a scored chain, as in Burnout Revenge.", "Courses à deux : une voiture, camionnette ou camion percuté dans votre sens est projeté devant vous au lieu de vous faire crasher (boost et série notée), comme dans Burnout Revenge."},   // trafficcheck
+    {"A car you check that hits your rival takes them out for you.", "Une voiture bousculée qui touche votre rival l'élimine."},   // trafficcheck
+    {"Revenge: oncoming traffic, buses and big rigs still crash you.", "Revenge : circulation en sens inverse, bus et semi-remorques vous font toujours crasher."},   // trafficcheck
     {"Extreme: they are shoved aside too.", "Extrême : eux aussi sont écartés."},   // trafficcheck
-    {"Single races have their own TRAFFIC CHECK row on SELECT OPTIONS.", "Les courses simples ont leur propre ligne BOUSCULADE dans SELECT OPTIONS."},   // trafficcheck
+    {"Single races have their own TRAFFIC CHECK row on SELECT OPTIONS.", "Les courses simples ont leur ligne BOUSCULADE dans SELECT OPTIONS."},   // trafficcheck
     {"ORBIT STYLE", "STYLE ORBITAL"},   // orbitcam2
     {"Look", "Regard"},   // orbitcam2
     {"Swing", "Balayage"},   // orbitcam2
     {"Look: the view turns to where you point the stick (down looks behind), as in Burnout Revenge.", "Regard : la vue se tourne là où vous poussez le stick (vers le bas : derrière), comme dans Burnout Revenge."},   // orbitcam2
     {"Swing: the stick turns the view round while you hold it, and up or down raises or lowers it.", "Balayage : le stick fait tourner la vue tant que vous le tenez, et haut ou bas la monte ou la baisse."},   // orbitcam2
+    {"ORBIT RETURN", "RETOUR ORBITAL"},   // gh36
+    {"Eased", "Doux"},   // gh36
+    {"Quick", "Rapide"},   // gh36
+    {"Instant", "Immédiat"},   // gh36
+    {"Eased: the view stays a moment after you let go of the stick, then eases back behind the car.", "Doux : la vue reste un instant quand vous lâchez le stick, puis revient doucement derrière la voiture."},   // gh36
+    {"Quick: it swings straight back.", "Rapide : elle revient tout de suite."},   // gh36
+    {"Instant: it is behind the car at once.", "Immédiat : elle est aussitôt derrière la voiture."},   // gh36
     {"FINISH CAMERA", "CAMÉRA D'ARRIVÉE"},   // finishcam1
     {"Set pieces", "Plans d'arrivée"},   // finishcam1
-    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around the finish, 5 seconds each, from the game's own data.", "Après la ligne d'arrivée, la caméra enchaîne 12 séquences d'angles autour de l'arrivée, 5 secondes chacune, tirées des données du jeu."},   // finishcam1
+    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around your car, 5 seconds each, from the game's own data.", "Après la ligne d'arrivée, la caméra enchaîne 12 séquences d'angles autour de votre voiture, 5 secondes chacune, tirées des données du jeu."},   // finishcam1
+    {"With DRAW DISTANCE PS2 they stay around the finish line.", "Avec DISTANCE D'AFFICHAGE PS2, elles restent autour de la ligne d'arrivée."},   // finishfollow
     {"Game: the game's finish shot.", "Jeu : le plan d'arrivée du jeu."},   // finishcam1
     {"CAMERA ROLL", "INCLINAISON CAMÉRA"},   // camroll1
     {"Subtle", "Léger"},   // camroll1
@@ -155,7 +245,7 @@ inline constexpr Entry kFR[] = {   // French
     {"CRASHBREAKER IN EVERY MODE", "CRASHBREAKER DANS TOUS LES MODES"},   // gameopts
     {"Single races and two-player races on mirrored tracks: the world is drawn reversed left to right and the steering follows it, so left still steers left on the screen.", "Courses simples et à deux joueurs sur des circuits en miroir : le monde est affiché inversé de gauche à droite et la direction suit, donc gauche tourne toujours à gauche à l'écran."},   // gameopts
     {"The HUD is not mirrored; the writing on signs is.", "Le HUD n'est pas inversé ; l'écriture des panneaux l'est."},   // gameopts
-    {"These races keep their results apart from your records.", "Les résultats de ces courses sont gardés à part de vos records."},   // gameopts
+    {"These races keep their results apart from your records.", "Ces courses gardent leurs résultats à part de vos records."},   // gameopts
     {"Applies from the next race.", "S'applique à partir de la prochaine course."},   // gameopts
     {"After a crash in a single or two-player race, Time Attack or Road Rage, the CRASHBREAKER button blows your wreck up as in Crash mode, wrecking the traffic around it.", "Après un crash en course simple ou à deux joueurs, en Contre-la-montre ou en Road Rage, le bouton CRASHBREAKER fait exploser votre épave comme en mode Crash, détruisant la circulation autour."},   // gameopts
     {"VOICES", "VOIX"},   // 1.3.0 VOICES
@@ -459,6 +549,10 @@ inline constexpr Entry kFR[] = {   // French
     {"On: a trigger set to accelerate or brake works gradually, like a pedal (light pressure, light throttle).", "Activé : une gâchette réglée pour accélérer ou freiner agit progressivement, comme une pédale (pression légère, accélération légère)."},
     {"Both triggers together still powerslide.", "Les deux gâchettes ensemble déclenchent toujours un dérapage contrôlé."},
     {"Off: a trigger acts as a button.", "Désactivé : une gâchette agit comme un bouton."},
+    {"STICK DEAD ZONE", "ZONE MORTE DU STICK"},   // deadzone
+    {"How far a stick moves from the centre before the game sees it, on each axis.", "La distance que parcourt un stick depuis le centre avant que le jeu ne le voie, sur chaque axe."},   // deadzone
+    {"A smaller zone steers at smaller stick angles; past the zone the stick's travel still reaches full lock.", "Une zone plus petite fait tourner avec un stick moins incliné ; au-delà de la zone, la course du stick atteint toujours le braquage maximal."},   // deadzone
+    {"Changes the input the game gets; 24% is the original.", "Modifie les commandes reçues par le jeu ; 24 % correspond à l'original."},   // deadzone
     {"TIME ATTACK", "CONTRE-LA-MONTRE"},
     {"GHOST", "FANTÔME"},
     {"Best lap", "Meilleur tour"},
@@ -1723,11 +1817,20 @@ inline constexpr Entry kFR[] = {   // French
     {"P2 PAINT GREEN", "PEINTURE J2 VERT"},
     {"P2 PAINT BLUE", "PEINTURE J2 BLEU"},
     {"P2 DECALS", "AUTOCOLLANTS J2"},
+    {"RIVALS", "RIVAUX"},   // gh35
+    {"RIVAL PAINT", "PEINTURE RIVAUX"},   // gh35
+    {"Schemes", "Livrées"},   // gh35
+    {"Schemes: the other racers' cars in liveries from a list of colour schemes, a different one for each.", "Livrées : les voitures des autres pilotes dans des livrées tirées d'une liste de combinaisons de couleurs, une différente pour chacune."},   // gh35
+    {"On a track they get the same schemes every time.", "Sur un circuit, elles reçoivent toujours les mêmes livrées."},   // gh35
+    {"Game: the paint the game gives them.", "Jeu : la peinture que le jeu leur donne."},   // gh35
+    {"HEADLIGHT DAMAGE", "PHARES ENDOMMAGÉS"},   // gh37
+    {"On: your headlights flicker, then go out one by one, as your car's health falls.", "Activé : vos phares vacillent, puis s'éteignent un à un, à mesure que la santé de votre voiture baisse."},   // gh37
+    {"The game keeps a health in Road Rage (and in races a mod gives Road Rage's damage); elsewhere they stay whole.", "Le jeu tient une santé en Road Rage (et dans les courses auxquelles un mod donne les dégâts de Road Rage) ; ailleurs ils restent intacts."},   // gh37
     {"The paint's finish on both players' cars.", "La finition de la peinture des voitures des deux joueurs."},
     {"Gloss: the game's.", "Brillant : celle du jeu."},
     {"Metallic: a stronger reflection in the paint's colour, with a sparkle of flakes in the light.", "Métallisé : un reflet plus fort dans la couleur de la peinture, avec des paillettes qui scintillent à la lumière."},
     {"Pearl: the colour shifts as the car turns to the light.", "Nacré : la couleur change quand la voiture tourne face à la lumière."},
-    {"Chrome: a mirror finish that shows the world around the car, tinted by the paint's colour.", "Chromé : une finition miroir qui reflète le monde autour de la voiture, teintée par la couleur de la peinture."},   // options3
+    {"Chrome: a mirror finish that shows the world around the car, tinted by the paint's colour.", "Chromé : un miroir qui reflète les alentours, teinté par la couleur de la peinture."},   // options3
     {"Player 2's car in the split screen: Custom draws it in the colour of the three rows below instead of the paint picked in the car select.", "La voiture du joueur 2 en écran partagé : Personnalisée l'affiche dans la couleur des trois lignes ci-dessous au lieu de la peinture choisie dans la sélection de voiture."},
     {"Off: player 2's car without its logos, numbers and stripes, in plain paint.", "Désactivé : la voiture du joueur 2 sans ses logos, numéros et bandes, en peinture unie."},
     {"LIGHTING", "ÉCLAIRAGE"},   // night
@@ -1793,6 +1896,19 @@ inline constexpr Entry kFR[] = {   // French
     {"Glow: the light fittings in tunnels and underpasses glow, with small halos.", "Lumineux : les luminaires des tunnels et des passages souterrains brillent, avec de petits halos."},   // nightfix, xboxglow
     {"Xbox: their lit parts glow through the bloom, as on the Xbox.", "Xbox : leurs parties éclairées brillent par le bloom, comme sur Xbox."},   // xboxglow
     {"Game: the original look.", "Jeu : l'aspect d'origine."},   // nightfix
+    {"ROAD ARROWS AT NIGHT", "FLÈCHES DE ROUTE LA NUIT"},   // arrowglow
+    {"WINDOW LIGHT COLOUR", "COULEUR DES FENÊTRES ÉCLAIRÉES"},   // windowtint
+    {"As set", "Comme réglé"},   // windowtint
+    {"Warm", "Chaude"},   // windowtint
+    {"Neutral", "Neutre"},   // windowtint
+    {"Cool", "Froide"},   // windowtint
+    {"The colour of lit windows at night.", "La couleur des fenêtres éclairées la nuit."},   // windowtint
+    {"As set: each building's own, as the night lights give it.", "Comme réglé : celle de chaque bâtiment, telle que les éclairages de nuit la donnent."},   // windowtint
+    {"Warm, Neutral or Cool: every lit window that colour.", "Chaude, Neutre ou Froide : toutes les fenêtres éclairées de cette couleur."},   // windowtint
+    {"Mixed: each window one of the three.", "Mixte : chaque fenêtre l'une des trois."},   // windowtint
+    {"As by day", "Comme de jour"},   // arrowglow
+    {"Glow: the flashing arrow and cross boards that close off lanes light up at night in their bulbs' colour, the lit bulbs bright.", "Lumineux : les panneaux de flèches et de croix clignotants qui ferment les voies s'allument la nuit de la couleur de leurs ampoules, les ampoules allumées vives."},   // arrowglow
+    {"As by day: they stay as dark as the road around them until headlights reach them.", "Comme de jour : ils restent aussi sombres que la route autour d'eux jusqu'à ce que les phares les atteignent."},   // arrowglow
     {"WEATHER", "MÉTÉO"},   // weather
     {"Dry", "Sec"},   // weather
     {"Rain", "Pluie"},   // weather
@@ -1892,6 +2008,8 @@ inline constexpr Entry kFR[] = {   // French
     {"LAUNCHER", "LANCEUR"},   // settingsui
     {"TEST", "TEST"},   // settingsui
     {"Left stick", "Stick gauche"},   // settingsui
+    {"dead zone {}", "zone morte {}"},   // deadzone (the launcher's Controllers > TEST)
+    {"Steering while driving", "Direction en course"},   // deadzone (the launcher's Controllers > TEST)
     {"built {}", "compilé le {}"},   // settingsui
     {"Burnout 3 native port, a test build", "portage natif de Burnout 3, une version de test"},   // settingsui
     {"{} preset", "préréglage {}"},   // settingsui
@@ -2033,9 +2151,9 @@ inline constexpr Entry kFR[] = {   // French
     {"The import stopped: an unknown error.", "L'importation s'est arrêtée : une erreur inconnue."},
     // portable mode (1.3.0)
     {"PORTABLE MODE", "MODE PORTABLE"},
-    {"On: everything the port keeps for you (settings, saves, mods, logs, replays) is in a folder called appdata beside the launcher, so the game can be carried on a USB stick.", "Activé : tout ce que le portage conserve pour vous (réglages, sauvegardes, mods, journaux, replays) se trouve dans un dossier appelé appdata à côté du lanceur, pour emporter le jeu sur une clé USB."},
+    {"On: everything the port keeps for you (settings, saves, mods, logs, replays) is in a folder called appdata beside the launcher, so the game can be carried on a USB stick.", "Activé : tout ce que le portage garde pour vous (réglages, sauvegardes, mods, journaux, replays) est dans un dossier appdata à côté du lanceur, pour emporter le jeu sur une clé USB."},
     {"Off: in this computer's user folder.", "Désactivé : dans le dossier utilisateur de cet ordinateur."},
-    {"The launcher moves your data now: it is copied and checked first, and the old folder is kept until the game has started from the new one.", "Le lanceur déplace vos données maintenant : elles sont d'abord copiées et vérifiées, et l'ancien dossier est gardé jusqu'à ce que le jeu ait démarré depuis le nouveau."},
+    {"The launcher moves your data now: it is copied and checked first, and the old folder is kept until the game has started from the new one.", "Le lanceur déplace vos données maintenant : copiées et vérifiées d'abord, l'ancien dossier gardé jusqu'à ce que le jeu ait démarré depuis le nouveau."},
     {"The launcher moves your data at its next start (it asks first).", "Le lanceur déplace vos données à son prochain démarrage (il demande d'abord)."},
     {"The install folder cannot be written by you: move the game to a folder of your own to use portable mode.", "Vous ne pouvez pas écrire dans le dossier d'installation : déplacez le jeu dans un dossier à vous pour utiliser le mode portable."},
     {"The game is running: close it first.", "Le jeu est en cours : fermez-le d'abord."},
@@ -2232,14 +2350,118 @@ inline constexpr Entry kFR[] = {   // French
     {"On: SINGLE EVENT's SELECT CAR has the TRAFFIC and TRAFFIC SPECIAL series: drive a car, bus or tuk-tuk from the traffic.", "Activé : SELECT CAR de SINGLE EVENT a les séries TRAFFIC et TRAFFIC SPECIAL : conduisez une voiture, un bus ou un tuk-tuk de la circulation."},
     {"On: the car mods in your custom cars folder, as the CUSTOM series.", "Activé : les voitures modifiées de votre dossier de voitures perso, comme série CUSTOM."},
     {"On: the prototype cars the launcher imported, as the BETA series.", "Activé : les voitures prototypes importées par le lanceur, comme série BETA."},
+    {"EXTRA CARS IN WORLD TOUR", "VOITURES EN PLUS EN WORLD TOUR"},   // wtextra
+    {"On: the CUSTOM and BETA cars in World Tour too, each among the cars of its donor's class, always available.", "Activé : les voitures CUSTOM et BETA dans le World Tour aussi, chacune parmi les voitures de la classe de sa donneuse, toujours disponibles."},
+    {"Your World Tour progress counts; best times and records are kept apart.", "Votre progression dans le World Tour compte ; les meilleurs temps et les records sont gardés à part."},
     {"On: YOUR GARAGE opens the game's leftover car viewer.", "Activé : YOUR GARAGE ouvre la visionneuse de voitures restée dans le jeu."},
     {"On: a race never pauses itself.", "Activé : une course ne se met jamais en pause d'elle-même."},
     {"Off: as in the game, it pauses after 5 minutes without input.", "Désactivé : comme dans le jeu, elle se met en pause après 5 minutes sans action."},
     {"On: an event goes on until it ends the normal way; one kept going past the game's limit keeps no records.", "Activé : une épreuve continue jusqu'à sa fin normale ; une épreuve prolongée au-delà de la limite du jeu ne garde aucun record."},
     {"Off: as in the game, an event still running after 25 to 40 minutes is ended for every car.", "Désactivé : comme dans le jeu, une épreuve encore en cours après 25 à 40 minutes est terminée pour toutes les voitures."},
+    {"No languages imported: {}.", "Aucune langue importée : {}."},   // langstatus
+    {"Imported: {}.", "Importées : {}."},   // langstatus
+    {"The disc also has the DJ's voice in {}: import it in the DJ VOICE rows below (optional).", "Le disque a aussi la voix du DJ en {} : importez-la dans les lignes VOIX DU DJ ci-dessous (facultatif)."},   // langstatus
+    {"And the race training videos in {} (TRAINING VIDEOS rows, optional).", "Et les vidéos d'entraînement en {} (lignes VIDÉOS D'ENTRAÎNEMENT, facultatif)."},   // langstatus
+    {"Choose the European disc again (IMPORT LANGUAGES) to import this.", "Choisissez à nouveau le disque européen (IMPORTER DES LANGUES) pour importer ceci."},   // langstatus
+    {"Not imported: {} MB of free space needed, {} MB free.", "Non importé : {} Mo d'espace libre nécessaires, {} Mo libres."},   // langstatus
+    {"Imported: the DJ in {} (in {} s).", "Importé : le DJ en {} (en {} s)."},   // langstatus
+    {"With LANGUAGE {} and VOICES Language, the DJ speaks it from the next start.", "Avec LANGUE {} et VOIX Langue, le DJ la parle dès le prochain démarrage."},   // langstatus
+    {"Imported: the race training videos in {} (in {} s), from the next start.", "Importées : les vidéos d'entraînement en {} (en {} s), dès le prochain démarrage."},   // langstatus
+    {"Import cancelled: nothing was kept.", "Importation annulée : rien n'a été gardé."},   // langstatus
+    {"Not imported: {}.", "Non importé : {}."},   // langstatus
+    {"Removed: the DJ in {}.", "Retiré : le DJ en {}."},   // langstatus
+    {"Removed: the race training videos in {}.", "Retirées : les vidéos d'entraînement en {}."},   // langstatus
+    {"Not removed: {}.", "Non retiré : {}."},   // langstatus
+    {"Another import is under way: wait for it, or cancel it first.", "Une autre importation est en cours : attendez-la ou annulez-la d'abord."},   // langstatus
+    {"Remove the DJ in {}?", "Retirer le DJ en {} ?"},   // langstatus
+    {"Remove the training videos in {}?", "Retirer les vidéos d'entraînement en {} ?"},   // langstatus
+    {"Their files are deleted from this PC ({} MB).", "Leurs fichiers sont supprimés de ce PC ({} Mo)."},   // langstatus
+    {"The game's text in {} stays; the DJ is then English.", "Le texte du jeu en {} reste ; le DJ est alors en anglais."},   // langstatus
+    {"The game's text in {} stays; the training then shows the English pictures.", "Le texte du jeu en {} reste ; l'entraînement montre alors les images anglaises."},   // langstatus
+    {"You can import them again from the disc.", "Vous pouvez les importer à nouveau depuis le disque."},   // langstatus
+    {"Set up", "Configurer"},   // carsetup
+    {"Set up all", "Tout configurer"},   // carsetup
+    {"Set up this car?", "Configurer cette voiture ?"},   // carsetup
+    {"Set up these cars?", "Configurer ces voitures ?"},   // carsetup
+    {"Set up: {}", "Configurées : {}"},   // carsetup
+    {"Makes it a CUSTOM car: the game's car closest to it (by its engine sound and body) is chosen as the car it replaces, after a question, and written in a car.ini in its folder.", "En fait une voiture de la série PERSONNALISÉES : la voiture du jeu la plus proche (par son bruit de moteur et sa carrosserie) est choisie, après une question, comme la voiture qu'elle remplace et inscrite dans un car.ini dans son dossier."},   // carsetup
+    {"Choose the game's own data first (above): the car it replaces is chosen from your disc's cars.", "Choisissez d'abord les données du jeu (ci-dessus) : la voiture remplacée est choisie parmi celles de votre disque."},   // carsetup
+    {"Sets up every car file listed above without a car.ini, each with the game's car closest to it (after a question).", "Configure chaque fichier de voiture sans car.ini listé ci-dessus, chacun avec la voiture du jeu la plus proche (après une question)."},   // carsetup
+    {"These car files cannot be read.", "Ces fichiers de voiture ne peuvent pas être lus."},   // carsetup
+    {"Each races in the CUSTOM series with the handling and engine sound of the game's car closest to it (by its engine sound and body), as the car it replaces. A car.ini saying so is written in its folder; if it was made to replace another car, change its donor line. Races with it keep their results apart from your records.", "Chacune court dans la série PERSONNALISÉES avec la tenue de route et le bruit de moteur de la voiture du jeu la plus proche (par son bruit de moteur et sa carrosserie), comme voiture qu'elle remplace. Un car.ini l'indiquant est écrit dans son dossier ; si elle a été faite pour remplacer une autre voiture, changez sa ligne donor. Les courses avec elle gardent leurs résultats à part de vos records."},   // carsetup
+    {"no car.ini saying which car it replaces (its handling and engine sound): Set up chooses one, or name it after that car in a class folder (COMP/CAR7.BGV)", "aucun car.ini n'indique la voiture qu'elle remplace (sa tenue de route et son bruit de moteur) : Configurer en choisit une, ou nommez-la d'après cette voiture dans un dossier de classe (COMP/CAR7.BGV)"},   // carsetup
+    {"the file is not there any more", "le fichier n'est plus là"},   // carsetup
+    {"a folder for it cannot be made", "impossible de lui créer un dossier"},   // carsetup
+    {"it cannot be moved into a folder of its own", "impossible de le déplacer dans son propre dossier"},   // carsetup
+    {"its folder has a car.ini already", "son dossier a déjà un car.ini"},   // carsetup
+    {"its car.ini cannot be written", "son car.ini ne peut pas être écrit"},   // carsetup
 };
 
 inline constexpr Entry kGE[] = {   // German
+    // getmods: the GET MODS page
+    {"A mod is being downloaded and installed: wait for it to finish (or cancel it).", "Ein Mod wird heruntergeladen und installiert: Warten Sie, bis er fertig ist (oder brechen Sie ab)."},
+    {"Get Mods", "Mods holen"},
+    {"Mods from the port's list, checked by its maintainer: download and install them here.", "Mods aus der Liste des Ports, von seinem Betreuer geprüft: hier herunterladen und installieren."},
+    {"Asking GitHub for the current list...", "Aktuelle Liste wird bei GitHub abgefragt..."},
+    {"The current list, from the port's GitHub page: {} mods.", "Die aktuelle Liste von der GitHub-Seite des Ports: {} Mods."},
+    {"Online list off: the list that came with this version ({} mods).", "Online-Liste aus: die Liste, die mit dieser Version kam ({} Mods)."},
+    {"Couldn't get the current list ({}): the one that came with this version is shown.", "Aktuelle Liste nicht erhalten ({}): Die Liste dieser Version wird gezeigt."},
+    {"Mods listed: {}.", "Mods in der Liste: {}."},
+    {"Each mod here was checked by the port's maintainer at the version shown.", "Jeder Mod hier wurde vom Betreuer des Ports in der gezeigten Version geprüft."},
+    {"Its download must match that check (its SHA-256) before it is unpacked; a file that differs is refused and nothing is written.", "Sein Download muss vor dem Entpacken zu dieser Prüfung passen (seine SHA-256); eine abweichende Datei wird abgelehnt und nichts geschrieben."},
+    {"Downloading {}...", "{} wird heruntergeladen..."},
+    {"Mod list", "Mod-Liste"},
+    {"List", "Liste"},
+    {"Checked", "Geprüft"},
+    {"In progress", "Läuft"},
+    {"Refresh", "Neu laden"},
+    {"Online list: On", "Online-Liste: An"},
+    {"Online list: Off", "Online-Liste: Aus"},
+    {"Install from file...", "Aus Datei installieren..."},
+    {"Update", "Aktualisieren"},
+    {"Up to date", "Aktuell"},
+    {"Open page", "Seite öffnen"},
+    {"Asks GitHub for the port's current mod list again.", "Fragt GitHub erneut nach der aktuellen Mod-Liste des Ports."},
+    {"On: opening this page asks GitHub for the port's current mod list (nothing else is sent).", "An: Beim Öffnen dieser Seite wird GitHub nach der aktuellen Mod-Liste des Ports gefragt (sonst wird nichts gesendet)."},
+    {"Off: no request; the list that came with this version is shown.", "Aus: keine Anfrage; die Liste dieser Version wird gezeigt."},
+    {"Installs a mod from a .b3mod or .zip file you have, checked and unpacked as Add mod does.", "Installiert einen Mod aus einer .b3mod- oder .zip-Datei, die Sie haben, geprüft und entpackt wie bei Mod hinzufügen."},
+    {"A file from elsewhere has no SHA-256 in the list to be checked against: install files only from people you trust.", "Eine Datei von anderswo hat keine SHA-256 in der Liste, gegen die sie geprüft werden kann: Installieren Sie nur Dateien von Leuten, denen Sie vertrauen."},
+    {"DOWNLOADING", "WIRD GELADEN"},
+    {"INSTALLED", "INSTALLIERT"},
+    {"UPDATE", "UPDATE"},
+    {"NOT FOR THIS SYSTEM", "NICHT FÜR DIESES SYSTEM"},
+    {"NOT INSTALLED", "NICHT INSTALLIERT"},
+    {"Contains code: runs as a program on your PC.", "Enthält Code: läuft als Programm auf Ihrem PC."},
+    {"You are asked before it is installed, and again before it first runs.", "Sie werden vor der Installation gefragt und noch einmal, bevor er zum ersten Mal läuft."},
+    {"A Lua script: it runs inside the game and can only do what the script API offers.", "Ein Lua-Skript: Es läuft im Spiel und kann nur, was die Skript-API bietet."},
+    {"Data only: files the game reads instead of the disc's.", "Nur Daten: Dateien, die das Spiel statt derer der Disc liest."},
+    {"Nothing in it runs.", "Darin läuft nichts."},
+    {"Installed: version {}.", "Installiert: Version {}."},
+    {"No download for this system in the list: see its page.", "Kein Download für dieses System in der Liste: siehe seine Seite."},
+    {"Nothing is installed.", "Es wird nichts installiert."},
+    {"Downloads the listed version, checks it and replaces the installed one; its place in the list and its on / off switch stay.", "Lädt die gelistete Version herunter, prüft sie und ersetzt die installierte; ihr Platz in der Liste und ihr An / Aus bleiben."},
+    {"This version (or a newer one) is in the mods folder: the Mods page turns it on.", "Diese Version (oder eine neuere) ist im Mod-Ordner: Auf der Seite Mods wird sie eingeschaltet."},
+    {"The list has no download of this mod for this system.", "Die Liste hat keinen Download dieses Mods für dieses System."},
+    {"Downloads it from GitHub, checks it against the list and installs it into the mods folder.", "Lädt ihn von GitHub herunter, prüft ihn gegen die Liste und installiert ihn in den Mod-Ordner."},
+    {"New mods are off: turn it on on the Mods page.", "Neue Mods sind aus: Schalten Sie ihn auf der Seite Mods ein."},
+    {"Opens the mod's page ({}) in your browser: its readme, its source and how to reach its author.", "Öffnet die Seite des Mods ({}) im Browser: seine Readme, seinen Quellcode und wie sein Autor erreichbar ist."},
+    {"No mods in the list.", "Keine Mods in der Liste."},
+    {"The list is the port's own (mods/catalogue.ini in its source); only its maintainer adds mods to it.", "Die Liste gehört zum Port (mods/catalogue.ini im Quellcode); nur sein Betreuer fügt Mods hinzu."},
+    {"How to get a mod listed: docs/modding in the port's source.", "Wie ein Mod in die Liste kommt: docs/modding im Quellcode des Ports."},
+    {"Install a mod that contains code?", "Einen Mod mit Code installieren?"},
+    {"{} runs its own code on your PC.", "{} führt eigenen Code auf Ihrem PC aus."},
+    {"The download is checked against the port's mod list (its SHA-256) before it is unpacked.", "Der Download wird vor dem Entpacken mit der Mod-Liste des Ports abgeglichen (seine SHA-256)."},
+    {"It is installed off; when you turn it on, you are asked once more whether to allow its code.", "Er wird ausgeschaltet installiert; beim Einschalten werden Sie noch einmal gefragt, ob sein Code laufen darf."},
+    {"Mod not installed", "Mod nicht installiert"},
+    {"Download cancelled: nothing was installed.", "Download abgebrochen: Es wurde nichts installiert."},
+    {"Not installed: {}", "Nicht installiert: {}"},
+    {"Installed {}.", "{} installiert."},
+    {"Updated {}.", "{} aktualisiert."},
+    {"It is off: turn it on on the Mods page.", "Er ist aus: Schalten Sie ihn auf der Seite Mods ein."},
+    // issue #24 (HUD FILTER)
+    {"HUD FILTER", "HUD-FILTER"},
+    {"Sharp keeps the HUD's text and icons crisp at any window size.", "Scharf hält Text und Symbole des HUD bei jeder Fenstergröße scharf."},
+    {"Game scales them up smoothly, as the PS2 does.", "Spiel vergrößert sie weich, wie die PS2."},
     {"HD TEXTURE MEMORY", "HD-TEXTURSPEICHER"},   // texpack: HD TEXTURE MEMORY
     {"Full quality", "Volle Qualität"},   // texpack: HD TEXTURE MEMORY
     {"Compressed", "Komprimiert"},   // texpack: HD TEXTURE MEMORY
@@ -2254,20 +2476,46 @@ inline constexpr Entry kGE[] = {   // German
     {"Original: the PS2's own output, which crackles when it clips.", "Original: Die Ausgabe der PS2 selbst, die knistert, wenn sie übersteuert."},   // audioq
     {"Revenge", "Revenge"},   // trafficcheck (the game's name)
     {"TRAFFIC CHECK (2 PLAYERS)", "VERKEHR RAMMEN (2 SPIELER)"},   // trafficcheck
+    {"TRAFFIC IN WORLD TOUR", "VERKEHR IN DER WORLD TOUR"},   // wttraffic
+    {"TRAFFIC CHECK IN WORLD TOUR", "VERKEHR RAMMEN IN DER WORLD TOUR"},
+    {"WORLD TOUR", "WORLD TOUR"},
+    {"Light", "Leicht"},
+    {"Normal", "Normal"},
+    {"Busy", "Viel"},
+    {"Heavy", "Dicht"},
+    {"World Tour's race events with this much traffic, as SELECT OPTIONS' TRAFFIC row.", "Die Rennevents der World Tour mit so viel Verkehr, wie die Zeile TRAFFIC von SELECT OPTIONS."},
+    {"Normal: the game's.", "Normal: der des Spiels."},
+    {"Not in Crash events or events that give you a car.", "Nicht in Crash-Events oder Events, die dir ein Auto geben."},
+    {"Your World Tour progress and records count as usual.", "Dein Fortschritt und deine Rekorde in der World Tour zählen wie gewohnt."},
+    {"PROGRESS", "FORTSCHRITT"},   // extrascount
+    {"EXTRAS COUNT FOR PROGRESS", "EXTRAS ZÄHLEN FÜR DEN FORTSCHRITT"},
+    {"On: races with these extras on count like the game's own: your totals, unlocks and records, with your ghosts and best times in the usual folders.", "An: Rennen mit diesen Extras zählen wie die des Spiels: deine Summen, Freischaltungen und Rekorde, mit deinen Geistern und Bestzeiten in den üblichen Ordnern."},
+    {"The PARTY MODES and installed mods that change gameplay count too.", "Die PARTY-MODI und installierte Mods, die das Spiel verändern, zählen auch."},
+    {"A race in a custom, BETA or traffic car still keeps its records apart.", "Ein Rennen in einem eigenen, BETA- oder Verkehrsfahrzeug hält seine Rekorde weiterhin getrennt."},
+    {"Off: such races are kept apart.", "Aus: solche Rennen werden getrennt gehalten."},
+    {"World Tour's race events with traffic checking, as SELECT OPTIONS' TRAFFIC CHECK row.", "Die Rennevents der World Tour mit Verkehr rammen, wie die Zeile TRAFFIC CHECK von SELECT OPTIONS."},
     {"Extreme", "Extrem"},   // trafficcheck
-    {"Two-player races: ram a car, van or lorry going your way and it is launched ahead instead of wrecking you, for boost and a scored chain, as in Burnout Revenge.", "Rennen zu zweit: Rammt man ein Auto, einen Lieferwagen oder Lastwagen in Fahrtrichtung, wird er nach vorn geschleudert, statt einen crashen zu lassen, für Boost und eine gewertete Serie, wie in Burnout Revenge."},   // trafficcheck
-    {"A car you check that hits your rival takes them out for you.", "Ein gerammtes Auto, das den Rivalen trifft, schaltet ihn für einen aus."},   // trafficcheck
-    {"Revenge: oncoming traffic, buses and big rigs still crash you.", "Revenge: Gegenverkehr, Busse und Sattelzüge lassen einen weiterhin crashen."},   // trafficcheck
+    {"Two-player races: ram a car, van or lorry going your way and it is launched ahead instead of wrecking you, for boost and a scored chain, as in Burnout Revenge.", "Rennen zu zweit: Ein in Fahrtrichtung gerammtes Auto, Lieferwagen oder Lkw fliegt nach vorn, statt einen crashen zu lassen (Boost und gewertete Serie), wie in Burnout Revenge."},   // trafficcheck
+    {"A car you check that hits your rival takes them out for you.", "Trifft ein gerammtes Auto den Rivalen, ist er ausgeschaltet."},   // trafficcheck
+    {"Revenge: oncoming traffic, buses and big rigs still crash you.", "Revenge: Gegenverkehr, Busse und Sattelzüge lassen einen weiter crashen."},   // trafficcheck
     {"Extreme: they are shoved aside too.", "Extrem: Auch sie werden weggestoßen."},   // trafficcheck
-    {"Single races have their own TRAFFIC CHECK row on SELECT OPTIONS.", "Einzelrennen haben ihre eigene Zeile VERKEHR RAMMEN in SELECT OPTIONS."},   // trafficcheck
+    {"Single races have their own TRAFFIC CHECK row on SELECT OPTIONS.", "Einzelrennen haben die Zeile VERKEHR RAMMEN in SELECT OPTIONS."},   // trafficcheck
     {"ORBIT STYLE", "ORBIT-STIL"},   // orbitcam2
     {"Look", "Blick"},   // orbitcam2
     {"Swing", "Schwenk"},   // orbitcam2
     {"Look: the view turns to where you point the stick (down looks behind), as in Burnout Revenge.", "Blick: Die Ansicht dreht sich dorthin, wohin du den Stick drückst (nach unten: nach hinten), wie in Burnout Revenge."},   // orbitcam2
     {"Swing: the stick turns the view round while you hold it, and up or down raises or lowers it.", "Schwenk: Der Stick dreht die Ansicht, solange du ihn hältst, und oben oder unten hebt oder senkt sie."},   // orbitcam2
+    {"ORBIT RETURN", "ORBIT-RÜCKKEHR"},   // gh36
+    {"Eased", "Sanft"},   // gh36
+    {"Quick", "Schnell"},   // gh36
+    {"Instant", "Sofort"},   // gh36
+    {"Eased: the view stays a moment after you let go of the stick, then eases back behind the car.", "Sanft: Die Ansicht bleibt kurz stehen, wenn du den Stick loslässt, und gleitet dann hinter das Auto zurück."},   // gh36
+    {"Quick: it swings straight back.", "Schnell: Sie schwenkt sofort zurück."},   // gh36
+    {"Instant: it is behind the car at once.", "Sofort: Sie ist augenblicklich hinter dem Auto."},   // gh36
     {"FINISH CAMERA", "ZIELKAMERA"},   // finishcam1
     {"Set pieces", "Szenen"},   // finishcam1
-    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around the finish, 5 seconds each, from the game's own data.", "Nach der Ziellinie wechselt die Kamera durch 12 Szenen mit Blickwinkeln rund um das Ziel, je 5 Sekunden, aus den eigenen Daten des Spiels."},   // finishcam1
+    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around your car, 5 seconds each, from the game's own data.", "Nach der Ziellinie wechselt die Kamera durch 12 Szenen mit Blickwinkeln rund um dein Auto, je 5 Sekunden, aus den eigenen Daten des Spiels."},   // finishcam1
+    {"With DRAW DISTANCE PS2 they stay around the finish line.", "Mit SICHTWEITE PS2 bleiben sie rund um die Ziellinie."},   // finishfollow
     {"Game: the game's finish shot.", "Spiel: die Zielaufnahme des Spiels."},   // finishcam1
     {"CAMERA ROLL", "KAMERANEIGUNG"},   // camroll1
     {"Subtle", "Leicht"},   // camroll1
@@ -2336,7 +2584,7 @@ inline constexpr Entry kGE[] = {   // German
     {"KEEP", "BEHALTEN"},   // nextstart
     {"Next start", "Nächster Start"},   // nextstart
     {"Saved: the game uses it from its next start.", "Gespeichert: Das Spiel nutzt es ab dem nächsten Start."},   // nextstart
-    {"APPLY AND RESTART", "ÜBERNEHMEN UND NEU STARTEN"},   // nextstart
+    {"APPLY AND RESTART", "ÜBERNEHMEN UND NEUSTART"},   // nextstart
     {"Restart", "Neustart"},   // nextstart
     {"Saved, then the game closes and starts again at the title screen, the change in use.", "Gespeichert, dann schließt sich das Spiel und startet am Titelbildschirm neu, mit der Änderung."},   // nextstart
     {"The race in progress ends.", "Das laufende Rennen endet."},   // nextstart
@@ -2381,7 +2629,7 @@ inline constexpr Entry kGE[] = {   // German
     {"CRASHBREAKER IN EVERY MODE", "CRASHBREAKER IN JEDEM MODUS"},   // gameopts
     {"Single races and two-player races on mirrored tracks: the world is drawn reversed left to right and the steering follows it, so left still steers left on the screen.", "Einzelrennen und Rennen zu zweit auf gespiegelten Strecken: Die Welt wird seitenverkehrt gezeigt und die Lenkung folgt ihr, links lenkt also auf dem Bildschirm weiter nach links."},   // gameopts
     {"The HUD is not mirrored; the writing on signs is.", "Das HUD wird nicht gespiegelt, die Schrift auf Schildern schon."},   // gameopts
-    {"These races keep their results apart from your records.", "Die Ergebnisse dieser Rennen werden getrennt von den Rekorden gehalten."},   // gameopts
+    {"These races keep their results apart from your records.", "Diese Rennen halten ihre Ergebnisse getrennt von den Rekorden."},   // gameopts
     {"Applies from the next race.", "Gilt ab dem nächsten Rennen."},   // gameopts
     {"After a crash in a single or two-player race, Time Attack or Road Rage, the CRASHBREAKER button blows your wreck up as in Crash mode, wrecking the traffic around it.", "Nach einem Crash in einem Einzelrennen oder Rennen zu zweit, im Zeitfahren oder in Road Rage sprengt die CRASHBREAKER-Taste das eigene Wrack wie im Crash-Modus und zerlegt den Verkehr ringsum."},   // gameopts
     {"VOICES", "STIMMEN"},   // 1.3.0 VOICES
@@ -2685,6 +2933,10 @@ inline constexpr Entry kGE[] = {   // German
     {"On: a trigger set to accelerate or brake works gradually, like a pedal (light pressure, light throttle).", "An: Ein Trigger für Gas oder Bremse wirkt stufenlos wie ein Pedal (leichter Druck, wenig Gas)."},
     {"Both triggers together still powerslide.", "Beide Trigger zusammen lösen weiterhin einen Powerslide aus."},
     {"Off: a trigger acts as a button.", "Aus: Ein Trigger wirkt wie eine Taste."},
+    {"STICK DEAD ZONE", "STICK-TOTZONE"},   // deadzone
+    {"How far a stick moves from the centre before the game sees it, on each axis.", "Wie weit sich ein Stick aus der Mitte bewegt, bevor das Spiel ihn sieht, auf jeder Achse."},   // deadzone
+    {"A smaller zone steers at smaller stick angles; past the zone the stick's travel still reaches full lock.", "Eine kleinere Zone lenkt schon bei kleineren Stickwinkeln; jenseits der Zone erreicht der Stickweg weiterhin den vollen Lenkeinschlag."},   // deadzone
+    {"Changes the input the game gets; 24% is the original.", "Ändert die Eingaben, die das Spiel erhält; 24 % ist das Original."},   // deadzone
     {"TIME ATTACK", "ZEITFAHREN"},
     {"GHOST", "GEIST"},
     {"Best lap", "Beste Runde"},
@@ -3949,6 +4201,15 @@ inline constexpr Entry kGE[] = {   // German
     {"P2 PAINT GREEN", "LACK S2 GRÜN"},
     {"P2 PAINT BLUE", "LACK S2 BLAU"},
     {"P2 DECALS", "AUFKLEBER S2"},
+    {"RIVALS", "RIVALEN"},   // gh35
+    {"RIVAL PAINT", "RIVALEN-LACK"},   // gh35
+    {"Schemes", "Designs"},   // gh35
+    {"Schemes: the other racers' cars in liveries from a list of colour schemes, a different one for each.", "Designs: Die Autos der anderen Fahrer in Lackierungen aus einer Liste von Farbschemata, für jedes ein anderes."},   // gh35
+    {"On a track they get the same schemes every time.", "Auf einer Strecke bekommen sie jedes Mal dieselben Designs."},   // gh35
+    {"Game: the paint the game gives them.", "Spiel: der Lack, den das Spiel ihnen gibt."},   // gh35
+    {"HEADLIGHT DAMAGE", "SCHEINWERFERSCHADEN"},   // gh37
+    {"On: your headlights flicker, then go out one by one, as your car's health falls.", "An: Deine Scheinwerfer flackern und gehen dann einer nach dem anderen aus, wenn die Gesundheit deines Autos sinkt."},   // gh37
+    {"The game keeps a health in Road Rage (and in races a mod gives Road Rage's damage); elsewhere they stay whole.", "Das Spiel führt eine Gesundheit in Road Rage (und in Rennen, denen ein Mod den Schaden von Road Rage gibt); sonst bleiben sie heil."},   // gh37
     {"The paint's finish on both players' cars.", "Der Lackeffekt auf den Autos beider Spieler."},
     {"Gloss: the game's.", "Glanz: der des Spiels."},
     {"Metallic: a stronger reflection in the paint's colour, with a sparkle of flakes in the light.", "Metallic: eine stärkere Spiegelung in der Farbe des Lacks, mit funkelnden Flocken im Licht."},
@@ -4019,6 +4280,19 @@ inline constexpr Entry kGE[] = {   // German
     {"Glow: the light fittings in tunnels and underpasses glow, with small halos.", "Leuchten: Die Lampen in Tunneln und Unterführungen leuchten, mit kleinem Schein."},   // nightfix, xboxglow
     {"Xbox: their lit parts glow through the bloom, as on the Xbox.", "Xbox: Die leuchtenden Teile der Lampen strahlen über den Bloom, wie auf der Xbox."},   // xboxglow
     {"Game: the original look.", "Spiel: das ursprüngliche Aussehen."},   // nightfix
+    {"ROAD ARROWS AT NIGHT", "STRASSENPFEILE BEI NACHT"},   // arrowglow
+    {"WINDOW LIGHT COLOUR", "FARBE DER FENSTERLICHTER"},   // windowtint
+    {"As set", "Wie eingestellt"},   // windowtint
+    {"Warm", "Warm"},   // windowtint
+    {"Neutral", "Neutral"},   // windowtint
+    {"Cool", "Kühl"},   // windowtint
+    {"The colour of lit windows at night.", "Die Farbe erleuchteter Fenster bei Nacht."},   // windowtint
+    {"As set: each building's own, as the night lights give it.", "Wie eingestellt: die jedes Gebäudes, wie die Nachtlichter sie vorgeben."},   // windowtint
+    {"Warm, Neutral or Cool: every lit window that colour.", "Warm, Neutral oder Kühl: alle erleuchteten Fenster in dieser Farbe."},   // windowtint
+    {"Mixed: each window one of the three.", "Gemischt: jedes Fenster eine der drei."},   // windowtint
+    {"As by day", "Wie bei Tag"},   // arrowglow
+    {"Glow: the flashing arrow and cross boards that close off lanes light up at night in their bulbs' colour, the lit bulbs bright.", "Leuchten: Die blinkenden Pfeil- und Kreuztafeln, die Fahrspuren sperren, leuchten nachts in der Farbe ihrer Lampen, die eingeschalteten Lampen hell."},   // arrowglow
+    {"As by day: they stay as dark as the road around them until headlights reach them.", "Wie bei Tag: Sie bleiben so dunkel wie die Straße um sie herum, bis Scheinwerfer sie erreichen."},   // arrowglow
     {"WEATHER", "WETTER"},   // weather
     {"Dry", "Trocken"},   // weather
     {"Rain", "Regen"},   // weather
@@ -4118,6 +4392,8 @@ inline constexpr Entry kGE[] = {   // German
     {"LAUNCHER", "LAUNCHER"},   // settingsui
     {"TEST", "TEST"},   // settingsui
     {"Left stick", "Linker Stick"},   // settingsui
+    {"dead zone {}", "Totzone {}"},   // deadzone (the launcher's Controllers > TEST)
+    {"Steering while driving", "Lenkung beim Fahren"},   // deadzone (the launcher's Controllers > TEST)
     {"built {}", "erstellt am {}"},   // settingsui
     {"Burnout 3 native port, a test build", "nativer Burnout-3-Port, eine Testversion"},   // settingsui
     {"{} preset", "Stufe {}"},   // settingsui
@@ -4259,7 +4535,7 @@ inline constexpr Entry kGE[] = {   // German
     {"The import stopped: an unknown error.", "Der Import wurde abgebrochen: ein unbekannter Fehler."},
     // portable mode (1.3.0)
     {"PORTABLE MODE", "PORTABLER MODUS"},
-    {"On: everything the port keeps for you (settings, saves, mods, logs, replays) is in a folder called appdata beside the launcher, so the game can be carried on a USB stick.", "An: Alles, was die Portierung für dich speichert (Einstellungen, Spielstände, Mods, Protokolle, Replays), liegt in einem Ordner namens appdata neben dem Launcher, sodass das Spiel auf einem USB-Stick mitgenommen werden kann."},
+    {"On: everything the port keeps for you (settings, saves, mods, logs, replays) is in a folder called appdata beside the launcher, so the game can be carried on a USB stick.", "An: Alles, was die Portierung für dich speichert (Einstellungen, Spielstände, Mods, Protokolle, Replays), liegt im Ordner appdata neben dem Launcher, so passt das Spiel auf einen USB-Stick."},
     {"Off: in this computer's user folder.", "Aus: im Benutzerordner dieses Computers."},
     {"The launcher moves your data now: it is copied and checked first, and the old folder is kept until the game has started from the new one.", "Der Launcher verschiebt deine Daten jetzt: Sie werden zuerst kopiert und geprüft, und der alte Ordner bleibt erhalten, bis das Spiel aus dem neuen gestartet ist."},
     {"The launcher moves your data at its next start (it asks first).", "Der Launcher verschiebt deine Daten bei seinem nächsten Start (er fragt vorher)."},
@@ -4458,14 +4734,118 @@ inline constexpr Entry kGE[] = {   // German
     {"On: SINGLE EVENT's SELECT CAR has the TRAFFIC and TRAFFIC SPECIAL series: drive a car, bus or tuk-tuk from the traffic.", "An: SELECT CAR von SINGLE EVENT hat die Serien TRAFFIC und TRAFFIC SPECIAL: Fahre ein Auto, einen Bus oder ein Tuk-Tuk aus dem Verkehr."},
     {"On: the car mods in your custom cars folder, as the CUSTOM series.", "An: die Auto-Mods in deinem Ordner für eigene Autos, als Serie CUSTOM."},
     {"On: the prototype cars the launcher imported, as the BETA series.", "An: die Prototyp-Autos, die der Launcher importiert hat, als Serie BETA."},
+    {"EXTRA CARS IN WORLD TOUR", "EXTRA-AUTOS IN DER WORLD TOUR"},   // wtextra
+    {"On: the CUSTOM and BETA cars in World Tour too, each among the cars of its donor's class, always available.", "An: die Autos von CUSTOM und BETA auch in der World Tour, jedes unter den Autos der Klasse seines Spenders, immer verfügbar."},
+    {"Your World Tour progress counts; best times and records are kept apart.", "Dein Fortschritt in der World Tour zählt; Bestzeiten und Rekorde werden getrennt gehalten."},
     {"On: YOUR GARAGE opens the game's leftover car viewer.", "An: YOUR GARAGE öffnet den im Spiel gebliebenen Auto-Betrachter."},
     {"On: a race never pauses itself.", "An: Ein Rennen pausiert nie von selbst."},
     {"Off: as in the game, it pauses after 5 minutes without input.", "Aus: wie im Spiel, es pausiert nach 5 Minuten ohne Eingabe."},
     {"On: an event goes on until it ends the normal way; one kept going past the game's limit keeps no records.", "An: Ein Event läuft, bis es normal endet; eines, das über das Limit des Spiels hinaus läuft, behält keine Rekorde."},
     {"Off: as in the game, an event still running after 25 to 40 minutes is ended for every car.", "Aus: wie im Spiel, ein Event, das nach 25 bis 40 Minuten noch läuft, wird für alle Autos beendet."},
+    {"No languages imported: {}.", "Keine Sprachen importiert: {}."},   // langstatus
+    {"Imported: {}.", "Importiert: {}."},   // langstatus
+    {"The disc also has the DJ's voice in {}: import it in the DJ VOICE rows below (optional).", "Die Disc hat auch die Stimme des DJs auf {}: Importiere sie in den Zeilen DJ-STIMME unten (optional)."},   // langstatus
+    {"And the race training videos in {} (TRAINING VIDEOS rows, optional).", "Und die Trainingsvideos auf {} (Zeilen TRAININGSVIDEOS, optional)."},   // langstatus
+    {"Choose the European disc again (IMPORT LANGUAGES) to import this.", "Wähle die europäische Disc erneut (SPRACHEN IMPORTIEREN), um dies zu importieren."},   // langstatus
+    {"Not imported: {} MB of free space needed, {} MB free.", "Nicht importiert: {} MB freier Speicher nötig, {} MB frei."},   // langstatus
+    {"Imported: the DJ in {} (in {} s).", "Importiert: der DJ auf {} (in {} s)."},   // langstatus
+    {"With LANGUAGE {} and VOICES Language, the DJ speaks it from the next start.", "Mit SPRACHE {} und STIMMEN Sprache spricht der DJ sie ab dem nächsten Start."},   // langstatus
+    {"Imported: the race training videos in {} (in {} s), from the next start.", "Importiert: die Trainingsvideos auf {} (in {} s), ab dem nächsten Start."},   // langstatus
+    {"Import cancelled: nothing was kept.", "Import abgebrochen: nichts wurde behalten."},   // langstatus
+    {"Not imported: {}.", "Nicht importiert: {}."},   // langstatus
+    {"Removed: the DJ in {}.", "Entfernt: der DJ auf {}."},   // langstatus
+    {"Removed: the race training videos in {}.", "Entfernt: die Trainingsvideos auf {}."},   // langstatus
+    {"Not removed: {}.", "Nicht entfernt: {}."},   // langstatus
+    {"Another import is under way: wait for it, or cancel it first.", "Ein anderer Import läuft: Warte darauf oder brich ihn zuerst ab."},   // langstatus
+    {"Remove the DJ in {}?", "Den DJ auf {} entfernen?"},   // langstatus
+    {"Remove the training videos in {}?", "Die Trainingsvideos auf {} entfernen?"},   // langstatus
+    {"Their files are deleted from this PC ({} MB).", "Ihre Dateien werden von diesem PC gelöscht ({} MB)."},   // langstatus
+    {"The game's text in {} stays; the DJ is then English.", "Der Spieltext auf {} bleibt; der DJ ist dann englisch."},   // langstatus
+    {"The game's text in {} stays; the training then shows the English pictures.", "Der Spieltext auf {} bleibt; das Training zeigt dann die englischen Bilder."},   // langstatus
+    {"You can import them again from the disc.", "Du kannst sie erneut von der Disc importieren."},   // langstatus
+    {"Set up", "Einrichten"},   // carsetup
+    {"Set up all", "Alle einrichten"},   // carsetup
+    {"Set up this car?", "Dieses Auto einrichten?"},   // carsetup
+    {"Set up these cars?", "Diese Autos einrichten?"},   // carsetup
+    {"Set up: {}", "Eingerichtet: {}"},   // carsetup
+    {"Makes it a CUSTOM car: the game's car closest to it (by its engine sound and body) is chosen as the car it replaces, after a question, and written in a car.ini in its folder.", "Macht daraus ein Auto der Serie EIGENE: Das ähnlichste Auto des Spiels (nach Motorklang und Karosserie) wird nach einer Rückfrage als das ersetzte Auto gewählt und in eine car.ini in seinem Ordner geschrieben."},   // carsetup
+    {"Choose the game's own data first (above): the car it replaces is chosen from your disc's cars.", "Wähle zuerst die Daten des Spiels (oben): Das ersetzte Auto wird aus den Autos deiner Disc gewählt."},   // carsetup
+    {"Sets up every car file listed above without a car.ini, each with the game's car closest to it (after a question).", "Richtet jede oben aufgeführte Autodatei ohne car.ini ein, jede mit dem ähnlichsten Auto des Spiels (nach einer Rückfrage)."},   // carsetup
+    {"These car files cannot be read.", "Diese Autodateien können nicht gelesen werden."},   // carsetup
+    {"Each races in the CUSTOM series with the handling and engine sound of the game's car closest to it (by its engine sound and body), as the car it replaces. A car.ini saying so is written in its folder; if it was made to replace another car, change its donor line. Races with it keep their results apart from your records.", "Jedes fährt in der Serie EIGENE mit Fahrverhalten und Motorklang des ähnlichsten Autos des Spiels (nach Motorklang und Karosserie) als dem Auto, das es ersetzt. Eine car.ini, die das festhält, wird in seinen Ordner geschrieben; wurde es als Ersatz für ein anderes Auto gemacht, ändere seine donor-Zeile. Rennen damit halten ihre Ergebnisse von deinen Rekorden getrennt."},   // carsetup
+    {"no car.ini saying which car it replaces (its handling and engine sound): Set up chooses one, or name it after that car in a class folder (COMP/CAR7.BGV)", "keine car.ini sagt, welches Auto es ersetzt (Fahrverhalten und Motorklang): Einrichten wählt eins, oder benenne es nach diesem Auto in einem Klassenordner (COMP/CAR7.BGV)"},   // carsetup
+    {"the file is not there any more", "die Datei ist nicht mehr da"},   // carsetup
+    {"a folder for it cannot be made", "es kann kein Ordner dafür angelegt werden"},   // carsetup
+    {"it cannot be moved into a folder of its own", "es kann nicht in einen eigenen Ordner verschoben werden"},   // carsetup
+    {"its folder has a car.ini already", "sein Ordner hat schon eine car.ini"},   // carsetup
+    {"its car.ini cannot be written", "seine car.ini kann nicht geschrieben werden"},   // carsetup
 };
 
 inline constexpr Entry kIT[] = {   // Italian
+    // getmods: the GET MODS page
+    {"A mod is being downloaded and installed: wait for it to finish (or cancel it).", "Una mod è in download e installazione: attendi che finisca (o annulla)."},
+    {"Get Mods", "Scarica mod"},
+    {"Mods from the port's list, checked by its maintainer: download and install them here.", "Mod dalla lista del port, controllate dal suo curatore: scaricale e installale qui."},
+    {"Asking GitHub for the current list...", "Richiesta della lista attuale a GitHub..."},
+    {"The current list, from the port's GitHub page: {} mods.", "La lista attuale, dalla pagina GitHub del port: {} mod."},
+    {"Online list off: the list that came with this version ({} mods).", "Lista online disattivata: la lista inclusa in questa versione ({} mod)."},
+    {"Couldn't get the current list ({}): the one that came with this version is shown.", "Impossibile ottenere la lista attuale ({}): viene mostrata quella inclusa in questa versione."},
+    {"Mods listed: {}.", "Mod nella lista: {}."},
+    {"Each mod here was checked by the port's maintainer at the version shown.", "Ogni mod qui è stata controllata dal curatore del port nella versione indicata."},
+    {"Its download must match that check (its SHA-256) before it is unpacked; a file that differs is refused and nothing is written.", "Il suo download deve corrispondere a quel controllo (il suo SHA-256) prima di essere estratto; un file diverso viene rifiutato e non viene scritto nulla."},
+    {"Downloading {}...", "Download di {}..."},
+    {"Mod list", "Lista mod"},
+    {"List", "Lista"},
+    {"Checked", "Controllo"},
+    {"In progress", "In corso"},
+    {"Refresh", "Ricarica"},
+    {"Online list: On", "Lista online: Sì"},
+    {"Online list: Off", "Lista online: No"},
+    {"Install from file...", "Installa da file..."},
+    {"Update", "Aggiorna"},
+    {"Up to date", "Aggiornata"},
+    {"Open page", "Apri pagina"},
+    {"Asks GitHub for the port's current mod list again.", "Richiede di nuovo a GitHub la lista attuale delle mod del port."},
+    {"On: opening this page asks GitHub for the port's current mod list (nothing else is sent).", "Sì: aprire questa pagina richiede a GitHub la lista attuale delle mod del port (non viene inviato altro)."},
+    {"Off: no request; the list that came with this version is shown.", "No: nessuna richiesta; viene mostrata la lista inclusa in questa versione."},
+    {"Installs a mod from a .b3mod or .zip file you have, checked and unpacked as Add mod does.", "Installa una mod da un tuo file .b3mod o .zip, controllata ed estratta come fa Aggiungi mod."},
+    {"A file from elsewhere has no SHA-256 in the list to be checked against: install files only from people you trust.", "Un file preso altrove non ha uno SHA-256 nella lista con cui controllarlo: installa solo file di persone di cui ti fidi."},
+    {"DOWNLOADING", "DOWNLOAD"},
+    {"INSTALLED", "INSTALLATA"},
+    {"UPDATE", "AGGIORNAMENTO"},
+    {"NOT FOR THIS SYSTEM", "NON PER QUESTO SISTEMA"},
+    {"NOT INSTALLED", "NON INSTALLATA"},
+    {"Contains code: runs as a program on your PC.", "Contiene codice: viene eseguita come un programma sul tuo PC."},
+    {"You are asked before it is installed, and again before it first runs.", "Ti viene chiesto prima dell'installazione, e di nuovo prima della prima esecuzione."},
+    {"A Lua script: it runs inside the game and can only do what the script API offers.", "Uno script Lua: viene eseguito nel gioco e può fare solo ciò che offre l'API degli script."},
+    {"Data only: files the game reads instead of the disc's.", "Solo dati: file che il gioco legge al posto di quelli del disco."},
+    {"Nothing in it runs.", "Nulla al suo interno viene eseguito."},
+    {"Installed: version {}.", "Installata: versione {}."},
+    {"No download for this system in the list: see its page.", "Nessun download per questo sistema nella lista: vedi la sua pagina."},
+    {"Nothing is installed.", "Non viene installato nulla."},
+    {"Downloads the listed version, checks it and replaces the installed one; its place in the list and its on / off switch stay.", "Scarica la versione della lista, la controlla e sostituisce quella installata; la sua posizione nella lista e il suo stato attivo / disattivo restano."},
+    {"This version (or a newer one) is in the mods folder: the Mods page turns it on.", "Questa versione (o una più recente) è nella cartella mod: la pagina Mod la attiva."},
+    {"The list has no download of this mod for this system.", "La lista non ha un download di questa mod per questo sistema."},
+    {"Downloads it from GitHub, checks it against the list and installs it into the mods folder.", "La scarica da GitHub, la controlla con la lista e la installa nella cartella mod."},
+    {"New mods are off: turn it on on the Mods page.", "Le nuove mod sono disattivate: attivala nella pagina Mod."},
+    {"Opens the mod's page ({}) in your browser: its readme, its source and how to reach its author.", "Apre la pagina della mod ({}) nel browser: il readme, il codice sorgente e come contattare l'autore."},
+    {"No mods in the list.", "Nessuna mod nella lista."},
+    {"The list is the port's own (mods/catalogue.ini in its source); only its maintainer adds mods to it.", "La lista è del port (mods/catalogue.ini nel suo sorgente); solo il suo curatore vi aggiunge mod."},
+    {"How to get a mod listed: docs/modding in the port's source.", "Come far aggiungere una mod alla lista: docs/modding nel sorgente del port."},
+    {"Install a mod that contains code?", "Installare una mod che contiene codice?"},
+    {"{} runs its own code on your PC.", "{} esegue il proprio codice sul tuo PC."},
+    {"The download is checked against the port's mod list (its SHA-256) before it is unpacked.", "Il download viene controllato con la lista mod del port (il suo SHA-256) prima di essere estratto."},
+    {"It is installed off; when you turn it on, you are asked once more whether to allow its code.", "Viene installata disattivata; quando la attivi, ti viene chiesto ancora una volta se consentire il suo codice."},
+    {"Mod not installed", "Mod non installata"},
+    {"Download cancelled: nothing was installed.", "Download annullato: non è stato installato nulla."},
+    {"Not installed: {}", "Non installata: {}"},
+    {"Installed {}.", "{} installata."},
+    {"Updated {}.", "{} aggiornata."},
+    {"It is off: turn it on on the Mods page.", "È disattivata: attivala nella pagina Mod."},
+    // issue #24 (HUD FILTER)
+    {"HUD FILTER", "FILTRO HUD"},
+    {"Sharp keeps the HUD's text and icons crisp at any window size.", "Nitido mantiene testo e icone dell'HUD nitidi a ogni dimensione della finestra."},
+    {"Game scales them up smoothly, as the PS2 does.", "Gioco li ingrandisce in modo morbido, come la PS2."},
     {"HD TEXTURE MEMORY", "MEMORIA TEXTURE HD"},   // texpack: HD TEXTURE MEMORY
     {"Full quality", "Qualità piena"},   // texpack: HD TEXTURE MEMORY
     {"Compressed", "Compresse"},   // texpack: HD TEXTURE MEMORY
@@ -4480,10 +4860,28 @@ inline constexpr Entry kIT[] = {   // Italian
     {"Original: the PS2's own output, which crackles when it clips.", "Originale: l'uscita della PS2 stessa, che gracchia quando satura."},   // audioq
     {"Revenge", "Revenge"},   // trafficcheck (the game's name)
     {"TRAFFIC CHECK (2 PLAYERS)", "SPINTA AL TRAFFICO (2 GIOCATORI)"},   // trafficcheck
+    {"TRAFFIC IN WORLD TOUR", "TRAFFICO NEL WORLD TOUR"},   // wttraffic
+    {"TRAFFIC CHECK IN WORLD TOUR", "SPINTA AL TRAFFICO NEL WORLD TOUR"},
+    {"WORLD TOUR", "WORLD TOUR"},
+    {"Light", "Leggero"},
+    {"Normal", "Normale"},
+    {"Busy", "Trafficato"},
+    {"Heavy", "Intenso"},
+    {"World Tour's race events with this much traffic, as SELECT OPTIONS' TRAFFIC row.", "Gli eventi di gara del World Tour con questo traffico, come la riga TRAFFIC di SELECT OPTIONS."},
+    {"Normal: the game's.", "Normale: quello del gioco."},
+    {"Not in Crash events or events that give you a car.", "Non negli eventi Crash né in quelli che ti danno un'auto."},
+    {"Your World Tour progress and records count as usual.", "I tuoi progressi e i tuoi record nel World Tour contano come sempre."},
+    {"PROGRESS", "PROGRESSI"},   // extrascount
+    {"EXTRAS COUNT FOR PROGRESS", "GLI EXTRA CONTANO PER I PROGRESSI"},
+    {"On: races with these extras on count like the game's own: your totals, unlocks and records, with your ghosts and best times in the usual folders.", "Sì: le gare con questi extra contano come quelle del gioco: totali, sblocchi e record, con i fantasmi e i tempi migliori nelle cartelle solite."},
+    {"The PARTY MODES and installed mods that change gameplay count too.", "Contano anche le MODALITÀ PARTY e le mod installate che cambiano il gioco."},
+    {"A race in a custom, BETA or traffic car still keeps its records apart.", "Una gara con un'auto personalizzata, BETA o del traffico tiene ancora i suoi record a parte."},
+    {"Off: such races are kept apart.", "Disattivo: queste gare restano a parte."},
+    {"World Tour's race events with traffic checking, as SELECT OPTIONS' TRAFFIC CHECK row.", "Gli eventi di gara del World Tour con la spinta al traffico, come la riga TRAFFIC CHECK di SELECT OPTIONS."},
     {"Extreme", "Estremo"},   // trafficcheck
-    {"Two-player races: ram a car, van or lorry going your way and it is launched ahead instead of wrecking you, for boost and a scored chain, as in Burnout Revenge.", "Gare a due giocatori: urtando un'auto, un furgone o un camion che va nella tua direzione, viene lanciato avanti invece di farti schiantare, per turbo e una serie a punti, come in Burnout Revenge."},   // trafficcheck
+    {"Two-player races: ram a car, van or lorry going your way and it is launched ahead instead of wrecking you, for boost and a scored chain, as in Burnout Revenge.", "Gare a due giocatori: un'auto, un furgone o un camion urtato nella tua direzione viene lanciato avanti invece di farti schiantare (turbo e serie a punti), come in Burnout Revenge."},   // trafficcheck
     {"A car you check that hits your rival takes them out for you.", "Un'auto spinta che colpisce il tuo rivale lo elimina per te."},   // trafficcheck
-    {"Revenge: oncoming traffic, buses and big rigs still crash you.", "Revenge: il traffico in senso contrario, gli autobus e gli autoarticolati ti fanno ancora schiantare."},   // trafficcheck
+    {"Revenge: oncoming traffic, buses and big rigs still crash you.", "Revenge: traffico in senso contrario, autobus e autoarticolati ti fanno ancora schiantare."},   // trafficcheck
     {"Extreme: they are shoved aside too.", "Estremo: anche loro vengono spinti via."},   // trafficcheck
     {"Single races have their own TRAFFIC CHECK row on SELECT OPTIONS.", "Le gare singole hanno la propria riga SPINTA AL TRAFFICO in SELECT OPTIONS."},   // trafficcheck
     {"ORBIT STYLE", "STILE ORBITALE"},   // orbitcam2
@@ -4491,9 +4889,17 @@ inline constexpr Entry kIT[] = {   // Italian
     {"Swing", "Rotazione"},   // orbitcam2
     {"Look: the view turns to where you point the stick (down looks behind), as in Burnout Revenge.", "Sguardo: la visuale si gira dove punti la levetta (in basso guarda dietro), come in Burnout Revenge."},   // orbitcam2
     {"Swing: the stick turns the view round while you hold it, and up or down raises or lowers it.", "Rotazione: la levetta fa girare la visuale finché la tieni, e su o giù la alza o la abbassa."},   // orbitcam2
+    {"ORBIT RETURN", "RITORNO ORBITALE"},   // gh36
+    {"Eased", "Morbido"},   // gh36
+    {"Quick", "Rapido"},   // gh36
+    {"Instant", "Immediato"},   // gh36
+    {"Eased: the view stays a moment after you let go of the stick, then eases back behind the car.", "Morbido: la visuale resta un attimo quando lasci la levetta, poi torna dolcemente dietro l'auto."},   // gh36
+    {"Quick: it swings straight back.", "Rapido: torna subito indietro."},   // gh36
+    {"Instant: it is behind the car at once.", "Immediato: è subito dietro l'auto."},   // gh36
     {"FINISH CAMERA", "TELECAMERA D'ARRIVO"},   // finishcam1
     {"Set pieces", "Sequenze"},   // finishcam1
-    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around the finish, 5 seconds each, from the game's own data.", "Dopo il traguardo, la telecamera passa per 12 sequenze di inquadrature attorno al traguardo, 5 secondi ciascuna, dai dati del gioco."},   // finishcam1
+    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around your car, 5 seconds each, from the game's own data.", "Dopo il traguardo, la telecamera passa per 12 sequenze di inquadrature attorno alla tua auto, 5 secondi ciascuna, dai dati del gioco."},   // finishcam1
+    {"With DRAW DISTANCE PS2 they stay around the finish line.", "Con DISTANZA VISIVA PS2 restano attorno al traguardo."},   // finishfollow
     {"Game: the game's finish shot.", "Gioco: l'inquadratura d'arrivo del gioco."},   // finishcam1
     {"CAMERA ROLL", "INCLINAZIONE TELECAMERA"},   // camroll1
     {"Subtle", "Leggera"},   // camroll1
@@ -4911,6 +5317,10 @@ inline constexpr Entry kIT[] = {   // Italian
     {"On: a trigger set to accelerate or brake works gradually, like a pedal (light pressure, light throttle).", "Sì: un grilletto impostato per accelerare o frenare agisce in modo graduale, come un pedale (pressione leggera, gas leggero)."},
     {"Both triggers together still powerslide.", "Entrambi i grilletti insieme eseguono comunque la derapata."},
     {"Off: a trigger acts as a button.", "No: un grilletto funziona come un pulsante."},
+    {"STICK DEAD ZONE", "ZONA MORTA DELLA LEVETTA"},   // deadzone
+    {"How far a stick moves from the centre before the game sees it, on each axis.", "Quanto si sposta una levetta dal centro prima che il gioco la veda, su ciascun asse."},   // deadzone
+    {"A smaller zone steers at smaller stick angles; past the zone the stick's travel still reaches full lock.", "Una zona più piccola sterza con la levetta meno inclinata; oltre la zona la corsa della levetta arriva comunque alla sterzata massima."},   // deadzone
+    {"Changes the input the game gets; 24% is the original.", "Cambia i comandi che riceve il gioco; 24% è l'originale."},   // deadzone
     {"TIME ATTACK", "SFIDA SUL TEMPO"},
     {"GHOST", "FANTASMA"},
     {"Best lap", "Giro migliore"},
@@ -6175,6 +6585,15 @@ inline constexpr Entry kIT[] = {   // Italian
     {"P2 PAINT GREEN", "VERNICE G2 VERDE"},
     {"P2 PAINT BLUE", "VERNICE G2 BLU"},
     {"P2 DECALS", "ADESIVI G2"},
+    {"RIVALS", "RIVALI"},   // gh35
+    {"RIVAL PAINT", "VERNICE RIVALI"},   // gh35
+    {"Schemes", "Livree"},   // gh35
+    {"Schemes: the other racers' cars in liveries from a list of colour schemes, a different one for each.", "Livree: le auto degli altri piloti con livree prese da un elenco di combinazioni di colori, una diversa per ciascuna."},   // gh35
+    {"On a track they get the same schemes every time.", "Su un tracciato ricevono ogni volta le stesse livree."},   // gh35
+    {"Game: the paint the game gives them.", "Gioco: la vernice che il gioco assegna loro."},   // gh35
+    {"HEADLIGHT DAMAGE", "DANNI AI FARI"},   // gh37
+    {"On: your headlights flicker, then go out one by one, as your car's health falls.", "Attivo: i fari tremolano, poi si spengono uno alla volta, man mano che la salute dell'auto cala."},   // gh37
+    {"The game keeps a health in Road Rage (and in races a mod gives Road Rage's damage); elsewhere they stay whole.", "Il gioco tiene una salute in Road Rage (e nelle gare a cui una mod dà i danni di Road Rage); altrove restano integri."},   // gh37
     {"The paint's finish on both players' cars.", "La finitura della vernice sulle auto di entrambi i giocatori."},
     {"Gloss: the game's.", "Lucido: quella del gioco."},
     {"Metallic: a stronger reflection in the paint's colour, with a sparkle of flakes in the light.", "Metallizzato: un riflesso più forte nel colore della vernice, con scaglie che brillano alla luce."},
@@ -6245,6 +6664,19 @@ inline constexpr Entry kIT[] = {   // Italian
     {"Glow: the light fittings in tunnels and underpasses glow, with small halos.", "Luminose: le lampade di gallerie e sottopassaggi si illuminano, con piccoli aloni."},   // nightfix, xboxglow
     {"Xbox: their lit parts glow through the bloom, as on the Xbox.", "Xbox: le loro parti accese brillano con il bloom, come su Xbox."},   // xboxglow
     {"Game: the original look.", "Gioco: l'aspetto originale."},   // nightfix
+    {"ROAD ARROWS AT NIGHT", "FRECCE STRADALI DI NOTTE"},   // arrowglow
+    {"WINDOW LIGHT COLOUR", "COLORE DELLE FINESTRE ACCESE"},   // windowtint
+    {"As set", "Come impostato"},   // windowtint
+    {"Warm", "Calda"},   // windowtint
+    {"Neutral", "Neutra"},   // windowtint
+    {"Cool", "Fredda"},   // windowtint
+    {"The colour of lit windows at night.", "Il colore delle finestre accese di notte."},   // windowtint
+    {"As set: each building's own, as the night lights give it.", "Come impostato: quello di ogni edificio, come lo danno le luci notturne."},   // windowtint
+    {"Warm, Neutral or Cool: every lit window that colour.", "Calda, Neutra o Fredda: tutte le finestre accese di quel colore."},   // windowtint
+    {"Mixed: each window one of the three.", "Mista: ogni finestra uno dei tre."},   // windowtint
+    {"As by day", "Come di giorno"},   // arrowglow
+    {"Glow: the flashing arrow and cross boards that close off lanes light up at night in their bulbs' colour, the lit bulbs bright.", "Luminose: i pannelli lampeggianti a frecce e a croce che chiudono le corsie si accendono di notte del colore delle loro lampadine, quelle accese brillanti."},   // arrowglow
+    {"As by day: they stay as dark as the road around them until headlights reach them.", "Come di giorno: restano scuri come la strada intorno finché non li raggiungono i fari."},   // arrowglow
     {"WEATHER", "METEO"},   // weather
     {"Dry", "Asciutto"},   // weather
     {"Rain", "Pioggia"},   // weather
@@ -6344,6 +6776,8 @@ inline constexpr Entry kIT[] = {   // Italian
     {"LAUNCHER", "LAUNCHER"},   // settingsui
     {"TEST", "TEST"},   // settingsui
     {"Left stick", "Levetta sinistra"},   // settingsui
+    {"dead zone {}", "zona morta {}"},   // deadzone (the launcher's Controllers > TEST)
+    {"Steering while driving", "Sterzo in gara"},   // deadzone (the launcher's Controllers > TEST)
     {"built {}", "compilato il {}"},   // settingsui
     {"Burnout 3 native port, a test build", "port nativo di Burnout 3, una versione di prova"},   // settingsui
     {"{} preset", "preset {}"},   // settingsui
@@ -6684,14 +7118,118 @@ inline constexpr Entry kIT[] = {   // Italian
     {"On: SINGLE EVENT's SELECT CAR has the TRAFFIC and TRAFFIC SPECIAL series: drive a car, bus or tuk-tuk from the traffic.", "Sì: SELECT CAR di SINGLE EVENT ha le serie TRAFFIC e TRAFFIC SPECIAL: guida un'auto, un autobus o un tuk-tuk del traffico."},
     {"On: the car mods in your custom cars folder, as the CUSTOM series.", "Sì: le auto modificate nella tua cartella delle auto personali, come serie CUSTOM."},
     {"On: the prototype cars the launcher imported, as the BETA series.", "Sì: le auto prototipo importate dal launcher, come serie BETA."},
+    {"EXTRA CARS IN WORLD TOUR", "AUTO EXTRA NEL WORLD TOUR"},   // wtextra
+    {"On: the CUSTOM and BETA cars in World Tour too, each among the cars of its donor's class, always available.", "Sì: le auto CUSTOM e BETA anche nel World Tour, ognuna tra le auto della classe della sua donatrice, sempre disponibili."},
+    {"Your World Tour progress counts; best times and records are kept apart.", "I tuoi progressi nel World Tour contano; i tempi migliori e i record restano a parte."},
     {"On: YOUR GARAGE opens the game's leftover car viewer.", "Sì: YOUR GARAGE apre il visore auto rimasto nel gioco."},
     {"On: a race never pauses itself.", "Sì: una gara non va mai in pausa da sola."},
     {"Off: as in the game, it pauses after 5 minutes without input.", "Disattivo: come nel gioco, va in pausa dopo 5 minuti senza comandi."},
     {"On: an event goes on until it ends the normal way; one kept going past the game's limit keeps no records.", "Sì: un evento continua finché finisce normalmente; uno prolungato oltre il limite del gioco non tiene record."},
     {"Off: as in the game, an event still running after 25 to 40 minutes is ended for every car.", "Disattivo: come nel gioco, un evento ancora in corso dopo 25-40 minuti viene concluso per tutte le auto."},
+    {"No languages imported: {}.", "Nessuna lingua importata: {}."},   // langstatus
+    {"Imported: {}.", "Importate: {}."},   // langstatus
+    {"The disc also has the DJ's voice in {}: import it in the DJ VOICE rows below (optional).", "Il disco ha anche la voce del DJ in {}: importala nelle righe VOCE DEL DJ qui sotto (facoltativo)."},   // langstatus
+    {"And the race training videos in {} (TRAINING VIDEOS rows, optional).", "E i video di allenamento in {} (righe VIDEO DI ALLENAMENTO, facoltativo)."},   // langstatus
+    {"Choose the European disc again (IMPORT LANGUAGES) to import this.", "Scegli di nuovo il disco europeo (IMPORTA LINGUE) per importarlo."},   // langstatus
+    {"Not imported: {} MB of free space needed, {} MB free.", "Non importato: servono {} MB di spazio libero, {} MB liberi."},   // langstatus
+    {"Imported: the DJ in {} (in {} s).", "Importato: il DJ in {} (in {} s)."},   // langstatus
+    {"With LANGUAGE {} and VOICES Language, the DJ speaks it from the next start.", "Con LINGUA {} e VOCI Lingua, il DJ la parla dal prossimo avvio."},   // langstatus
+    {"Imported: the race training videos in {} (in {} s), from the next start.", "Importati: i video di allenamento in {} (in {} s), dal prossimo avvio."},   // langstatus
+    {"Import cancelled: nothing was kept.", "Importazione annullata: non è stato tenuto nulla."},   // langstatus
+    {"Not imported: {}.", "Non importato: {}."},   // langstatus
+    {"Removed: the DJ in {}.", "Rimosso: il DJ in {}."},   // langstatus
+    {"Removed: the race training videos in {}.", "Rimossi: i video di allenamento in {}."},   // langstatus
+    {"Not removed: {}.", "Non rimosso: {}."},   // langstatus
+    {"Another import is under way: wait for it, or cancel it first.", "È in corso un'altra importazione: attendila o annullala prima."},   // langstatus
+    {"Remove the DJ in {}?", "Rimuovere il DJ in {}?"},   // langstatus
+    {"Remove the training videos in {}?", "Rimuovere i video di allenamento in {}?"},   // langstatus
+    {"Their files are deleted from this PC ({} MB).", "I loro file vengono eliminati da questo PC ({} MB)."},   // langstatus
+    {"The game's text in {} stays; the DJ is then English.", "Il testo del gioco in {} resta; il DJ è poi in inglese."},   // langstatus
+    {"The game's text in {} stays; the training then shows the English pictures.", "Il testo del gioco in {} resta; l'allenamento mostra poi le immagini inglesi."},   // langstatus
+    {"You can import them again from the disc.", "Puoi importarli di nuovo dal disco."},   // langstatus
+    {"Set up", "Configura"},   // carsetup
+    {"Set up all", "Configura tutte"},   // carsetup
+    {"Set up this car?", "Configurare questa auto?"},   // carsetup
+    {"Set up these cars?", "Configurare queste auto?"},   // carsetup
+    {"Set up: {}", "Configurate: {}"},   // carsetup
+    {"Makes it a CUSTOM car: the game's car closest to it (by its engine sound and body) is chosen as the car it replaces, after a question, and written in a car.ini in its folder.", "Lo rende un'auto della serie PERSONALIZZATE: l'auto del gioco più simile (per suono del motore e carrozzeria) viene scelta, dopo una domanda, come l'auto che sostituisce e scritta in un car.ini nella sua cartella."},   // carsetup
+    {"Choose the game's own data first (above): the car it replaces is chosen from your disc's cars.", "Scegli prima i dati del gioco (sopra): l'auto sostituita viene scelta tra quelle del tuo disco."},   // carsetup
+    {"Sets up every car file listed above without a car.ini, each with the game's car closest to it (after a question).", "Configura ogni file d'auto senza car.ini elencato sopra, ognuno con l'auto del gioco più simile (dopo una domanda)."},   // carsetup
+    {"These car files cannot be read.", "Questi file d'auto non possono essere letti."},   // carsetup
+    {"Each races in the CUSTOM series with the handling and engine sound of the game's car closest to it (by its engine sound and body), as the car it replaces. A car.ini saying so is written in its folder; if it was made to replace another car, change its donor line. Races with it keep their results apart from your records.", "Ognuna corre nella serie PERSONALIZZATE con la guida e il suono del motore dell'auto del gioco più simile (per suono del motore e carrozzeria), come l'auto che sostituisce. Un car.ini che lo indica viene scritto nella sua cartella; se è stata fatta per sostituire un'altra auto, cambia la sua riga donor. Le gare con essa tengono i risultati separati dai tuoi record."},   // carsetup
+    {"no car.ini saying which car it replaces (its handling and engine sound): Set up chooses one, or name it after that car in a class folder (COMP/CAR7.BGV)", "nessun car.ini indica quale auto sostituisce (guida e suono del motore): Configura ne sceglie una, oppure chiamalo come quell'auto in una cartella di classe (COMP/CAR7.BGV)"},   // carsetup
+    {"the file is not there any more", "il file non c'è più"},   // carsetup
+    {"a folder for it cannot be made", "non si può creare una cartella per esso"},   // carsetup
+    {"it cannot be moved into a folder of its own", "non può essere spostato in una cartella propria"},   // carsetup
+    {"its folder has a car.ini already", "la sua cartella ha già un car.ini"},   // carsetup
+    {"its car.ini cannot be written", "il suo car.ini non può essere scritto"},   // carsetup
 };
 
 inline constexpr Entry kSP[] = {   // Spanish
+    // getmods: the GET MODS page
+    {"A mod is being downloaded and installed: wait for it to finish (or cancel it).", "Se está descargando e instalando un mod: espera a que termine (o cancélalo)."},
+    {"Get Mods", "Conseguir mods"},
+    {"Mods from the port's list, checked by its maintainer: download and install them here.", "Mods de la lista del port, revisados por su responsable: descárgalos e instálalos aquí."},
+    {"Asking GitHub for the current list...", "Pidiendo la lista actual a GitHub..."},
+    {"The current list, from the port's GitHub page: {} mods.", "La lista actual, de la página de GitHub del port: {} mods."},
+    {"Online list off: the list that came with this version ({} mods).", "Lista en línea desactivada: la lista incluida en esta versión ({} mods)."},
+    {"Couldn't get the current list ({}): the one that came with this version is shown.", "No se pudo obtener la lista actual ({}): se muestra la incluida en esta versión."},
+    {"Mods listed: {}.", "Mods en la lista: {}."},
+    {"Each mod here was checked by the port's maintainer at the version shown.", "Cada mod de aquí lo revisó el responsable del port en la versión indicada."},
+    {"Its download must match that check (its SHA-256) before it is unpacked; a file that differs is refused and nothing is written.", "Su descarga debe coincidir con esa revisión (su SHA-256) antes de descomprimirse; un archivo distinto se rechaza y no se escribe nada."},
+    {"Downloading {}...", "Descargando {}..."},
+    {"Mod list", "Lista de mods"},
+    {"List", "Lista"},
+    {"Checked", "Revisado"},
+    {"In progress", "En curso"},
+    {"Refresh", "Recargar"},
+    {"Online list: On", "Lista en línea: Activado"},
+    {"Online list: Off", "Lista en línea: Desactivado"},
+    {"Install from file...", "Instalar desde archivo..."},
+    {"Update", "Actualizar"},
+    {"Up to date", "Al día"},
+    {"Open page", "Abrir página"},
+    {"Asks GitHub for the port's current mod list again.", "Vuelve a pedir a GitHub la lista actual de mods del port."},
+    {"On: opening this page asks GitHub for the port's current mod list (nothing else is sent).", "Activado: abrir esta página pide a GitHub la lista actual de mods del port (no se envía nada más)."},
+    {"Off: no request; the list that came with this version is shown.", "Desactivado: ninguna petición; se muestra la lista incluida en esta versión."},
+    {"Installs a mod from a .b3mod or .zip file you have, checked and unpacked as Add mod does.", "Instala un mod desde un archivo .b3mod o .zip que tengas, revisado y descomprimido como hace Añadir mod."},
+    {"A file from elsewhere has no SHA-256 in the list to be checked against: install files only from people you trust.", "Un archivo de otro sitio no tiene un SHA-256 en la lista con el que comprobarlo: instala solo archivos de gente de confianza."},
+    {"DOWNLOADING", "DESCARGANDO"},
+    {"INSTALLED", "INSTALADO"},
+    {"UPDATE", "ACTUALIZACIÓN"},
+    {"NOT FOR THIS SYSTEM", "NO PARA ESTE SISTEMA"},
+    {"NOT INSTALLED", "NO INSTALADO"},
+    {"Contains code: runs as a program on your PC.", "Contiene código: se ejecuta como un programa en tu PC."},
+    {"You are asked before it is installed, and again before it first runs.", "Se te pregunta antes de instalarlo, y otra vez antes de que se ejecute por primera vez."},
+    {"A Lua script: it runs inside the game and can only do what the script API offers.", "Un script Lua: se ejecuta dentro del juego y solo puede hacer lo que ofrece la API de scripts."},
+    {"Data only: files the game reads instead of the disc's.", "Solo datos: archivos que el juego lee en lugar de los del disco."},
+    {"Nothing in it runs.", "Nada en él se ejecuta."},
+    {"Installed: version {}.", "Instalado: versión {}."},
+    {"No download for this system in the list: see its page.", "No hay descarga para este sistema en la lista: mira su página."},
+    {"Nothing is installed.", "No se instala nada."},
+    {"Downloads the listed version, checks it and replaces the installed one; its place in the list and its on / off switch stay.", "Descarga la versión de la lista, la revisa y sustituye la instalada; su lugar en la lista y su estado activado / desactivado se mantienen."},
+    {"This version (or a newer one) is in the mods folder: the Mods page turns it on.", "Esta versión (o una más reciente) está en la carpeta de mods: la página Mods lo activa."},
+    {"The list has no download of this mod for this system.", "La lista no tiene descarga de este mod para este sistema."},
+    {"Downloads it from GitHub, checks it against the list and installs it into the mods folder.", "Lo descarga de GitHub, lo revisa con la lista y lo instala en la carpeta de mods."},
+    {"New mods are off: turn it on on the Mods page.", "Los mods nuevos están desactivados: actívalo en la página Mods."},
+    {"Opens the mod's page ({}) in your browser: its readme, its source and how to reach its author.", "Abre la página del mod ({}) en tu navegador: su readme, su código fuente y cómo contactar con su autor."},
+    {"No mods in the list.", "No hay mods en la lista."},
+    {"The list is the port's own (mods/catalogue.ini in its source); only its maintainer adds mods to it.", "La lista es del port (mods/catalogue.ini en su código fuente); solo su responsable añade mods."},
+    {"How to get a mod listed: docs/modding in the port's source.", "Cómo conseguir que un mod entre en la lista: docs/modding en el código fuente del port."},
+    {"Install a mod that contains code?", "¿Instalar un mod que contiene código?"},
+    {"{} runs its own code on your PC.", "{} ejecuta su propio código en tu PC."},
+    {"The download is checked against the port's mod list (its SHA-256) before it is unpacked.", "La descarga se comprueba con la lista de mods del port (su SHA-256) antes de descomprimirse."},
+    {"It is installed off; when you turn it on, you are asked once more whether to allow its code.", "Se instala desactivado; cuando lo actives, se te preguntará otra vez si permites su código."},
+    {"Mod not installed", "Mod no instalado"},
+    {"Download cancelled: nothing was installed.", "Descarga cancelada: no se ha instalado nada."},
+    {"Not installed: {}", "No instalado: {}"},
+    {"Installed {}.", "{} instalado."},
+    {"Updated {}.", "{} actualizado."},
+    {"It is off: turn it on on the Mods page.", "Está desactivado: actívalo en la página Mods."},
+    // issue #24 (HUD FILTER)
+    {"HUD FILTER", "FILTRO DEL HUD"},
+    {"Sharp keeps the HUD's text and icons crisp at any window size.", "Nítido mantiene nítidos el texto y los iconos del HUD con cualquier tamaño de ventana."},
+    {"Game scales them up smoothly, as the PS2 does.", "Juego los amplía con suavidad, como la PS2."},
     {"HD TEXTURE MEMORY", "MEMORIA DE TEXTURAS HD"},   // texpack: HD TEXTURE MEMORY
     {"Full quality", "Calidad completa"},   // texpack: HD TEXTURE MEMORY
     {"Compressed", "Comprimidas"},   // texpack: HD TEXTURE MEMORY
@@ -6706,20 +7244,46 @@ inline constexpr Entry kSP[] = {   // Spanish
     {"Original: the PS2's own output, which crackles when it clips.", "Original: la salida de la propia PS2, que cruje cuando satura."},   // audioq
     {"Revenge", "Revenge"},   // trafficcheck (the game's name)
     {"TRAFFIC CHECK (2 PLAYERS)", "EMBESTIR TRÁFICO (2 JUGADORES)"},   // trafficcheck
+    {"TRAFFIC IN WORLD TOUR", "TRÁFICO EN EL WORLD TOUR"},   // wttraffic
+    {"TRAFFIC CHECK IN WORLD TOUR", "EMBESTIR TRÁFICO EN EL WORLD TOUR"},
+    {"WORLD TOUR", "WORLD TOUR"},
+    {"Light", "Ligero"},
+    {"Normal", "Normal"},
+    {"Busy", "Abundante"},
+    {"Heavy", "Denso"},
+    {"World Tour's race events with this much traffic, as SELECT OPTIONS' TRAFFIC row.", "Las pruebas de carrera del World Tour con este tráfico, como la fila TRAFFIC de SELECT OPTIONS."},
+    {"Normal: the game's.", "Normal: el del juego."},
+    {"Not in Crash events or events that give you a car.", "No en las pruebas Crash ni en las que te dan un coche."},
+    {"Your World Tour progress and records count as usual.", "Tu progreso y tus récords en el World Tour cuentan como siempre."},
+    {"PROGRESS", "PROGRESO"},   // extrascount
+    {"EXTRAS COUNT FOR PROGRESS", "LOS EXTRAS CUENTAN PARA EL PROGRESO"},
+    {"On: races with these extras on count like the game's own: your totals, unlocks and records, with your ghosts and best times in the usual folders.", "Activado: las carreras con estos extras cuentan como las del juego: tus totales, desbloqueos y récords, con tus fantasmas y mejores tiempos en las carpetas habituales."},
+    {"The PARTY MODES and installed mods that change gameplay count too.", "También cuentan los MODOS FIESTA y los mods instalados que cambian el juego."},
+    {"A race in a custom, BETA or traffic car still keeps its records apart.", "Una carrera con un coche personalizado, BETA o del tráfico sigue guardando sus récords aparte."},
+    {"Off: such races are kept apart.", "Desactivado: esas carreras se guardan aparte."},
+    {"World Tour's race events with traffic checking, as SELECT OPTIONS' TRAFFIC CHECK row.", "Las pruebas de carrera del World Tour con embestir el tráfico, como la fila TRAFFIC CHECK de SELECT OPTIONS."},
     {"Extreme", "Extremo"},   // trafficcheck
-    {"Two-player races: ram a car, van or lorry going your way and it is launched ahead instead of wrecking you, for boost and a scored chain, as in Burnout Revenge.", "Carreras a dos jugadores: embiste un coche, una furgoneta o un camión que vaya en tu sentido y saldrá despedido hacia delante en lugar de hacerte chocar, a cambio de turbo y una serie puntuada, como en Burnout Revenge."},   // trafficcheck
-    {"A car you check that hits your rival takes them out for you.", "Un coche embestido que golpea a tu rival lo elimina por ti."},   // trafficcheck
-    {"Revenge: oncoming traffic, buses and big rigs still crash you.", "Revenge: el tráfico en sentido contrario, los autobuses y los tráileres te siguen haciendo chocar."},   // trafficcheck
+    {"Two-player races: ram a car, van or lorry going your way and it is launched ahead instead of wrecking you, for boost and a scored chain, as in Burnout Revenge.", "Carreras a dos jugadores: un coche, furgoneta o camión embestido en tu sentido sale despedido hacia delante sin hacerte chocar (turbo y serie puntuada), como en Burnout Revenge."},   // trafficcheck
+    {"A car you check that hits your rival takes them out for you.", "Un coche embestido que golpea a tu rival lo elimina."},   // trafficcheck
+    {"Revenge: oncoming traffic, buses and big rigs still crash you.", "Revenge: tráfico en sentido contrario, autobuses y tráileres aún te hacen chocar."},   // trafficcheck
     {"Extreme: they are shoved aside too.", "Extremo: también salen despedidos."},   // trafficcheck
-    {"Single races have their own TRAFFIC CHECK row on SELECT OPTIONS.", "Las carreras individuales tienen su propia fila EMBESTIR TRÁFICO en SELECT OPTIONS."},   // trafficcheck
+    {"Single races have their own TRAFFIC CHECK row on SELECT OPTIONS.", "Las carreras individuales tienen su fila EMBESTIR TRÁFICO en SELECT OPTIONS."},   // trafficcheck
     {"ORBIT STYLE", "ESTILO ORBITAL"},   // orbitcam2
     {"Look", "Mirada"},   // orbitcam2
     {"Swing", "Giro"},   // orbitcam2
     {"Look: the view turns to where you point the stick (down looks behind), as in Burnout Revenge.", "Mirada: la vista gira hacia donde apuntas el stick (abajo mira atrás), como en Burnout Revenge."},   // orbitcam2
     {"Swing: the stick turns the view round while you hold it, and up or down raises or lowers it.", "Giro: el stick gira la vista mientras lo mantienes, y arriba o abajo la sube o la baja."},   // orbitcam2
+    {"ORBIT RETURN", "RETORNO ORBITAL"},   // gh36
+    {"Eased", "Suave"},   // gh36
+    {"Quick", "Rápido"},   // gh36
+    {"Instant", "Inmediato"},   // gh36
+    {"Eased: the view stays a moment after you let go of the stick, then eases back behind the car.", "Suave: la vista se queda un momento al soltar el stick y luego vuelve suavemente detrás del coche."},   // gh36
+    {"Quick: it swings straight back.", "Rápido: vuelve enseguida."},   // gh36
+    {"Instant: it is behind the car at once.", "Inmediato: está al instante detrás del coche."},   // gh36
     {"FINISH CAMERA", "CÁMARA DE META"},   // finishcam1
     {"Set pieces", "Secuencias"},   // finishcam1
-    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around the finish, 5 seconds each, from the game's own data.", "Tras cruzar la meta, la cámara recorre 12 secuencias de ángulos alrededor de la meta, 5 segundos cada una, con los datos del propio juego."},   // finishcam1
+    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around your car, 5 seconds each, from the game's own data.", "Tras cruzar la meta, la cámara recorre 12 secuencias de ángulos alrededor de tu coche, 5 segundos cada una, con los datos del propio juego."},   // finishcam1
+    {"With DRAW DISTANCE PS2 they stay around the finish line.", "Con DISTANCIA DE DIBUJADO PS2 se quedan alrededor de la meta."},   // finishfollow
     {"Game: the game's finish shot.", "Juego: el plano de meta del juego."},   // finishcam1
     {"CAMERA ROLL", "INCLINACIÓN DE CÁMARA"},   // camroll1
     {"Subtle", "Suave"},   // camroll1
@@ -6833,7 +7397,7 @@ inline constexpr Entry kSP[] = {   // Spanish
     {"CRASHBREAKER IN EVERY MODE", "CRASHBREAKER EN TODOS LOS MODOS"},   // gameopts
     {"Single races and two-player races on mirrored tracks: the world is drawn reversed left to right and the steering follows it, so left still steers left on the screen.", "Carreras individuales y a dos jugadores en circuitos en espejo: el mundo se muestra invertido de izquierda a derecha y la dirección lo sigue, así que izquierda sigue girando a la izquierda en la pantalla."},   // gameopts
     {"The HUD is not mirrored; the writing on signs is.", "El HUD no se invierte; la escritura de los carteles sí."},   // gameopts
-    {"These races keep their results apart from your records.", "Los resultados de estas carreras se guardan aparte de los récords."},   // gameopts
+    {"These races keep their results apart from your records.", "Estas carreras guardan sus resultados aparte de los récords."},   // gameopts
     {"Applies from the next race.", "Se aplica desde la próxima carrera."},   // gameopts
     {"After a crash in a single or two-player race, Time Attack or Road Rage, the CRASHBREAKER button blows your wreck up as in Crash mode, wrecking the traffic around it.", "Tras un choque en una carrera individual o a dos jugadores, en Contrarreloj o en Road Rage, el botón CRASHBREAKER hace explotar los restos del coche como en el modo Crash, destrozando el tráfico de alrededor."},   // gameopts
     {"VOICES", "VOCES"},   // 1.3.0 VOICES
@@ -7137,6 +7701,10 @@ inline constexpr Entry kSP[] = {   // Spanish
     {"On: a trigger set to accelerate or brake works gradually, like a pedal (light pressure, light throttle).", "Activado: un gatillo asignado a acelerar o frenar funciona de forma gradual, como un pedal (presión ligera, aceleración ligera)."},
     {"Both triggers together still powerslide.", "Pulsar ambos gatillos a la vez sigue provocando un derrape."},
     {"Off: a trigger acts as a button.", "Desactivado: un gatillo funciona como un botón."},
+    {"STICK DEAD ZONE", "ZONA MUERTA DEL STICK"},   // deadzone
+    {"How far a stick moves from the centre before the game sees it, on each axis.", "Cuánto se mueve un stick desde el centro antes de que el juego lo note, en cada eje."},   // deadzone
+    {"A smaller zone steers at smaller stick angles; past the zone the stick's travel still reaches full lock.", "Una zona más pequeña gira con el stick menos inclinado; más allá de la zona, el recorrido del stick sigue llegando al giro máximo."},   // deadzone
+    {"Changes the input the game gets; 24% is the original.", "Cambia la entrada que recibe el juego; 24 % es el original."},   // deadzone
     {"TIME ATTACK", "CONTRARRELOJ"},
     {"GHOST", "FANTASMA"},
     {"Best lap", "Mejor vuelta"},
@@ -8401,6 +8969,15 @@ inline constexpr Entry kSP[] = {   // Spanish
     {"P2 PAINT GREEN", "PINTURA J2 VERDE"},
     {"P2 PAINT BLUE", "PINTURA J2 AZUL"},
     {"P2 DECALS", "ADHESIVOS J2"},
+    {"RIVALS", "RIVALES"},   // gh35
+    {"RIVAL PAINT", "PINTURA RIVALES"},   // gh35
+    {"Schemes", "Diseños"},   // gh35
+    {"Schemes: the other racers' cars in liveries from a list of colour schemes, a different one for each.", "Diseños: los coches de los demás pilotos con decoraciones de una lista de combinaciones de colores, una distinta para cada uno."},   // gh35
+    {"On a track they get the same schemes every time.", "En un circuito reciben siempre los mismos diseños."},   // gh35
+    {"Game: the paint the game gives them.", "Juego: la pintura que les da el juego."},   // gh35
+    {"HEADLIGHT DAMAGE", "DAÑOS EN LOS FAROS"},   // gh37
+    {"On: your headlights flicker, then go out one by one, as your car's health falls.", "Activado: tus faros parpadean y luego se apagan uno a uno a medida que baja la salud de tu coche."},   // gh37
+    {"The game keeps a health in Road Rage (and in races a mod gives Road Rage's damage); elsewhere they stay whole.", "El juego lleva una salud en Road Rage (y en las carreras a las que un mod da los daños de Road Rage); en otros modos siguen intactos."},   // gh37
     {"The paint's finish on both players' cars.", "El acabado de la pintura en los coches de ambos jugadores."},
     {"Gloss: the game's.", "Brillo: el del juego."},
     {"Metallic: a stronger reflection in the paint's colour, with a sparkle of flakes in the light.", "Metalizado: un reflejo más fuerte del color de la pintura, con escamas que brillan con la luz."},
@@ -8471,6 +9048,19 @@ inline constexpr Entry kSP[] = {   // Spanish
     {"Glow: the light fittings in tunnels and underpasses glow, with small halos.", "Brillo: las luces de túneles y pasos inferiores brillan, con pequeños halos."},   // nightfix, xboxglow
     {"Xbox: their lit parts glow through the bloom, as on the Xbox.", "Xbox: sus partes encendidas brillan con el bloom, como en Xbox."},   // xboxglow
     {"Game: the original look.", "Juego: el aspecto original."},   // nightfix
+    {"ROAD ARROWS AT NIGHT", "FLECHAS DE CARRETERA DE NOCHE"},   // arrowglow
+    {"WINDOW LIGHT COLOUR", "COLOR DE LAS VENTANAS ILUMINADAS"},   // windowtint
+    {"As set", "Según ajuste"},   // windowtint
+    {"Warm", "Cálida"},   // windowtint
+    {"Neutral", "Neutra"},   // windowtint
+    {"Cool", "Fría"},   // windowtint
+    {"The colour of lit windows at night.", "El color de las ventanas iluminadas de noche."},   // windowtint
+    {"As set: each building's own, as the night lights give it.", "Según ajuste: el de cada edificio, como lo dan las luces nocturnas."},   // windowtint
+    {"Warm, Neutral or Cool: every lit window that colour.", "Cálida, Neutra o Fría: todas las ventanas iluminadas de ese color."},   // windowtint
+    {"Mixed: each window one of the three.", "Mezcla: cada ventana uno de los tres."},   // windowtint
+    {"As by day", "Como de día"},   // arrowglow
+    {"Glow: the flashing arrow and cross boards that close off lanes light up at night in their bulbs' colour, the lit bulbs bright.", "Brillo: los paneles intermitentes de flechas y cruces que cierran carriles se encienden de noche con el color de sus bombillas, las encendidas brillantes."},   // arrowglow
+    {"As by day: they stay as dark as the road around them until headlights reach them.", "Como de día: siguen tan oscuros como la carretera a su alrededor hasta que los alcanzan los faros."},   // arrowglow
     {"WEATHER", "CLIMA"},   // weather
     {"Dry", "Seco"},   // weather
     {"Rain", "Lluvia"},   // weather
@@ -8570,6 +9160,8 @@ inline constexpr Entry kSP[] = {   // Spanish
     {"LAUNCHER", "LANZADOR"},   // settingsui
     {"TEST", "PRUEBA"},   // settingsui
     {"Left stick", "Stick izquierdo"},   // settingsui
+    {"dead zone {}", "zona muerta {}"},   // deadzone (the launcher's Controllers > TEST)
+    {"Steering while driving", "Dirección al conducir"},   // deadzone (the launcher's Controllers > TEST)
     {"built {}", "compilado el {}"},   // settingsui
     {"Burnout 3 native port, a test build", "port nativo de Burnout 3, una versión de prueba"},   // settingsui
     {"{} preset", "perfil {}"},   // settingsui
@@ -8910,14 +9502,118 @@ inline constexpr Entry kSP[] = {   // Spanish
     {"On: SINGLE EVENT's SELECT CAR has the TRAFFIC and TRAFFIC SPECIAL series: drive a car, bus or tuk-tuk from the traffic.", "Activado: SELECT CAR de SINGLE EVENT tiene las series TRAFFIC y TRAFFIC SPECIAL: conduce un coche, un autobús o un tuk-tuk del tráfico."},
     {"On: the car mods in your custom cars folder, as the CUSTOM series.", "Activado: los coches modificados de tu carpeta de coches propios, como serie CUSTOM."},
     {"On: the prototype cars the launcher imported, as the BETA series.", "Activado: los coches prototipo que importó el lanzador, como serie BETA."},
+    {"EXTRA CARS IN WORLD TOUR", "COCHES EXTRA EN EL WORLD TOUR"},   // wtextra
+    {"On: the CUSTOM and BETA cars in World Tour too, each among the cars of its donor's class, always available.", "Activado: los coches CUSTOM y BETA también en el World Tour, cada uno entre los coches de la clase de su donante, siempre disponibles."},
+    {"Your World Tour progress counts; best times and records are kept apart.", "Tu progreso en el World Tour cuenta; los mejores tiempos y los récords se guardan aparte."},
     {"On: YOUR GARAGE opens the game's leftover car viewer.", "Activado: YOUR GARAGE abre el visor de coches que quedó en el juego."},
     {"On: a race never pauses itself.", "Activado: una carrera nunca se pausa sola."},
     {"Off: as in the game, it pauses after 5 minutes without input.", "Desactivado: como en el juego, se pausa tras 5 minutos sin acciones."},
     {"On: an event goes on until it ends the normal way; one kept going past the game's limit keeps no records.", "Activado: un evento sigue hasta que acaba de forma normal; uno que se alarga más allá del límite del juego no guarda récords."},
     {"Off: as in the game, an event still running after 25 to 40 minutes is ended for every car.", "Desactivado: como en el juego, un evento que sigue en curso tras 25 a 40 minutos termina para todos los coches."},
+    {"No languages imported: {}.", "No se ha importado ningún idioma: {}."},   // langstatus
+    {"Imported: {}.", "Importados: {}."},   // langstatus
+    {"The disc also has the DJ's voice in {}: import it in the DJ VOICE rows below (optional).", "El disco también tiene la voz del DJ en {}: impórtala en las filas VOZ DEL DJ de abajo (opcional)."},   // langstatus
+    {"And the race training videos in {} (TRAINING VIDEOS rows, optional).", "Y los vídeos de entrenamiento en {} (filas VÍDEOS DE ENTRENAMIENTO, opcional)."},   // langstatus
+    {"Choose the European disc again (IMPORT LANGUAGES) to import this.", "Vuelve a elegir el disco europeo (IMPORTAR IDIOMAS) para importarlo."},   // langstatus
+    {"Not imported: {} MB of free space needed, {} MB free.", "No importado: se necesitan {} MB de espacio libre, {} MB libres."},   // langstatus
+    {"Imported: the DJ in {} (in {} s).", "Importado: el DJ en {} (en {} s)."},   // langstatus
+    {"With LANGUAGE {} and VOICES Language, the DJ speaks it from the next start.", "Con IDIOMA {} y VOCES Idioma, el DJ lo habla desde el siguiente inicio."},   // langstatus
+    {"Imported: the race training videos in {} (in {} s), from the next start.", "Importados: los vídeos de entrenamiento en {} (en {} s), desde el siguiente inicio."},   // langstatus
+    {"Import cancelled: nothing was kept.", "Importación cancelada: no se ha guardado nada."},   // langstatus
+    {"Not imported: {}.", "No importado: {}."},   // langstatus
+    {"Removed: the DJ in {}.", "Quitado: el DJ en {}."},   // langstatus
+    {"Removed: the race training videos in {}.", "Quitados: los vídeos de entrenamiento en {}."},   // langstatus
+    {"Not removed: {}.", "No quitado: {}."},   // langstatus
+    {"Another import is under way: wait for it, or cancel it first.", "Hay otra importación en curso: espera a que termine o cancélala primero."},   // langstatus
+    {"Remove the DJ in {}?", "¿Quitar el DJ en {}?"},   // langstatus
+    {"Remove the training videos in {}?", "¿Quitar los vídeos de entrenamiento en {}?"},   // langstatus
+    {"Their files are deleted from this PC ({} MB).", "Sus archivos se borran de este PC ({} MB)."},   // langstatus
+    {"The game's text in {} stays; the DJ is then English.", "El texto del juego en {} se mantiene; el DJ será entonces en inglés."},   // langstatus
+    {"The game's text in {} stays; the training then shows the English pictures.", "El texto del juego en {} se mantiene; el entrenamiento mostrará entonces las imágenes en inglés."},   // langstatus
+    {"You can import them again from the disc.", "Puedes importarlos de nuevo desde el disco."},   // langstatus
+    {"Set up", "Configurar"},   // carsetup
+    {"Set up all", "Configurar todos"},   // carsetup
+    {"Set up this car?", "¿Configurar este coche?"},   // carsetup
+    {"Set up these cars?", "¿Configurar estos coches?"},   // carsetup
+    {"Set up: {}", "Configurados: {}"},   // carsetup
+    {"Makes it a CUSTOM car: the game's car closest to it (by its engine sound and body) is chosen as the car it replaces, after a question, and written in a car.ini in its folder.", "Lo convierte en un coche de la serie PERSONALIZADOS: el coche del juego más parecido (por el sonido del motor y la carrocería) se elige, tras una pregunta, como el coche al que sustituye y se escribe en un car.ini en su carpeta."},   // carsetup
+    {"Choose the game's own data first (above): the car it replaces is chosen from your disc's cars.", "Elige primero los datos del juego (arriba): el coche sustituido se elige entre los de tu disco."},   // carsetup
+    {"Sets up every car file listed above without a car.ini, each with the game's car closest to it (after a question).", "Configura cada archivo de coche sin car.ini de la lista de arriba, cada uno con el coche del juego más parecido (tras una pregunta)."},   // carsetup
+    {"These car files cannot be read.", "Estos archivos de coche no se pueden leer."},   // carsetup
+    {"Each races in the CUSTOM series with the handling and engine sound of the game's car closest to it (by its engine sound and body), as the car it replaces. A car.ini saying so is written in its folder; if it was made to replace another car, change its donor line. Races with it keep their results apart from your records.", "Cada uno corre en la serie PERSONALIZADOS con el manejo y el sonido de motor del coche del juego más parecido (por el sonido del motor y la carrocería), como el coche al que sustituye. En su carpeta se escribe un car.ini que lo indica; si se hizo para sustituir a otro coche, cambia su línea donor. Las carreras con él guardan sus resultados aparte de tus récords."},   // carsetup
+    {"no car.ini saying which car it replaces (its handling and engine sound): Set up chooses one, or name it after that car in a class folder (COMP/CAR7.BGV)", "ningún car.ini dice a qué coche sustituye (manejo y sonido de motor): Configurar elige uno, o ponle el nombre de ese coche en una carpeta de clase (COMP/CAR7.BGV)"},   // carsetup
+    {"the file is not there any more", "el archivo ya no está"},   // carsetup
+    {"a folder for it cannot be made", "no se puede crear una carpeta para él"},   // carsetup
+    {"it cannot be moved into a folder of its own", "no se puede mover a una carpeta propia"},   // carsetup
+    {"its folder has a car.ini already", "su carpeta ya tiene un car.ini"},   // carsetup
+    {"its car.ini cannot be written", "no se puede escribir su car.ini"},   // carsetup
 };
 
 inline constexpr Entry kDU[] = {   // Dutch
+    // getmods: the GET MODS page
+    {"A mod is being downloaded and installed: wait for it to finish (or cancel it).", "Er wordt een mod gedownload en geïnstalleerd: wacht tot dat klaar is (of annuleer het)."},
+    {"Get Mods", "Mods ophalen"},
+    {"Mods from the port's list, checked by its maintainer: download and install them here.", "Mods uit de lijst van de port, gecontroleerd door de beheerder: download en installeer ze hier."},
+    {"Asking GitHub for the current list...", "Huidige lijst opvragen bij GitHub..."},
+    {"The current list, from the port's GitHub page: {} mods.", "De huidige lijst, van de GitHub-pagina van de port: {} mods."},
+    {"Online list off: the list that came with this version ({} mods).", "Online lijst uit: de lijst die bij deze versie hoort ({} mods)."},
+    {"Couldn't get the current list ({}): the one that came with this version is shown.", "Kon de huidige lijst niet ophalen ({}): de lijst van deze versie wordt getoond."},
+    {"Mods listed: {}.", "Mods in de lijst: {}."},
+    {"Each mod here was checked by the port's maintainer at the version shown.", "Elke mod hier is door de beheerder van de port gecontroleerd in de getoonde versie."},
+    {"Its download must match that check (its SHA-256) before it is unpacked; a file that differs is refused and nothing is written.", "De download moet vóór het uitpakken overeenkomen met die controle (de SHA-256); een afwijkend bestand wordt geweigerd en er wordt niets geschreven."},
+    {"Downloading {}...", "{} downloaden..."},
+    {"Mod list", "Modlijst"},
+    {"List", "Lijst"},
+    {"Checked", "Gecontroleerd"},
+    {"In progress", "Bezig"},
+    {"Refresh", "Vernieuwen"},
+    {"Online list: On", "Online lijst: Aan"},
+    {"Online list: Off", "Online lijst: Uit"},
+    {"Install from file...", "Installeren uit bestand..."},
+    {"Update", "Bijwerken"},
+    {"Up to date", "Bijgewerkt"},
+    {"Open page", "Pagina openen"},
+    {"Asks GitHub for the port's current mod list again.", "Vraagt GitHub opnieuw om de huidige modlijst van de port."},
+    {"On: opening this page asks GitHub for the port's current mod list (nothing else is sent).", "Aan: bij het openen van deze pagina wordt GitHub om de huidige modlijst van de port gevraagd (er wordt niets anders verzonden)."},
+    {"Off: no request; the list that came with this version is shown.", "Uit: geen verzoek; de lijst van deze versie wordt getoond."},
+    {"Installs a mod from a .b3mod or .zip file you have, checked and unpacked as Add mod does.", "Installeert een mod uit een .b3mod- of .zip-bestand dat je hebt, gecontroleerd en uitgepakt zoals Mod toevoegen doet."},
+    {"A file from elsewhere has no SHA-256 in the list to be checked against: install files only from people you trust.", "Een bestand van elders heeft geen SHA-256 in de lijst om tegen te controleren: installeer alleen bestanden van mensen die je vertrouwt."},
+    {"DOWNLOADING", "DOWNLOADEN"},
+    {"INSTALLED", "GEÏNSTALLEERD"},
+    {"UPDATE", "UPDATE"},
+    {"NOT FOR THIS SYSTEM", "NIET VOOR DIT SYSTEEM"},
+    {"NOT INSTALLED", "NIET GEÏNSTALLEERD"},
+    {"Contains code: runs as a program on your PC.", "Bevat code: draait als programma op je pc."},
+    {"You are asked before it is installed, and again before it first runs.", "Je wordt gevraagd voordat hij wordt geïnstalleerd, en opnieuw voordat hij voor het eerst draait."},
+    {"A Lua script: it runs inside the game and can only do what the script API offers.", "Een Lua-script: het draait in het spel en kan alleen wat de script-API biedt."},
+    {"Data only: files the game reads instead of the disc's.", "Alleen data: bestanden die het spel leest in plaats van die van de disc."},
+    {"Nothing in it runs.", "Er draait niets van."},
+    {"Installed: version {}.", "Geïnstalleerd: versie {}."},
+    {"No download for this system in the list: see its page.", "Geen download voor dit systeem in de lijst: zie de pagina."},
+    {"Nothing is installed.", "Er wordt niets geïnstalleerd."},
+    {"Downloads the listed version, checks it and replaces the installed one; its place in the list and its on / off switch stay.", "Downloadt de versie uit de lijst, controleert die en vervangt de geïnstalleerde; de plaats in de lijst en de aan / uit-stand blijven."},
+    {"This version (or a newer one) is in the mods folder: the Mods page turns it on.", "Deze versie (of een nieuwere) staat in de modmap: de pagina Mods zet hem aan."},
+    {"The list has no download of this mod for this system.", "De lijst heeft geen download van deze mod voor dit systeem."},
+    {"Downloads it from GitHub, checks it against the list and installs it into the mods folder.", "Downloadt hem van GitHub, controleert hem met de lijst en installeert hem in de modmap."},
+    {"New mods are off: turn it on on the Mods page.", "Nieuwe mods staan uit: zet hem aan op de pagina Mods."},
+    {"Opens the mod's page ({}) in your browser: its readme, its source and how to reach its author.", "Opent de pagina van de mod ({}) in je browser: de readme, de broncode en hoe je de maker bereikt."},
+    {"No mods in the list.", "Geen mods in de lijst."},
+    {"The list is the port's own (mods/catalogue.ini in its source); only its maintainer adds mods to it.", "De lijst is van de port zelf (mods/catalogue.ini in de broncode); alleen de beheerder voegt er mods aan toe."},
+    {"How to get a mod listed: docs/modding in the port's source.", "Hoe een mod in de lijst komt: docs/modding in de broncode van de port."},
+    {"Install a mod that contains code?", "Een mod met code installeren?"},
+    {"{} runs its own code on your PC.", "{} voert eigen code uit op je pc."},
+    {"The download is checked against the port's mod list (its SHA-256) before it is unpacked.", "De download wordt vóór het uitpakken gecontroleerd met de modlijst van de port (de SHA-256)."},
+    {"It is installed off; when you turn it on, you are asked once more whether to allow its code.", "Hij wordt uitgeschakeld geïnstalleerd; als je hem aanzet, wordt nog een keer gevraagd of zijn code mag draaien."},
+    {"Mod not installed", "Mod niet geïnstalleerd"},
+    {"Download cancelled: nothing was installed.", "Download geannuleerd: er is niets geïnstalleerd."},
+    {"Not installed: {}", "Niet geïnstalleerd: {}"},
+    {"Installed {}.", "{} geïnstalleerd."},
+    {"Updated {}.", "{} bijgewerkt."},
+    {"It is off: turn it on on the Mods page.", "Hij staat uit: zet hem aan op de pagina Mods."},
+    // issue #24 (HUD FILTER)
+    {"HUD FILTER", "HUD-FILTER"},
+    {"Sharp keeps the HUD's text and icons crisp at any window size.", "Scherp houdt tekst en pictogrammen van de HUD scherp bij elke venstergrootte."},
+    {"Game scales them up smoothly, as the PS2 does.", "Spel vergroot ze zacht, zoals de PS2."},
     {"HD TEXTURE MEMORY", "HD-TEXTUURGEHEUGEN"},   // texpack: HD TEXTURE MEMORY
     {"Full quality", "Volle kwaliteit"},   // texpack: HD TEXTURE MEMORY
     {"Compressed", "Gecomprimeerd"},   // texpack: HD TEXTURE MEMORY
@@ -8932,20 +9628,46 @@ inline constexpr Entry kDU[] = {   // Dutch
     {"Original: the PS2's own output, which crackles when it clips.", "Origineel: de uitvoer van de PS2 zelf, die kraakt als hij clipt."},   // audioq
     {"Revenge", "Revenge"},   // trafficcheck (the game's name)
     {"TRAFFIC CHECK (2 PLAYERS)", "VERKEER RAMMEN (2 SPELERS)"},   // trafficcheck
+    {"TRAFFIC IN WORLD TOUR", "VERKEER IN WORLD TOUR"},   // wttraffic
+    {"TRAFFIC CHECK IN WORLD TOUR", "VERKEER RAMMEN IN WORLD TOUR"},
+    {"WORLD TOUR", "WORLD TOUR"},
+    {"Light", "Licht"},
+    {"Normal", "Normaal"},
+    {"Busy", "Veel"},
+    {"Heavy", "Druk"},
+    {"World Tour's race events with this much traffic, as SELECT OPTIONS' TRAFFIC row.", "De race-evenementen van de World Tour met zoveel verkeer, zoals de rij TRAFFIC van SELECT OPTIONS."},
+    {"Normal: the game's.", "Normaal: dat van het spel."},
+    {"Not in Crash events or events that give you a car.", "Niet in Crash-evenementen of evenementen die je een auto geven."},
+    {"Your World Tour progress and records count as usual.", "Je voortgang en records in de World Tour tellen zoals altijd."},
+    {"PROGRESS", "VOORTGANG"},   // extrascount
+    {"EXTRAS COUNT FOR PROGRESS", "EXTRA'S TELLEN MEE VOOR VOORTGANG"},
+    {"On: races with these extras on count like the game's own: your totals, unlocks and records, with your ghosts and best times in the usual folders.", "Aan: races met deze extra's tellen mee zoals die van het spel: je totalen, vrijgespeelde items en records, met je geesten en beste tijden in de gewone mappen."},
+    {"The PARTY MODES and installed mods that change gameplay count too.", "De PARTYMODI en geïnstalleerde mods die het spel veranderen tellen ook mee."},
+    {"A race in a custom, BETA or traffic car still keeps its records apart.", "Een race in een eigen, BETA- of verkeersauto houdt zijn records nog steeds apart."},
+    {"Off: such races are kept apart.", "Uit: zulke races worden apart gehouden."},
+    {"World Tour's race events with traffic checking, as SELECT OPTIONS' TRAFFIC CHECK row.", "De race-evenementen van de World Tour met verkeer rammen, zoals de rij TRAFFIC CHECK van SELECT OPTIONS."},
     {"Extreme", "Extreem"},   // trafficcheck
-    {"Two-player races: ram a car, van or lorry going your way and it is launched ahead instead of wrecking you, for boost and a scored chain, as in Burnout Revenge.", "Races met twee spelers: ram je een auto, bestelbus of vrachtwagen die jouw kant op rijdt, dan wordt die vooruit geschoten in plaats van dat jij crasht, voor boost en een gescoorde reeks, zoals in Burnout Revenge."},   // trafficcheck
+    {"Two-player races: ram a car, van or lorry going your way and it is launched ahead instead of wrecking you, for boost and a scored chain, as in Burnout Revenge.", "Races met twee spelers: een auto, bestelbus of vrachtwagen die je in je rijrichting ramt, schiet vooruit in plaats van dat jij crasht (boost en een gescoorde reeks), zoals in Burnout Revenge."},   // trafficcheck
     {"A car you check that hits your rival takes them out for you.", "Een geramde auto die je rivaal raakt, schakelt die voor jou uit."},   // trafficcheck
-    {"Revenge: oncoming traffic, buses and big rigs still crash you.", "Revenge: tegenliggers, bussen en trekkers met oplegger laten je nog steeds crashen."},   // trafficcheck
+    {"Revenge: oncoming traffic, buses and big rigs still crash you.", "Revenge: tegenliggers, bussen en opleggers laten je nog steeds crashen."},   // trafficcheck
     {"Extreme: they are shoved aside too.", "Extreem: ook die worden weggeduwd."},   // trafficcheck
-    {"Single races have their own TRAFFIC CHECK row on SELECT OPTIONS.", "Losse races hebben hun eigen regel VERKEER RAMMEN in SELECT OPTIONS."},   // trafficcheck
+    {"Single races have their own TRAFFIC CHECK row on SELECT OPTIONS.", "Losse races hebben de regel VERKEER RAMMEN in SELECT OPTIONS."},   // trafficcheck
     {"ORBIT STYLE", "ORBITSTIJL"},   // orbitcam2
     {"Look", "Kijken"},   // orbitcam2
     {"Swing", "Zwaaien"},   // orbitcam2
     {"Look: the view turns to where you point the stick (down looks behind), as in Burnout Revenge.", "Kijken: het beeld draait naar waar je de stick op richt (omlaag kijkt achter), zoals in Burnout Revenge."},   // orbitcam2
     {"Swing: the stick turns the view round while you hold it, and up or down raises or lowers it.", "Zwaaien: de stick draait het beeld zolang je hem vasthoudt, en omhoog of omlaag zet het hoger of lager."},   // orbitcam2
+    {"ORBIT RETURN", "ORBITTERUGKEER"},   // gh36
+    {"Eased", "Zacht"},   // gh36
+    {"Quick", "Snel"},   // gh36
+    {"Instant", "Direct"},   // gh36
+    {"Eased: the view stays a moment after you let go of the stick, then eases back behind the car.", "Zacht: het beeld blijft even staan als je de stick loslaat en glijdt dan terug achter de auto."},   // gh36
+    {"Quick: it swings straight back.", "Snel: het draait meteen terug."},   // gh36
+    {"Instant: it is behind the car at once.", "Direct: het staat meteen achter de auto."},   // gh36
     {"FINISH CAMERA", "FINISHCAMERA"},   // finishcam1
     {"Set pieces", "Scènes"},   // finishcam1
-    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around the finish, 5 seconds each, from the game's own data.", "Na de finishlijn wisselt de camera door 12 scènes met hoeken rond de finish, elk 5 seconden, uit de eigen gegevens van het spel."},   // finishcam1
+    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around your car, 5 seconds each, from the game's own data.", "Na de finishlijn wisselt de camera door 12 scènes met hoeken rond je auto, elk 5 seconden, uit de eigen gegevens van het spel."},   // finishcam1
+    {"With DRAW DISTANCE PS2 they stay around the finish line.", "Met ZICHTAFSTAND PS2 blijven ze rond de finishlijn."},   // finishfollow
     {"Game: the game's finish shot.", "Spel: het finishshot van het spel."},   // finishcam1
     {"CAMERA ROLL", "CAMERAKANTELING"},   // camroll1
     {"Subtle", "Licht"},   // camroll1
@@ -9059,7 +9781,7 @@ inline constexpr Entry kDU[] = {   // Dutch
     {"CRASHBREAKER IN EVERY MODE", "CRASHBREAKER IN ELKE MODUS"},   // gameopts
     {"Single races and two-player races on mirrored tracks: the world is drawn reversed left to right and the steering follows it, so left still steers left on the screen.", "Losse races en races met twee spelers op gespiegelde banen: de wereld wordt van links naar rechts omgekeerd getoond en het sturen volgt, dus links stuurt op het scherm nog steeds naar links."},   // gameopts
     {"The HUD is not mirrored; the writing on signs is.", "De HUD wordt niet gespiegeld; de tekst op borden wel."},   // gameopts
-    {"These races keep their results apart from your records.", "De uitslagen van deze races worden apart van je records bewaard."},   // gameopts
+    {"These races keep their results apart from your records.", "Deze races houden hun uitslagen apart van je records."},   // gameopts
     {"Applies from the next race.", "Geldt vanaf de volgende race."},   // gameopts
     {"After a crash in a single or two-player race, Time Attack or Road Rage, the CRASHBREAKER button blows your wreck up as in Crash mode, wrecking the traffic around it.", "Na een crash in een losse race of een race met twee spelers, in Time Attack of in Road Rage blaast de CRASHBREAKER-knop je wrak op zoals in de Crash-modus en vernielt het verkeer eromheen."},   // gameopts
     {"VOICES", "STEMMEN"},   // 1.3.0 VOICES
@@ -9363,6 +10085,10 @@ inline constexpr Entry kDU[] = {   // Dutch
     {"On: a trigger set to accelerate or brake works gradually, like a pedal (light pressure, light throttle).", "Aan: een trigger die op gas geven of remmen staat, werkt geleidelijk, zoals een pedaal (lichte druk, beetje gas)."},
     {"Both triggers together still powerslide.", "Beide triggers samen geven nog steeds een powerslide."},
     {"Off: a trigger acts as a button.", "Uit: een trigger werkt als een knop."},
+    {"STICK DEAD ZONE", "DODE ZONE VAN DE STICK"},   // deadzone
+    {"How far a stick moves from the centre before the game sees it, on each axis.", "Hoe ver een stick vanuit het midden beweegt voordat het spel hem ziet, op elke as."},   // deadzone
+    {"A smaller zone steers at smaller stick angles; past the zone the stick's travel still reaches full lock.", "Een kleinere zone stuurt al bij een kleinere stickhoek; voorbij de zone haalt de stick nog steeds de volle stuuruitslag."},   // deadzone
+    {"Changes the input the game gets; 24% is the original.", "Verandert de invoer die het spel krijgt; 24% is het origineel."},   // deadzone
     {"TIME ATTACK", "TIME ATTACK"},
     {"GHOST", "SPOOKAUTO"},
     {"Best lap", "Beste ronde"},
@@ -10627,11 +11353,20 @@ inline constexpr Entry kDU[] = {   // Dutch
     {"P2 PAINT GREEN", "LAK S2 GROEN"},
     {"P2 PAINT BLUE", "LAK S2 BLAUW"},
     {"P2 DECALS", "STICKERS S2"},
+    {"RIVALS", "RIVALEN"},   // gh35
+    {"RIVAL PAINT", "LAK RIVALEN"},   // gh35
+    {"Schemes", "Ontwerpen"},   // gh35
+    {"Schemes: the other racers' cars in liveries from a list of colour schemes, a different one for each.", "Ontwerpen: de auto's van de andere coureurs in kleurstellingen uit een lijst, voor elk een andere."},   // gh35
+    {"On a track they get the same schemes every time.", "Op een circuit krijgen ze elke keer dezelfde ontwerpen."},   // gh35
+    {"Game: the paint the game gives them.", "Spel: de lak die het spel ze geeft."},   // gh35
+    {"HEADLIGHT DAMAGE", "KOPLAMPSCHADE"},   // gh37
+    {"On: your headlights flicker, then go out one by one, as your car's health falls.", "Aan: je koplampen flikkeren en gaan daarna één voor één uit naarmate de gezondheid van je auto daalt."},   // gh37
+    {"The game keeps a health in Road Rage (and in races a mod gives Road Rage's damage); elsewhere they stay whole.", "Het spel houdt een gezondheid bij in Road Rage (en in races waaraan een mod de schade van Road Rage geeft); elders blijven ze heel."},   // gh37
     {"The paint's finish on both players' cars.", "De afwerking van de lak op de auto's van beide spelers."},
     {"Gloss: the game's.", "Glans: die van het spel."},
     {"Metallic: a stronger reflection in the paint's colour, with a sparkle of flakes in the light.", "Metallic: een sterkere weerspiegeling in de kleur van de lak, met schilfers die schitteren in het licht."},
     {"Pearl: the colour shifts as the car turns to the light.", "Parelmoer: de kleur verschuift als de auto naar het licht draait."},
-    {"Chrome: a mirror finish that shows the world around the car, tinted by the paint's colour.", "Chroom: een spiegelafwerking die de wereld rond de auto toont, getint door de kleur van de lak."},   // options3
+    {"Chrome: a mirror finish that shows the world around the car, tinted by the paint's colour.", "Chroom: een spiegelafwerking die de omgeving van de auto toont, getint door de lakkleur."},   // options3
     {"Player 2's car in the split screen: Custom draws it in the colour of the three rows below instead of the paint picked in the car select.", "De auto van speler 2 in gedeeld scherm: Aangepast toont hem in de kleur van de drie rijen hieronder in plaats van de lak die bij de autokeuze is gekozen."},
     {"Off: player 2's car without its logos, numbers and stripes, in plain paint.", "Uit: de auto van speler 2 zonder logo's, nummers en strepen, in effen lak."},
     {"LIGHTING", "VERLICHTING"},   // night
@@ -10697,6 +11432,19 @@ inline constexpr Entry kDU[] = {   // Dutch
     {"Glow: the light fittings in tunnels and underpasses glow, with small halos.", "Gloed: de lampen in tunnels en onderdoorgangen gloeien, met kleine halo's."},   // nightfix, xboxglow
     {"Xbox: their lit parts glow through the bloom, as on the Xbox.", "Xbox: hun verlichte delen gloeien via de bloom, zoals op de Xbox."},   // xboxglow
     {"Game: the original look.", "Spel: het oorspronkelijke uiterlijk."},   // nightfix
+    {"ROAD ARROWS AT NIGHT", "PIJLEN OP DE WEG 'S NACHTS"},   // arrowglow
+    {"WINDOW LIGHT COLOUR", "KLEUR VAN VERLICHTE RAMEN"},   // windowtint
+    {"As set", "Zoals ingesteld"},   // windowtint
+    {"Warm", "Warm"},   // windowtint
+    {"Neutral", "Neutraal"},   // windowtint
+    {"Cool", "Koel"},   // windowtint
+    {"The colour of lit windows at night.", "De kleur van verlichte ramen 's nachts."},   // windowtint
+    {"As set: each building's own, as the night lights give it.", "Zoals ingesteld: die van elk gebouw, zoals de nachtverlichting die geeft."},   // windowtint
+    {"Warm, Neutral or Cool: every lit window that colour.", "Warm, Neutraal of Koel: alle verlichte ramen in die kleur."},   // windowtint
+    {"Mixed: each window one of the three.", "Gemengd: elk raam een van de drie."},   // windowtint
+    {"As by day", "Zoals overdag"},   // arrowglow
+    {"Glow: the flashing arrow and cross boards that close off lanes light up at night in their bulbs' colour, the lit bulbs bright.", "Gloed: de knipperende pijl- en kruisborden die rijstroken afsluiten lichten 's nachts op in de kleur van hun lampjes, de brandende lampjes fel."},   // arrowglow
+    {"As by day: they stay as dark as the road around them until headlights reach them.", "Zoals overdag: ze blijven even donker als de weg eromheen tot koplampen ze bereiken."},   // arrowglow
     {"WEATHER", "WEER"},   // weather
     {"Dry", "Droog"},   // weather
     {"Rain", "Regen"},   // weather
@@ -10796,6 +11544,8 @@ inline constexpr Entry kDU[] = {   // Dutch
     {"LAUNCHER", "LAUNCHER"},   // settingsui
     {"TEST", "TEST"},   // settingsui
     {"Left stick", "Linkerstick"},   // settingsui
+    {"dead zone {}", "dode zone {}"},   // deadzone (the launcher's Controllers > TEST)
+    {"Steering while driving", "Sturen tijdens het rijden"},   // deadzone (the launcher's Controllers > TEST)
     {"built {}", "gebouwd op {}"},   // settingsui
     {"Burnout 3 native port, a test build", "native port van Burnout 3, een testversie"},   // settingsui
     {"{} preset", "niveau {}"},   // settingsui
@@ -11136,14 +11886,118 @@ inline constexpr Entry kDU[] = {   // Dutch
     {"On: SINGLE EVENT's SELECT CAR has the TRAFFIC and TRAFFIC SPECIAL series: drive a car, bus or tuk-tuk from the traffic.", "Aan: SELECT CAR van SINGLE EVENT heeft de series TRAFFIC en TRAFFIC SPECIAL: rijd een auto, bus of tuktuk uit het verkeer."},
     {"On: the car mods in your custom cars folder, as the CUSTOM series.", "Aan: de automods in je map met eigen auto's, als de CUSTOM-serie."},
     {"On: the prototype cars the launcher imported, as the BETA series.", "Aan: de prototypeauto's die de launcher heeft geïmporteerd, als de BETA-serie."},
+    {"EXTRA CARS IN WORLD TOUR", "EXTRA AUTO'S IN WORLD TOUR"},   // wtextra
+    {"On: the CUSTOM and BETA cars in World Tour too, each among the cars of its donor's class, always available.", "Aan: de CUSTOM- en BETA-auto's ook in de World Tour, elk tussen de auto's van de klasse van zijn donor, altijd beschikbaar."},
+    {"Your World Tour progress counts; best times and records are kept apart.", "Je voortgang in de World Tour telt; beste tijden en records worden apart gehouden."},
     {"On: YOUR GARAGE opens the game's leftover car viewer.", "Aan: YOUR GARAGE opent de autoviewer die in het spel is achtergebleven."},
     {"On: a race never pauses itself.", "Aan: een race pauzeert nooit vanzelf."},
     {"Off: as in the game, it pauses after 5 minutes without input.", "Uit: zoals in het spel, pauzeert hij na 5 minuten zonder invoer."},
     {"On: an event goes on until it ends the normal way; one kept going past the game's limit keeps no records.", "Aan: een evenement loopt door tot het normaal eindigt; een evenement dat langer duurt dan de limiet van het spel bewaart geen records."},
     {"Off: as in the game, an event still running after 25 to 40 minutes is ended for every car.", "Uit: zoals in het spel, wordt een evenement dat na 25 tot 40 minuten nog loopt voor alle auto's beëindigd."},
+    {"No languages imported: {}.", "Geen talen geïmporteerd: {}."},   // langstatus
+    {"Imported: {}.", "Geïmporteerd: {}."},   // langstatus
+    {"The disc also has the DJ's voice in {}: import it in the DJ VOICE rows below (optional).", "De schijf heeft ook de stem van de DJ in {}: importeer die in de rijen DJ-STEM hieronder (optioneel)."},   // langstatus
+    {"And the race training videos in {} (TRAINING VIDEOS rows, optional).", "En de trainingsvideo's in {} (rijen TRAININGSVIDEO'S, optioneel)."},   // langstatus
+    {"Choose the European disc again (IMPORT LANGUAGES) to import this.", "Kies de Europese schijf opnieuw (TALEN IMPORTEREN) om dit te importeren."},   // langstatus
+    {"Not imported: {} MB of free space needed, {} MB free.", "Niet geïmporteerd: {} MB vrije ruimte nodig, {} MB vrij."},   // langstatus
+    {"Imported: the DJ in {} (in {} s).", "Geïmporteerd: de DJ in {} (in {} s)."},   // langstatus
+    {"With LANGUAGE {} and VOICES Language, the DJ speaks it from the next start.", "Met TAAL {} en STEMMEN Taal spreekt de DJ die vanaf de volgende start."},   // langstatus
+    {"Imported: the race training videos in {} (in {} s), from the next start.", "Geïmporteerd: de trainingsvideo's in {} (in {} s), vanaf de volgende start."},   // langstatus
+    {"Import cancelled: nothing was kept.", "Importeren geannuleerd: er is niets bewaard."},   // langstatus
+    {"Not imported: {}.", "Niet geïmporteerd: {}."},   // langstatus
+    {"Removed: the DJ in {}.", "Verwijderd: de DJ in {}."},   // langstatus
+    {"Removed: the race training videos in {}.", "Verwijderd: de trainingsvideo's in {}."},   // langstatus
+    {"Not removed: {}.", "Niet verwijderd: {}."},   // langstatus
+    {"Another import is under way: wait for it, or cancel it first.", "Er loopt al een andere import: wacht erop of annuleer die eerst."},   // langstatus
+    {"Remove the DJ in {}?", "De DJ in {} verwijderen?"},   // langstatus
+    {"Remove the training videos in {}?", "De trainingsvideo's in {} verwijderen?"},   // langstatus
+    {"Their files are deleted from this PC ({} MB).", "De bestanden worden van deze pc verwijderd ({} MB)."},   // langstatus
+    {"The game's text in {} stays; the DJ is then English.", "De tekst van het spel in {} blijft; de DJ is dan Engels."},   // langstatus
+    {"The game's text in {} stays; the training then shows the English pictures.", "De tekst van het spel in {} blijft; de training toont dan de Engelse beelden."},   // langstatus
+    {"You can import them again from the disc.", "Je kunt ze opnieuw van de schijf importeren."},   // langstatus
+    {"Set up", "Instellen"},   // carsetup
+    {"Set up all", "Alle instellen"},   // carsetup
+    {"Set up this car?", "Deze auto instellen?"},   // carsetup
+    {"Set up these cars?", "Deze auto's instellen?"},   // carsetup
+    {"Set up: {}", "Ingesteld: {}"},   // carsetup
+    {"Makes it a CUSTOM car: the game's car closest to it (by its engine sound and body) is chosen as the car it replaces, after a question, and written in a car.ini in its folder.", "Maakt er een auto van de serie EIGEN van: de auto uit het spel die er het meest op lijkt (motorgeluid en carrosserie) wordt na een vraag gekozen als de auto die hij vervangt en in een car.ini in zijn map gezet."},   // carsetup
+    {"Choose the game's own data first (above): the car it replaces is chosen from your disc's cars.", "Kies eerst de gegevens van het spel (hierboven): de vervangen auto wordt gekozen uit de auto's van je schijf."},   // carsetup
+    {"Sets up every car file listed above without a car.ini, each with the game's car closest to it (after a question).", "Stelt elk autobestand zonder car.ini hierboven in, elk met de auto uit het spel die er het meest op lijkt (na een vraag)."},   // carsetup
+    {"These car files cannot be read.", "Deze autobestanden kunnen niet worden gelezen."},   // carsetup
+    {"Each races in the CUSTOM series with the handling and engine sound of the game's car closest to it (by its engine sound and body), as the car it replaces. A car.ini saying so is written in its folder; if it was made to replace another car, change its donor line. Races with it keep their results apart from your records.", "Elk rijdt in de serie EIGEN met het rijgedrag en motorgeluid van de auto uit het spel die er het meest op lijkt (motorgeluid en carrosserie), als de auto die hij vervangt. Een car.ini die dat zegt wordt in zijn map gezet; is hij gemaakt om een andere auto te vervangen, wijzig dan zijn donor-regel. Races ermee houden hun resultaten apart van je records."},   // carsetup
+    {"no car.ini saying which car it replaces (its handling and engine sound): Set up chooses one, or name it after that car in a class folder (COMP/CAR7.BGV)", "geen car.ini die zegt welke auto hij vervangt (rijgedrag en motorgeluid): Instellen kiest er een, of geef hem de naam van die auto in een klassemap (COMP/CAR7.BGV)"},   // carsetup
+    {"the file is not there any more", "het bestand is er niet meer"},   // carsetup
+    {"a folder for it cannot be made", "er kan geen map voor worden gemaakt"},   // carsetup
+    {"it cannot be moved into a folder of its own", "het kan niet naar een eigen map worden verplaatst"},   // carsetup
+    {"its folder has a car.ini already", "zijn map heeft al een car.ini"},   // carsetup
+    {"its car.ini cannot be written", "zijn car.ini kan niet worden geschreven"},   // carsetup
 };
 
 inline constexpr Entry kSW[] = {   // Swedish
+    // getmods: the GET MODS page
+    {"A mod is being downloaded and installed: wait for it to finish (or cancel it).", "En mod laddas ned och installeras: vänta tills den är klar (eller avbryt)."},
+    {"Get Mods", "Hämta mods"},
+    {"Mods from the port's list, checked by its maintainer: download and install them here.", "Mods från portens lista, kontrollerade av dess underhållare: ladda ned och installera dem här."},
+    {"Asking GitHub for the current list...", "Frågar GitHub efter den aktuella listan..."},
+    {"The current list, from the port's GitHub page: {} mods.", "Den aktuella listan, från portens GitHub-sida: {} mods."},
+    {"Online list off: the list that came with this version ({} mods).", "Onlinelista av: listan som följde med den här versionen ({} mods)."},
+    {"Couldn't get the current list ({}): the one that came with this version is shown.", "Kunde inte hämta den aktuella listan ({}): den som följde med den här versionen visas."},
+    {"Mods listed: {}.", "Mods i listan: {}."},
+    {"Each mod here was checked by the port's maintainer at the version shown.", "Varje mod här har kontrollerats av portens underhållare i den version som visas."},
+    {"Its download must match that check (its SHA-256) before it is unpacked; a file that differs is refused and nothing is written.", "Dess nedladdning måste stämma med den kontrollen (dess SHA-256) innan den packas upp; en fil som skiljer sig avvisas och inget skrivs."},
+    {"Downloading {}...", "Laddar ned {}..."},
+    {"Mod list", "Modlista"},
+    {"List", "Lista"},
+    {"Checked", "Kontrollerad"},
+    {"In progress", "Pågår"},
+    {"Refresh", "Läs in igen"},
+    {"Online list: On", "Onlinelista: På"},
+    {"Online list: Off", "Onlinelista: Av"},
+    {"Install from file...", "Installera från fil..."},
+    {"Update", "Uppdatera"},
+    {"Up to date", "Aktuell"},
+    {"Open page", "Öppna sidan"},
+    {"Asks GitHub for the port's current mod list again.", "Frågar GitHub igen efter portens aktuella modlista."},
+    {"On: opening this page asks GitHub for the port's current mod list (nothing else is sent).", "På: när sidan öppnas frågas GitHub efter portens aktuella modlista (inget annat skickas)."},
+    {"Off: no request; the list that came with this version is shown.", "Av: ingen förfrågan; listan som följde med den här versionen visas."},
+    {"Installs a mod from a .b3mod or .zip file you have, checked and unpacked as Add mod does.", "Installerar en mod från en .b3mod- eller .zip-fil du har, kontrollerad och uppackad som Lägg till mod gör."},
+    {"A file from elsewhere has no SHA-256 in the list to be checked against: install files only from people you trust.", "En fil från annat håll har ingen SHA-256 i listan att kontrolleras mot: installera bara filer från folk du litar på."},
+    {"DOWNLOADING", "LADDAS NED"},
+    {"INSTALLED", "INSTALLERAD"},
+    {"UPDATE", "UPPDATERING"},
+    {"NOT FOR THIS SYSTEM", "INTE FÖR DET HÄR SYSTEMET"},
+    {"NOT INSTALLED", "INTE INSTALLERAD"},
+    {"Contains code: runs as a program on your PC.", "Innehåller kod: körs som ett program på din dator."},
+    {"You are asked before it is installed, and again before it first runs.", "Du tillfrågas innan den installeras, och igen innan den körs första gången."},
+    {"A Lua script: it runs inside the game and can only do what the script API offers.", "Ett Lua-skript: det körs i spelet och kan bara göra det som skript-API:t erbjuder."},
+    {"Data only: files the game reads instead of the disc's.", "Bara data: filer som spelet läser i stället för skivans."},
+    {"Nothing in it runs.", "Inget i den körs."},
+    {"Installed: version {}.", "Installerad: version {}."},
+    {"No download for this system in the list: see its page.", "Ingen nedladdning för det här systemet i listan: se dess sida."},
+    {"Nothing is installed.", "Inget installeras."},
+    {"Downloads the listed version, checks it and replaces the installed one; its place in the list and its on / off switch stay.", "Laddar ned versionen i listan, kontrollerar den och ersätter den installerade; dess plats i listan och dess på / av-läge behålls."},
+    {"This version (or a newer one) is in the mods folder: the Mods page turns it on.", "Den här versionen (eller en nyare) finns i mods-mappen: sidan Mods slår på den."},
+    {"The list has no download of this mod for this system.", "Listan har ingen nedladdning av den här moden för det här systemet."},
+    {"Downloads it from GitHub, checks it against the list and installs it into the mods folder.", "Laddar ned den från GitHub, kontrollerar den mot listan och installerar den i mods-mappen."},
+    {"New mods are off: turn it on on the Mods page.", "Nya mods är avslagna: slå på den på sidan Mods."},
+    {"Opens the mod's page ({}) in your browser: its readme, its source and how to reach its author.", "Öppnar modens sida ({}) i din webbläsare: dess readme, dess källkod och hur du når upphovspersonen."},
+    {"No mods in the list.", "Inga mods i listan."},
+    {"The list is the port's own (mods/catalogue.ini in its source); only its maintainer adds mods to it.", "Listan är portens egen (mods/catalogue.ini i källkoden); bara dess underhållare lägger till mods i den."},
+    {"How to get a mod listed: docs/modding in the port's source.", "Hur en mod kommer med i listan: docs/modding i portens källkod."},
+    {"Install a mod that contains code?", "Installera en mod som innehåller kod?"},
+    {"{} runs its own code on your PC.", "{} kör sin egen kod på din dator."},
+    {"The download is checked against the port's mod list (its SHA-256) before it is unpacked.", "Nedladdningen kontrolleras mot portens modlista (dess SHA-256) innan den packas upp."},
+    {"It is installed off; when you turn it on, you are asked once more whether to allow its code.", "Den installeras avslagen; när du slår på den tillfrågas du en gång till om dess kod får köras."},
+    {"Mod not installed", "Moden installerades inte"},
+    {"Download cancelled: nothing was installed.", "Nedladdningen avbröts: inget installerades."},
+    {"Not installed: {}", "Inte installerad: {}"},
+    {"Installed {}.", "{} installerad."},
+    {"Updated {}.", "{} uppdaterad."},
+    {"It is off: turn it on on the Mods page.", "Den är avslagen: slå på den på sidan Mods."},
+    // issue #24 (HUD FILTER)
+    {"HUD FILTER", "HUD-FILTER"},
+    {"Sharp keeps the HUD's text and icons crisp at any window size.", "Skarp håller HUD:ens text och ikoner skarpa i alla fönsterstorlekar."},
+    {"Game scales them up smoothly, as the PS2 does.", "Spelets skalar upp dem mjukt, som PS2:an gör."},
     {"HD TEXTURE MEMORY", "MINNE FÖR HD-TEXTURER"},   // texpack: HD TEXTURE MEMORY
     {"Full quality", "Full kvalitet"},   // texpack: HD TEXTURE MEMORY
     {"Compressed", "Komprimerat"},   // texpack: HD TEXTURE MEMORY
@@ -11158,6 +12012,24 @@ inline constexpr Entry kSW[] = {   // Swedish
     {"Original: the PS2's own output, which crackles when it clips.", "Original: PS2:ans egen utgång, som knastrar när den klipper."},   // audioq
     {"Revenge", "Revenge"},   // trafficcheck (the game's name)
     {"TRAFFIC CHECK (2 PLAYERS)", "KNUFFA TRAFIK (2 SPELARE)"},   // trafficcheck
+    {"TRAFFIC IN WORLD TOUR", "TRAFIK I WORLD TOUR"},   // wttraffic
+    {"TRAFFIC CHECK IN WORLD TOUR", "KNUFFA TRAFIK I WORLD TOUR"},
+    {"WORLD TOUR", "WORLD TOUR"},
+    {"Light", "Lätt"},
+    {"Normal", "Normal"},
+    {"Busy", "Mycket"},
+    {"Heavy", "Tät"},
+    {"World Tour's race events with this much traffic, as SELECT OPTIONS' TRAFFIC row.", "World Tours racingevenemang med så mycket trafik, som raden TRAFFIC i SELECT OPTIONS."},
+    {"Normal: the game's.", "Normal: spelets."},
+    {"Not in Crash events or events that give you a car.", "Inte i Crash-evenemang eller evenemang som ger dig en bil."},
+    {"Your World Tour progress and records count as usual.", "Dina framsteg och rekord i World Tour räknas som vanligt."},
+    {"PROGRESS", "FRAMSTEG"},   // extrascount
+    {"EXTRAS COUNT FOR PROGRESS", "EXTRA RÄKNAS FÖR FRAMSTEG"},
+    {"On: races with these extras on count like the game's own: your totals, unlocks and records, with your ghosts and best times in the usual folders.", "På: lopp med dessa extra räknas som spelets egna: dina summor, upplåsningar och rekord, med dina spöken och bästa tider i de vanliga mapparna."},
+    {"The PARTY MODES and installed mods that change gameplay count too.", "FESTLÄGEN och installerade moddar som ändrar spelet räknas också."},
+    {"A race in a custom, BETA or traffic car still keeps its records apart.", "Ett lopp i en egen bil, BETA-bil eller trafikbil håller fortfarande sina rekord isär."},
+    {"Off: such races are kept apart.", "Av: sådana lopp hålls isär."},
+    {"World Tour's race events with traffic checking, as SELECT OPTIONS' TRAFFIC CHECK row.", "World Tours racingevenemang med knuffad trafik, som raden TRAFFIC CHECK i SELECT OPTIONS."},
     {"Extreme", "Extrem"},   // trafficcheck
     {"Two-player races: ram a car, van or lorry going your way and it is launched ahead instead of wrecking you, for boost and a scored chain, as in Burnout Revenge.", "Lopp för två spelare: ramma en bil, skåpbil eller lastbil som kör åt ditt håll så slungas den framåt i stället för att du kraschar, för boost och en poängsatt serie, som i Burnout Revenge."},   // trafficcheck
     {"A car you check that hits your rival takes them out for you.", "En knuffad bil som träffar din rival slår ut den åt dig."},   // trafficcheck
@@ -11169,9 +12041,17 @@ inline constexpr Entry kSW[] = {   // Swedish
     {"Swing", "Svep"},   // orbitcam2
     {"Look: the view turns to where you point the stick (down looks behind), as in Burnout Revenge.", "Blick: vyn vänds dit du pekar spaken (nedåt tittar bakåt), som i Burnout Revenge."},   // orbitcam2
     {"Swing: the stick turns the view round while you hold it, and up or down raises or lowers it.", "Svep: spaken vrider vyn medan du håller den, och upp eller ned höjer eller sänker den."},   // orbitcam2
+    {"ORBIT RETURN", "OMLOPPSRETUR"},   // gh36
+    {"Eased", "Mjuk"},   // gh36
+    {"Quick", "Snabb"},   // gh36
+    {"Instant", "Direkt"},   // gh36
+    {"Eased: the view stays a moment after you let go of the stick, then eases back behind the car.", "Mjuk: vyn stannar ett ögonblick när du släpper spaken och glider sedan tillbaka bakom bilen."},   // gh36
+    {"Quick: it swings straight back.", "Snabb: den svänger genast tillbaka."},   // gh36
+    {"Instant: it is behind the car at once.", "Direkt: den är genast bakom bilen."},   // gh36
     {"FINISH CAMERA", "MÅLKAMERA"},   // finishcam1
     {"Set pieces", "Scener"},   // finishcam1
-    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around the finish, 5 seconds each, from the game's own data.", "Efter mållinjen växlar kameran mellan 12 scener med vinklar runt målet, 5 sekunder var, från spelets egna data."},   // finishcam1
+    {"After you cross the finish line, the camera cycles through 12 set pieces of angles around your car, 5 seconds each, from the game's own data.", "Efter mållinjen växlar kameran mellan 12 scener med vinklar runt din bil, 5 sekunder var, från spelets egna data."},   // finishcam1
+    {"With DRAW DISTANCE PS2 they stay around the finish line.", "Med RITAVSTÅND PS2 stannar de runt mållinjen."},   // finishfollow
     {"Game: the game's finish shot.", "Spel: spelets målbild."},   // finishcam1
     {"CAMERA ROLL", "KAMERALUTNING"},   // camroll1
     {"Subtle", "Lätt"},   // camroll1
@@ -11589,6 +12469,10 @@ inline constexpr Entry kSW[] = {   // Swedish
     {"On: a trigger set to accelerate or brake works gradually, like a pedal (light pressure, light throttle).", "På: en avtryckare inställd på gas eller broms verkar gradvis, som en pedal (lätt tryck, lite gas)."},
     {"Both triggers together still powerslide.", "Båda avtryckarna samtidigt ger fortfarande powerslide."},
     {"Off: a trigger acts as a button.", "Av: en avtryckare fungerar som en knapp."},
+    {"STICK DEAD ZONE", "SPAKENS DÖDZON"},   // deadzone
+    {"How far a stick moves from the centre before the game sees it, on each axis.", "Hur långt en spak rör sig från mitten innan spelet ser den, på varje axel."},   // deadzone
+    {"A smaller zone steers at smaller stick angles; past the zone the stick's travel still reaches full lock.", "En mindre zon styr redan vid en mindre spakvinkel; bortom zonen når spakens rörelse fortfarande fullt utslag."},   // deadzone
+    {"Changes the input the game gets; 24% is the original.", "Ändrar inmatningen spelet får; 24 % är originalet."},   // deadzone
     {"TIME ATTACK", "TIDSATTACK"},
     {"GHOST", "SPÖKBIL"},
     {"Best lap", "Bästa varv"},
@@ -12853,6 +13737,15 @@ inline constexpr Entry kSW[] = {   // Swedish
     {"P2 PAINT GREEN", "LACK S2 GRÖN"},
     {"P2 PAINT BLUE", "LACK S2 BLÅ"},
     {"P2 DECALS", "DEKALER S2"},
+    {"RIVALS", "RIVALER"},   // gh35
+    {"RIVAL PAINT", "RIVALERNAS LACK"},   // gh35
+    {"Schemes", "Scheman"},   // gh35
+    {"Schemes: the other racers' cars in liveries from a list of colour schemes, a different one for each.", "Scheman: de andra förarnas bilar i lackeringar från en lista med färgscheman, ett eget för varje bil."},   // gh35
+    {"On a track they get the same schemes every time.", "På en bana får de samma scheman varje gång."},   // gh35
+    {"Game: the paint the game gives them.", "Spel: lacken som spelet ger dem."},   // gh35
+    {"HEADLIGHT DAMAGE", "STRÅLKASTARSKADOR"},   // gh37
+    {"On: your headlights flicker, then go out one by one, as your car's health falls.", "På: dina strålkastare flimrar och slocknar sedan en i taget när bilens hälsa sjunker."},   // gh37
+    {"The game keeps a health in Road Rage (and in races a mod gives Road Rage's damage); elsewhere they stay whole.", "Spelet håller en hälsa i Road Rage (och i lopp som en mod ger Road Rages skador); annars förblir de hela."},   // gh37
     {"The paint's finish on both players' cars.", "Lackens finish på båda spelarnas bilar."},
     {"Gloss: the game's.", "Blank: spelets egen."},
     {"Metallic: a stronger reflection in the paint's colour, with a sparkle of flakes in the light.", "Metallic: en starkare spegling i lackens färg, med flingor som gnistrar i ljuset."},
@@ -12923,6 +13816,19 @@ inline constexpr Entry kSW[] = {   // Swedish
     {"Glow: the light fittings in tunnels and underpasses glow, with small halos.", "Glöd: lamporna i tunnlar och underfarter lyser, med små glorior."},   // nightfix, xboxglow
     {"Xbox: their lit parts glow through the bloom, as on the Xbox.", "Xbox: deras tända delar lyser genom bloom, som på Xbox."},   // xboxglow
     {"Game: the original look.", "Spelets: det ursprungliga utseendet."},   // nightfix
+    {"ROAD ARROWS AT NIGHT", "VÄGPILAR PÅ NATTEN"},   // arrowglow
+    {"WINDOW LIGHT COLOUR", "FÄRG PÅ TÄNDA FÖNSTER"},   // windowtint
+    {"As set", "Som inställt"},   // windowtint
+    {"Warm", "Varm"},   // windowtint
+    {"Neutral", "Neutral"},   // windowtint
+    {"Cool", "Kall"},   // windowtint
+    {"The colour of lit windows at night.", "Färgen på tända fönster på natten."},   // windowtint
+    {"As set: each building's own, as the night lights give it.", "Som inställt: varje byggnads egen, som nattbelysningen ger den."},   // windowtint
+    {"Warm, Neutral or Cool: every lit window that colour.", "Varm, Neutral eller Kall: alla tända fönster i den färgen."},   // windowtint
+    {"Mixed: each window one of the three.", "Blandad: varje fönster en av de tre."},   // windowtint
+    {"As by day", "Som på dagen"},   // arrowglow
+    {"Glow: the flashing arrow and cross boards that close off lanes light up at night in their bulbs' colour, the lit bulbs bright.", "Glöd: de blinkande pil- och kryssskyltarna som stänger körfält lyser på natten i sina lampors färg, de tända lamporna starkt."},   // arrowglow
+    {"As by day: they stay as dark as the road around them until headlights reach them.", "Som på dagen: de förblir lika mörka som vägen runt dem tills strålkastarna når dem."},   // arrowglow
     {"WEATHER", "VÄDER"},   // weather
     {"Dry", "Torrt"},   // weather
     {"Rain", "Regn"},   // weather
@@ -13022,6 +13928,8 @@ inline constexpr Entry kSW[] = {   // Swedish
     {"LAUNCHER", "LAUNCHER"},   // settingsui
     {"TEST", "TEST"},   // settingsui
     {"Left stick", "Vänster spak"},   // settingsui
+    {"dead zone {}", "dödzon {}"},   // deadzone (the launcher's Controllers > TEST)
+    {"Steering while driving", "Styrning under körning"},   // deadzone (the launcher's Controllers > TEST)
     {"built {}", "byggd {}"},   // settingsui
     {"Burnout 3 native port, a test build", "Burnout 3:s nativa port, en testversion"},   // settingsui
     {"{} preset", "nivå {}"},   // settingsui
@@ -13362,11 +14270,51 @@ inline constexpr Entry kSW[] = {   // Swedish
     {"On: SINGLE EVENT's SELECT CAR has the TRAFFIC and TRAFFIC SPECIAL series: drive a car, bus or tuk-tuk from the traffic.", "På: SELECT CAR i SINGLE EVENT har serierna TRAFFIC och TRAFFIC SPECIAL: kör en bil, buss eller tuk-tuk från trafiken."},
     {"On: the car mods in your custom cars folder, as the CUSTOM series.", "På: bilmoddarna i din mapp för egna bilar, som serien CUSTOM."},
     {"On: the prototype cars the launcher imported, as the BETA series.", "På: prototypbilarna som launchern importerade, som serien BETA."},
+    {"EXTRA CARS IN WORLD TOUR", "EXTRABILAR I WORLD TOUR"},   // wtextra
+    {"On: the CUSTOM and BETA cars in World Tour too, each among the cars of its donor's class, always available.", "På: CUSTOM- och BETA-bilarna även i World Tour, var och en bland bilarna i sin givares klass, alltid tillgängliga."},
+    {"Your World Tour progress counts; best times and records are kept apart.", "Dina framsteg i World Tour räknas; bästa tider och rekord hålls åtskilda."},
     {"On: YOUR GARAGE opens the game's leftover car viewer.", "På: YOUR GARAGE öppnar bilvisaren som blev kvar i spelet."},
     {"On: a race never pauses itself.", "På: ett lopp pausar aldrig av sig självt."},
     {"Off: as in the game, it pauses after 5 minutes without input.", "Av: som i spelet, det pausar efter 5 minuter utan inmatning."},
     {"On: an event goes on until it ends the normal way; one kept going past the game's limit keeps no records.", "På: ett evenemang fortsätter tills det slutar på vanligt sätt; ett som pågår längre än spelets gräns sparar inga rekord."},
     {"Off: as in the game, an event still running after 25 to 40 minutes is ended for every car.", "Av: som i spelet, ett evenemang som fortfarande pågår efter 25 till 40 minuter avslutas för alla bilar."},
+    {"No languages imported: {}.", "Inga språk importerade: {}."},   // langstatus
+    {"Imported: {}.", "Importerade: {}."},   // langstatus
+    {"The disc also has the DJ's voice in {}: import it in the DJ VOICE rows below (optional).", "Skivan har också DJ:ns röst på {}: importera den i raderna DJ-RÖST nedan (valfritt)."},   // langstatus
+    {"And the race training videos in {} (TRAINING VIDEOS rows, optional).", "Och träningsvideorna på {} (raderna TRÄNINGSVIDEOR, valfritt)."},   // langstatus
+    {"Choose the European disc again (IMPORT LANGUAGES) to import this.", "Välj den europeiska skivan igen (IMPORTERA SPRÅK) för att importera detta."},   // langstatus
+    {"Not imported: {} MB of free space needed, {} MB free.", "Inte importerat: {} MB ledigt utrymme behövs, {} MB ledigt."},   // langstatus
+    {"Imported: the DJ in {} (in {} s).", "Importerat: DJ:n på {} (på {} s)."},   // langstatus
+    {"With LANGUAGE {} and VOICES Language, the DJ speaks it from the next start.", "Med SPRÅK {} och RÖSTER Språk talar DJ:n det från nästa start."},   // langstatus
+    {"Imported: the race training videos in {} (in {} s), from the next start.", "Importerat: träningsvideorna på {} (på {} s), från nästa start."},   // langstatus
+    {"Import cancelled: nothing was kept.", "Importen avbröts: inget sparades."},   // langstatus
+    {"Not imported: {}.", "Inte importerat: {}."},   // langstatus
+    {"Removed: the DJ in {}.", "Borttagen: DJ:n på {}."},   // langstatus
+    {"Removed: the race training videos in {}.", "Borttagna: träningsvideorna på {}."},   // langstatus
+    {"Not removed: {}.", "Inte borttaget: {}."},   // langstatus
+    {"Another import is under way: wait for it, or cancel it first.", "En annan import pågår: vänta på den eller avbryt den först."},   // langstatus
+    {"Remove the DJ in {}?", "Ta bort DJ:n på {}?"},   // langstatus
+    {"Remove the training videos in {}?", "Ta bort träningsvideorna på {}?"},   // langstatus
+    {"Their files are deleted from this PC ({} MB).", "Filerna raderas från den här datorn ({} MB)."},   // langstatus
+    {"The game's text in {} stays; the DJ is then English.", "Spelets text på {} finns kvar; DJ:n är då engelsk."},   // langstatus
+    {"The game's text in {} stays; the training then shows the English pictures.", "Spelets text på {} finns kvar; träningen visar då de engelska bilderna."},   // langstatus
+    {"You can import them again from the disc.", "Du kan importera dem igen från skivan."},   // langstatus
+    {"Set up", "Ställ in"},   // carsetup
+    {"Set up all", "Ställ in alla"},   // carsetup
+    {"Set up this car?", "Ställa in den här bilen?"},   // carsetup
+    {"Set up these cars?", "Ställa in de här bilarna?"},   // carsetup
+    {"Set up: {}", "Inställda: {}"},   // carsetup
+    {"Makes it a CUSTOM car: the game's car closest to it (by its engine sound and body) is chosen as the car it replaces, after a question, and written in a car.ini in its folder.", "Gör den till en bil i serien EGNA: spelets bil som liknar den mest (motorljud och kaross) väljs efter en fråga som bilen den ersätter och skrivs i en car.ini i dess mapp."},   // carsetup
+    {"Choose the game's own data first (above): the car it replaces is chosen from your disc's cars.", "Välj först spelets data (ovan): bilen den ersätter väljs bland din skivas bilar."},   // carsetup
+    {"Sets up every car file listed above without a car.ini, each with the game's car closest to it (after a question).", "Ställer in varje bilfil utan car.ini ovan, var och en med spelets bil som liknar den mest (efter en fråga)."},   // carsetup
+    {"These car files cannot be read.", "De här bilfilerna kan inte läsas."},   // carsetup
+    {"Each races in the CUSTOM series with the handling and engine sound of the game's car closest to it (by its engine sound and body), as the car it replaces. A car.ini saying so is written in its folder; if it was made to replace another car, change its donor line. Races with it keep their results apart from your records.", "Varje bil kör i serien EGNA med köregenskaper och motorljud från spelets bil som liknar den mest (motorljud och kaross), som bilen den ersätter. En car.ini som säger det skrivs i dess mapp; gjordes den för att ersätta en annan bil, ändra dess donor-rad. Lopp med den håller sina resultat skilda från dina rekord."},   // carsetup
+    {"no car.ini saying which car it replaces (its handling and engine sound): Set up chooses one, or name it after that car in a class folder (COMP/CAR7.BGV)", "ingen car.ini säger vilken bil den ersätter (köregenskaper och motorljud): Ställ in väljer en, eller döp den efter den bilen i en klassmapp (COMP/CAR7.BGV)"},   // carsetup
+    {"the file is not there any more", "filen finns inte längre"},   // carsetup
+    {"a folder for it cannot be made", "en mapp för den kan inte skapas"},   // carsetup
+    {"it cannot be moved into a folder of its own", "den kan inte flyttas till en egen mapp"},   // carsetup
+    {"its folder has a car.ini already", "dess mapp har redan en car.ini"},   // carsetup
+    {"its car.ini cannot be written", "dess car.ini kan inte skrivas"},   // carsetup
 };
 
 inline constexpr Table kTables[] = {

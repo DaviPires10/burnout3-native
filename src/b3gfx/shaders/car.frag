@@ -254,7 +254,9 @@ void main() {
         float fr = pow(1.0 - cs2, refl.z);
         float open = refl.y;   // no sky in a tunnel or under cover
         bool glass = glass_mesh;
-        float mask = refl.x * look3.w * smoothstep(0.30, 0.85, t.a);
+        // issue #24: only where the game's own env pass reflects (its weight a = the atlas alpha x the entry's Fresnel alpha:
+        // 0 on the lamps, lenses and plates, which the gloss turned into mirrors)
+        float mask = refl.x * look3.w * smoothstep(0.30, 0.85, t.a) * smoothstep(0.02, 0.10, a);
         float dark;
         float glint;
         vec3 E = env_sharp(unit_or(v_refl, N), lit, open, dark, glint);

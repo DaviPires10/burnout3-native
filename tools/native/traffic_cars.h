@@ -570,7 +570,7 @@ inline void TrafficCars::records(const b3host::CallArgs& a, b3host::CallResult& 
 inline void TrafficCars::profile_counts(const b3host::CallArgs& a, b3host::CallResult& r) {
     TrafficCars* p = instance();
     p->profile_counts_(a, r);
-    if ((r.v0.w[0] & 0xFFu) == 0 || !racing()) return;
+    if ((r.v0.w[0] & 0xFFu) == 0 || !racing() || extras_count()) return;   // (extrascount: counted; its records still not)
     if (p->counts_.profile_skipped++ == 0) {
         std::printf("traffic_cars: a traffic vehicle's race: the profile's totals and unlocks left as they were\n");
         std::fflush(stdout);

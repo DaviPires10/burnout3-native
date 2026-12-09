@@ -42,6 +42,7 @@ void apply_view(View& v, const b3settings::Settings& s) {
     v.bloom_level = b3replay::bloom_level_env(s.bloom_level == 2 ? 2 : 1);   // bloom2: the golden record's look wins
     if (v.post_game == s.post_pc) { v.post_game = !s.post_pc; v.bloom_last = -1; }   // as key Z: the bloom's kept picture restarts
     v.hud_wide = s.hud_wide;
+    v.hud_sharp = v.hud_sharp_arg && s.hud_filter == 0;   // issue #24: HUD FILTER (--hud-filter game wins)
     v.fe_layout = s.fe_layout;   // fe3 (the HUD lists rebuild when it changes: hud_built_fe_layout)
     v.movie_fill = s.movie_fill;
     v.split_layout = s.split_layout;   // splitlayout1 (splitlayout.h): the split screen's layout, drawn only
@@ -104,6 +105,8 @@ void apply_view(View& v, const b3settings::Settings& s) {
         p2.finish = p1.finish;
         layers(p2, 1);   // paint2
         v.car_paint[1] = car_paint_env(1, p2);
+        v.rival_paint = std::clamp(s.rival_paint, 0, 1);   // gh35
+        v.headlight_damage = std::clamp(s.headlight_damage, 0, 1);   // gh37
     }
     // night (view.h NightLook; remaster-features §17 / §18), drawn only: $B3_NIGHT / $B3_MOON win over the rows
     if (!night_env_set()) v.night.on = false;   // 1.3.0: night mode held back (TIME OF DAY hidden); $B3_NIGHT still turns it on
@@ -130,6 +133,11 @@ void apply_view(View& v, const b3settings::Settings& s) {
     // $B3_TUNNEL_LIGHTS = game / glow / xbox / 0-2 wins (the withdrawn Xbox all lamps, xboxall / 3, reads as Xbox)
     v.tunnel_lights = std::clamp(s.tunnel_lights, 0, 2);
     if (const char* e = std::getenv("B3_TUNNEL_LIGHTS"); e && *e) v.tunnel_lights = tunnel_lights_env(e);
+    // ROAD ARROWS AT NIGHT (arrowglow), drawn only, night only: Glow (1, default) / As by day (0); $B3_ROAD_ARROWS = glow /
+    // day / 1 / 0 wins
+    v.road_arrows = b3night::road_arrows_env(std::getenv("B3_ROAD_ARROWS"), s.road_arrows != 0 ? 1 : 0);
+    // WINDOW LIGHT COLOUR (windowtint), drawn only, night only: As set (0) / Warm / Neutral / Cool / Mixed; $B3_WINDOW_LIGHT wins
+    v.window_light = b3night::window_light_env(std::getenv("B3_WINDOW_LIGHT"), std::clamp(s.window_light, 0, 4));
     if (const char* e = std::getenv("B3_SUN_SHADOW_FILTER"); e && *e) v.sun_shadow_filter = *e == '1' ? 1 : 0;
     v.hud_colour_filter = s.hud_colour_filter;   // accessibility (a11y.h): the 2D layer only, drawn only
     v.reduce_flashes = s.screen_flashes == 1;

@@ -110,6 +110,14 @@ public:
     bool open(const std::string& folder, std::string* why = nullptr);
     bool open(const std::vector<std::string>& folders, std::string* why = nullptr);   // HdPack::open(folders)
     bool apply(const GsMemory& gs, DecodedRaster& r, std::uint32_t cbp_add);
+    // hdglass: a raster the game copies into a PSMT4H / PSMT8H slot through a ramp palette (GLOBAL.TXD's VehicleUnderside,
+    // CrackedGlass, SmashedGlass: CB3GraphicsManager::Prepare 0x228070 -> Copy4BitTextureAsPSMT4H 0x226420 /
+    // Copy8BitTextureAsPSMT8H 0x226A90 load index i as alpha i * 0x11 (T4) / i (T8), colour 0, and draw the raster with
+    // it). PCSX2 dumps that copy, so a pack names these "<raster hash>-<ramp hash>-<bits>" with the indices in the alpha
+    // (colour black) [C: the community PS2 HD pack's UI/ folder], and apply's lookup with the raster's own palette never
+    // finds them. This looks the ramp key up and, on a hit, maps each texel's alpha to the nearest index and that through
+    // the raster's palette as the decode does (RGBA8, one level; hdkey's original kept as apply keeps it). True: replaced.
+    bool apply_index_ramp(const GsMemory& gs, DecodedRaster& r, std::uint32_t cbp_add = 0);
     // Reads ahead: every raster in the files (all palette variants) is looked up and the hits' DDS files are decoded on
     // `threads` threads into the cache, so the decodes that follow find them there (reads over WSL's /mnt/c are ~7x
     // faster in parallel). Returns the number of files loaded.

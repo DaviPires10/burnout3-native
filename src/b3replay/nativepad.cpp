@@ -396,8 +396,7 @@ void NativePad::poll_gamepads() {
             // game's report (whatever context the game's input is in: the D-pad and Start never reach a menu under it)
             replay_take(s, replay_amt);
         }
-        b3native::input::GamepadTuning tuning;   // 1.0.1: ANALOG TRIGGERS
-        tuning.analog_pedals = analog_pedals_.load();
+        const b3native::input::GamepadTuning tuning = this->tuning();   // 1.0.1 ANALOG TRIGGERS, 1.4.1 STICK DEAD ZONE
         const auto one = b3native::input::gamepad_sample(s, controls_.player[p1 ? 0 : 1], tuning,
                                                          keys_.driving() ? b3native::input::KeyCtx::Drive : b3native::input::KeyCtx::Menu,
                                                          b3native::input::pad_family(int(SDL_GetGamepadType(g))));
@@ -1011,9 +1010,7 @@ void NativePad::replay_edges(const float amt[5], bool prev[5], const char* how) 
 }
 
 std::array<std::uint8_t, 32> NativePad::test_report(const b3native::input::GamepadState& g) const {
-    b3native::input::GamepadTuning tuning;
-    tuning.analog_pedals = analog_pedals_.load();
-    return b3native::input::gamepad_sample(g, controls_.player[0], tuning,
+    return b3native::input::gamepad_sample(g, controls_.player[0], tuning(),
                                            keys_.driving() ? b3native::input::KeyCtx::Drive : b3native::input::KeyCtx::Menu,
                                            b3native::input::pad_family(test_pad_type_));
 }

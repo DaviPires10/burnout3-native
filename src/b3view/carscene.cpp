@@ -7,6 +7,7 @@
 #include "b3asset/car.h"
 #include "b3asset/carshade.h"
 #include "b3asset/export.h"
+#include "b3asset/hdpack.h"   // hdglass
 #include "b3asset/raster.h"
 
 namespace b3view {
@@ -93,6 +94,9 @@ int decode_car_globals(const std::vector<std::uint8_t>& txd, b3asset::DecodedRas
             if (why) *why = std::string("GLOBAL.TXD has no ") + names[s];
             return s - 1;
         }
+        // hdglass: an HD pack names the underside and the damaged glass by the game's copy of them into the vehicle
+        // renderer's 4H / 8H slots (hdpack.h apply_index_ramp), not by the raster's own palette
+        if (b3asset::HdTextures* hd = b3asset::hd_textures(); hd && !slots[s].hd) hd->apply_index_ramp(gs, slots[s]);
     }
     return 4;
 }

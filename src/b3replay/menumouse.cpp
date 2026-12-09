@@ -178,7 +178,7 @@ void MenuMouse::move(float x, float y, double) {
     if (events_.size() < 256) events_.push_back({Event::kMove, x, y, 0});
     // orbitcam1 (orbitcam.h): with the right button held while driving, the moves turn the race's chase view; taken
     // here, as the event comes (stamped with the game's poll like the stick), not at the renderer's next frame
-    if (orbit_held_ && !OrbitCam::instance().takes_input()) orbit_held_ = false;   // (paused, a page, photo mode: let go)
+    if (orbit_held_ && !OrbitCam::instance().takes_input()) orbit_held_ = false, OrbitCam::instance().set_drag_held(false);   // (paused, a page, photo mode: let go)
     if (orbit_held_ && orbit_have_) OrbitCam::instance().add_drag(x - orbit_x_, y - orbit_y_);
     orbit_x_ = x;
     orbit_y_ = y;
@@ -187,7 +187,10 @@ void MenuMouse::move(float x, float y, double) {
 void MenuMouse::button(int b, bool down, double) {
     std::lock_guard<std::mutex> l(mu_);
     if (events_.size() < 256) events_.push_back({down ? Event::kDown : Event::kUp, 0, 0, b});
-    if (b == 3) orbit_held_ = down && OrbitCam::instance().takes_input();   // orbitcam1: no menu while driving
+    if (b == 3) {   // orbitcam1: no menu while driving
+        orbit_held_ = down && OrbitCam::instance().takes_input();
+        OrbitCam::instance().set_drag_held(orbit_held_);   // gh36
+    }
 }
 void MenuMouse::wheel(int steps, double) {
     std::lock_guard<std::mutex> l(mu_);
@@ -211,6 +214,7 @@ bool MenuMouse::cursor_wanted(double now) const {
 void MenuMouse::focus_lost() {
     std::lock_guard<std::mutex> l(mu_);
     orbit_held_ = false;   // orbitcam1: a button released outside the window never sends its up
+    OrbitCam::instance().set_drag_held(false);   // gh36
 }
 
 void MenuMouse::emit(const b3live::MenuAction& a) {

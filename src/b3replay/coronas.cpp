@@ -51,6 +51,7 @@ struct Builder {
     CoronaArrays& out;
     float fade = 1.0f;   // traffic-popin: the vehicle's fade while its lights are added (1: the game's colours as they are)
     const std::int64_t* flame = nullptr;   // paint2: per player its boost glow's colour (0xRRGGBB; < 0: the game's)
+    const float (*head)[2] = nullptr;      // gh37: per player its headlights' brightness {x < 0, x >= 0} (HEADLIGHT DAMAGE)
     void push(int a, const V3& p, float w, const V3& c, float size, CoronaSource src) {
         if (int(out.slot[a].size()) >= k.capacity[a]) { ++out.dropped[a]; return; }
         CoronaSlot s;
@@ -87,7 +88,15 @@ struct Builder {
             }
         };
         const std::uint8_t b = v.corona.lights;
-        if (b & 0x02) group(0, k.light[0], mul(1.25f, size));
+        if (head && (v.player == 0 || v.player == 1) && (b & 0x06)) {   // gh37: each headlight at its own brightness
+            const float* c = (b & 0x02) ? k.light[0] : k.light[1];
+            const float sz = (b & 0x02) ? mul(1.25f, size) : size;
+            for (const auto& l : t->group[0]) {
+                const float g = head[v.player][l.pos[0] < 0.0f ? 0 : 1];
+                const float d = dot(v3(l.dir), dir);
+                if (d > 0.0f && g > 0.0f) light(xform_point(v.main, v3(l.pos)), V3{c[0] * g, c[1] * g, c[2] * g}, d, sz, src);
+            }
+        } else if (b & 0x02) group(0, k.light[0], mul(1.25f, size));
         else if (b & 0x04) group(0, k.light[1], size);
         if (v.corona.tail >= 0.0f) {
             // taillights (night, rain): the brake lights' colour and size at the tail level, rising to full with the brake
@@ -183,11 +192,12 @@ void boost_random(u32 n, u32 out[3]) {
 }  // namespace
 
 void build_coronas(const CoronaInputs& in, const std::vector<Vehicle>& vehicles, const float cam_point[3], const float cam_pos[3],
-                   CoronaArrays& out, const std::vector<float>* fades, const std::int64_t* flame) {
+                   CoronaArrays& out, const std::vector<float>* fades, const std::int64_t* flame, const float (*head)[2]) {
     out = CoronaArrays{};
     if (!in.valid || !in.k) return;
     Builder b{in, *in.k, out};
     b.flame = flame;   // paint2
+    b.head = head;     // gh37
     // CB3TrafficSystem::Draw: traffic, crashed vehicles (reverse), traffic lights, unassigned coronas
     if (in.traffic_on) {
         auto fade_of = [&](std::size_t n) { return fades && n < fades->size() ? (*fades)[n] : 1.0f; };

@@ -67,6 +67,7 @@ const std::vector<WordOwner> kRecordWord = {
     {0x0000000700000000ull, "options3 DEFORMATION (game_mods.h)", false},
     {0x0000003800000000ull, "options3 RIVALS' CARS", false},
     {0x0000004000000000ull, "mixedrivals RIVALS' CARS Mixed", false},
+    {0x8000000000000000ull, "extrascount EXTRAS COUNT FOR PROGRESS: counted (records_guard.h kRecordsCounted)", false},
 };
 // 'HTD1' (24 bytes: magic, serial, race word, label word, the records word's bits 32..63, 0)
 const std::vector<BitOwner> kHtd1RaceWord = {
@@ -100,6 +101,7 @@ const std::vector<HostRecord> kHostRecords = {
     {0x41112500u, 0x100u, "gearbox HGB1 the gear"},
     {0x41112600u, 0x100u, "paint3 HCM1 the carousel slots (16 + 4 x 32 bytes)"},
     {0x41112800u, 0x100u, "replayview HRV1 the race replay's state"},
+    {0x41112900u, 0x100u, "customvanilla HXV1 the race's extra cars by their vehicle data (16 + 8 x 16 bytes)"},
     {0x41113000u, 0x400u, "mac5 HMN1 the menus on screen"},
 };
 
@@ -143,7 +145,8 @@ TEST(record_word_bits_disjoint) {
     // every producer's own mask, as the code exports it
     const std::uint64_t gameopts = b3native::game_options_record_word(0, b3native::kGameOptAll | b3native::kGameOptParty) & ~std::uint64_t(0x8002u);   // (party1: bit 24)
     const std::uint64_t produced = b3native::kRaceWordMask | b3native::EliminatorRows::kRecordBit | b3native::kHeavyRecordBit | b3native::kTrafficRecordBit | b3native::kExtraRecordBit |
-                                   gameopts | b3native::GameMods::kRecordMask | b3native::RoadRageParts::kRecordBit | b3native::kTcRecordMask;
+                                   gameopts | b3native::GameMods::kRecordMask | b3native::RoadRageParts::kRecordBit | b3native::kTcRecordMask |
+                                   b3native::kRecordsCounted;
     if (produced != real) std::printf("  records word: the producers' bits %016llX, the table's %016llX\n",
                                       static_cast<unsigned long long>(produced), static_cast<unsigned long long>(real));
     CHECK(produced == real);
@@ -158,9 +161,25 @@ TEST(record_word_bits_disjoint) {
     std::set<std::string> folders;
     for (const WordOwner& o : kRecordWord) {
         if (o.reserved || o.mask == 0x8000u || o.mask == 0x3u) continue;   // (TRAFFIC's low bits are its value, not a flag)
+        if (o.mask == b3native::kRecordsCounted) continue;                  // (extrascount: no folder: the usual ones, below)
         const std::uint64_t one = o.mask & (~o.mask + 1u);   // its lowest bit
         CHECK(folders.insert(b3replay::records::options_folder(0x8000u | 0x0002u /* TRAFFIC Normal */ | one)).second);
     }
+}
+
+// extrascount: a counted race's ghosts and best times go to the usual folders, its extras still in the word
+TEST(counted_races_use_the_usual_folders) {
+    const std::uint64_t mirror = 0x8000u | 0x0002u | 0x0800u;
+    CHECK(b3replay::records::options_folder(mirror) == "options-mirror");
+    CHECK(b3replay::records::options_folder(mirror | b3native::kRecordsCounted).empty());
+    b3replay::records::Run run;
+    run.gameplay_set = "0123456789abcdef";
+    run.race_options = mirror;
+    CHECK(b3replay::records::folder("ghosts", run) == "ghosts/modded-0123456789abcdef/options-mirror");
+    run.race_options = mirror | b3native::kRecordsCounted;
+    CHECK(b3replay::records::folder("ghosts", run) == "ghosts");
+    run.race_options = b3native::kRecordsCounted;   // (no extras, a gameplay mod: counted too)
+    CHECK(b3replay::records::folder("ghosts", run) == "ghosts");
 }
 
 TEST(host_records_disjoint) {

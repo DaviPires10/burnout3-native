@@ -62,6 +62,21 @@ unsigned g_us = 1000;
 std::atomic<bool> g_active{false}, g_idle{false}, g_stop{false};
 std::thread g_timer;
 
+// perf15 (issue #15): B3_SAMPLE_SLOW_US=<us>: only the samples of VBlanks whose game step (the wall time between two
+// VBlank hooks, the pacing wait taken out) took at least that long go into the tables; and every VBlank's step time is
+// summarised (its spread, the slowest VBlanks by number). Each sample carries the VBlank it was taken in; the game
+// thread hands each finished VBlank's step time to the timer thread, which then keeps or drops that VBlank's samples.
+unsigned g_slow_us = 0;
+std::atomic<std::uint64_t> g_cur_vb{0};
+struct Done { std::uint64_t vb; std::uint32_t us; };
+std::mutex g_done_mu;
+std::vector<Done> g_done;                       // the game thread's finished VBlanks, not yet seen by the timer
+std::vector<Done> g_steps;                      // every VBlank's step (the timer thread, for the summary)
+std::chrono::steady_clock::time_point g_vb_t, g_idle_t;   // the game thread's
+std::chrono::steady_clock::duration g_idle_acc{};
+bool g_vb_started = false;
+std::uint64_t g_slow_vb = 0, g_kept = 0, g_dropped = 0;   // the timer thread's
+
 // one sample in flight (the timer waits for it before the next)
 struct Snap {
     std::uintptr_t pc = 0;
@@ -76,6 +91,9 @@ std::uint64_t g_total = 0, g_running = 0, g_idle_n = 0, g_missed = 0, g_guest = 
 std::unordered_map<std::uintptr_t, std::uint32_t> g_leaf;
 std::map<gaddr, std::uint32_t> g_top, g_incl;
 std::chrono::steady_clock::time_point g_t0;
+
+struct Pending { Snap s; bool guest; std::uint64_t vb; };
+std::vector<Pending> g_pending;   // slow mode: this VBlank's samples, until its step time is known
 
 void take(const Snap& s, bool guest) {
     ++g_running;
@@ -159,7 +177,29 @@ void sample_once() {
     }
     s = g_snap;
 #endif
-    take(s, !r->game);
+    if (g_slow_us) g_pending.push_back({s, !r->game, g_cur_vb.load(std::memory_order_relaxed)});
+    else take(s, !r->game);
+}
+
+// slow mode: the VBlanks the game thread finished since the last call: their samples kept (slow) or dropped
+void settle() {
+    std::vector<Done> d;
+    {
+        std::lock_guard<std::mutex> l(g_done_mu);
+        d.swap(g_done);
+    }
+    for (const Done& x : d) {
+        g_steps.push_back(x);
+        const bool slow = x.us >= g_slow_us;
+        g_slow_vb += slow ? 1 : 0;
+        std::size_t k = 0;
+        for (const Pending& p : g_pending) {
+            if (p.vb > x.vb) g_pending[k++] = p;   // a later VBlank's: kept for its own verdict
+            else if (p.vb == x.vb && slow) { take(p.s, p.guest); ++g_kept; }
+            else ++g_dropped;
+        }
+        g_pending.resize(k);
+    }
 }
 
 std::string module_of(std::uintptr_t pc, std::uintptr_t* base) {
@@ -196,6 +236,23 @@ void write_file() {
                  static_cast<unsigned long long>(g_guest), static_cast<unsigned long long>(g_idle_n),
                  static_cast<unsigned long long>(g_missed));
     if (g_overflow) std::fprintf(f, "# %u threads not sampled (more than %u at once)\n", g_overflow, kThreads);
+    if (g_slow_us || !g_steps.empty()) {   // perf15: the VBlanks' step times
+        std::vector<std::uint32_t> t;
+        double sum = 0;
+        for (const Done& x : g_steps) { t.push_back(x.us); sum += x.us; }
+        std::sort(t.begin(), t.end());
+        auto pct = [&](double q) { return t.empty() ? 0u : t[std::min(t.size() - 1, std::size_t(q * double(t.size())))]; };
+        std::fprintf(f, "# vblank steps %zu: mean %.0f us, p50 %u, p90 %u, p99 %u, p99.9 %u, max %u",
+                     t.size(), t.empty() ? 0.0 : sum / double(t.size()), pct(0.5), pct(0.9), pct(0.99), pct(0.999), t.empty() ? 0u : t.back());
+        if (g_slow_us) std::fprintf(f, "; slow (>= %u us): %llu VBlanks, samples kept %llu, dropped %llu", g_slow_us,
+                                    static_cast<unsigned long long>(g_slow_vb), static_cast<unsigned long long>(g_kept), static_cast<unsigned long long>(g_dropped));
+        std::fprintf(f, "\n");
+        std::vector<Done> s = g_steps;
+        std::sort(s.begin(), s.end(), [](const Done& a, const Done& b) { return a.us > b.us; });
+        std::fprintf(f, "# slowest VBlanks (VBlank:us):");
+        for (std::size_t i = 0; i < s.size() && i < 40; ++i) std::fprintf(f, " %llu:%u", static_cast<unsigned long long>(s[i].vb), s[i].us);
+        std::fprintf(f, "\n");
+    }
     const double run = g_running ? double(g_running) : 1.0;
     auto table = [&](const char* title, const std::map<gaddr, std::uint32_t>& m) {
         std::vector<std::pair<std::uint32_t, gaddr>> v;
@@ -272,6 +329,7 @@ void start() {
     g_path = p;
     if (const char* e = std::getenv("B3_SAMPLE_FROM")) g_from = std::strtoull(e, nullptr, 10);
     if (const char* e = std::getenv("B3_SAMPLE_US")) g_us = std::max(200u, unsigned(std::strtoul(e, nullptr, 10)));
+    if (const char* e = std::getenv("B3_SAMPLE_SLOW_US")) g_slow_us = unsigned(std::strtoul(e, nullptr, 10));   // perf15
 #if !defined(_WIN32) && !defined(__APPLE__)
     struct sigaction sa{};
     sa.sa_sigaction = on_signal;
@@ -309,6 +367,7 @@ void start() {
             if (!g_active.load(std::memory_order_relaxed)) continue;
             if (!began) { began = true; g_t0 = std::chrono::steady_clock::now(); }
             sample_once();
+            settle();
         }
 #if defined(_WIN32)
         if (timer) CloseHandle(timer);
@@ -317,17 +376,35 @@ void start() {
 }
 
 void vblank(std::uint64_t v) {
-    if (g_on && !g_active.load(std::memory_order_relaxed) && v >= g_from) g_active.store(true);
+    if (!g_on) return;
+    if (!g_active.load(std::memory_order_relaxed) && v >= g_from) g_active.store(true);
+    if (!g_active.load(std::memory_order_relaxed)) return;
+    // perf15: the step that just ended (since the last VBlank, its pacing wait taken out), handed to the timer thread
+    const auto now = std::chrono::steady_clock::now();
+    if (g_vb_started) {
+        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(now - g_vb_t - g_idle_acc).count();
+        std::lock_guard<std::mutex> l(g_done_mu);
+        g_done.push_back({g_cur_vb.load(std::memory_order_relaxed), std::uint32_t(std::max<long long>(0, us))});
+    }
+    g_vb_started = true;
+    g_vb_t = now;
+    g_idle_acc = {};
+    g_cur_vb.store(v, std::memory_order_relaxed);
 }
 
 void idle(bool waiting) {
-    if (g_on) g_idle.store(waiting, std::memory_order_relaxed);
+    if (!g_on) return;
+    g_idle.store(waiting, std::memory_order_relaxed);
+    const auto now = std::chrono::steady_clock::now();   // perf15: the pacing wait, out of the step's time
+    if (waiting) g_idle_t = now;
+    else if (g_vb_started) g_idle_acc += now - g_idle_t;
 }
 
 void stop_and_write() {
     if (!g_on || !g_timer.joinable()) return;
     g_stop.store(true);
     g_timer.join();
+    settle();
     write_file();
 }
 

@@ -325,7 +325,7 @@ inline void SingleEliminator::request(const b3host::CallArgs& a, b3host::CallRes
 // CB3Records::Update(kinds, p1): a Single Event Eliminator asks for no kinds (the game's tables are RACE's)
 inline void SingleEliminator::records(const b3host::CallArgs& a, b3host::CallResult& r) {
     SingleEliminator* p = instance();
-    if (!racing()) {
+    if (!racing() || extras_count()) {   // (extrascount: counted)
         p->records_(a, r);
         return;
     }
@@ -429,7 +429,7 @@ inline void SingleEliminator::main_menu(const b3host::CallArgs& a, b3host::CallR
 inline void SingleEliminator::profile_counts(const b3host::CallArgs& a, b3host::CallResult& r) {
     SingleEliminator* p = instance();
     p->profile_counts_(a, r);
-    if ((r.v0.w[0] & 0xFFu) == 0 || !racing()) return;
+    if ((r.v0.w[0] & 0xFFu) == 0 || !racing() || extras_count()) return;   // (extrascount: counted)
     if (!p->profile_logged_) {
         std::printf("single_eliminator: the Eliminator does not count for the profile (Burnout points, totals, unlocks left as they were)\n");
         p->profile_logged_ = true;

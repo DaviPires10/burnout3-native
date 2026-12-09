@@ -121,6 +121,13 @@ void vblank();
 void time_check();                 // boot2: deliver the VBlanks virtual EE time has reached
 void gate_latched();               // H3: a GIF transfer under the PATH3 mask: the gate's wake-up (platform_iop.cpp)
 std::uint64_t virtual_cycles();
+// extreme5: the frame budget's headroom. The guest's work runs at 1 EE cycle per `k` guest instructions from now on
+// (1: the PS2's, the default; 2 doubles what a frame holds before it slips a VBlank, as an EE overclock would). The
+// virtual EE clock (virtual_cycles, COP0 Count = work_cycles) goes on without a jump; the VBlank grid, the alarms and
+// every timed event stay on EE time. Set by native_play at a VBlank (a race with Extreme traffic only).
+std::uint64_t work_cycles(std::uint64_t cost);   // a cost count's work in EE cycles (COP0 Count: the time waited left out)
+unsigned work_scale();
+void set_work_scale(unsigned k);
 std::uint64_t next_vblank_start(std::uint64_t t);   // boot2: the first virtual VBlank start at or after t
 void arm_virtual_time(b3host::NativeBackend& nb);
 void rearm_virtual_time();   // boot2: a new timed event (a delayed SIF completion)

@@ -1,5 +1,6 @@
 // now_playing.cpp -- the system-independent parts of src/native/now_playing.h: the text forms, the file reader, the
 // poller and the popup's decisions. The system readers: now_playing_win.cpp (Windows), now_playing_mpris.cpp (Linux).
+#include "b3port/spawn.h"   // spawnsafe
 #include "now_playing.h"
 #include "b3port/fileio.h"   // fsrobust: UTF-8 paths
 
@@ -144,7 +145,15 @@ int choose_player(const std::vector<Player>& players) {
 // ---- the poller ----
 Poller::Poller(Factory factory, std::chrono::milliseconds every, bool threaded) : factory_(std::move(factory)), every_(every) {
     snap_.why = "off";
-    if (threaded) thread_ = std::thread([this] { run(); });
+    if (threaded) {
+        try {   // spawnsafe: refused, no now-playing popup (it stays "off")
+            if (b3port::spawn_refused()) throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+            thread_ = std::thread([this] { run(); });
+        } catch (const std::system_error&) {
+            b3port::spawn_note("the now-playing reader");
+            snap_.why = "no thread for the reader";
+        }
+    }
 }
 
 Poller::~Poller() {

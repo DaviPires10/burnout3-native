@@ -20,9 +20,16 @@
 // downloads anything. B3LAUNCHER_UPDATE_FILE=<file>: the answer read from that file instead (a test hook); a
 // --screenshot run never makes a request.
 //
+// getmods: the GET MODS page (getmods.h) lists the port's mod list (mods/catalogue.ini), asked for from GitHub when the
+// page opens (its Online list switch, launcher.ini mod_catalogue; never in the background), else the copy shipped beside
+// the launcher (mod-catalogue.ini); Install downloads a mod over HTTPS from GitHub only, checks its SHA-256 against the
+// list before b3mod's safe unpack, and checks its mod.ini against the list. B3LAUNCHER_CATALOGUE_FILE=<file>: the list's
+// answer read from that file (a test hook, as B3LAUNCHER_UPDATE_FILE).
+//
 //   b3launcher [--pref DIR] [--size WxH]          DIR: the user data folder (default b3io::user_dir(): appdata/native beside it in portable mode, else this computer's)
 //   b3launcher --screenshot DIR [--pref DIR]      draws each page into DIR/*.png and exits (checks; offscreen driver)
 //   b3launcher --launcher                         shows the launcher even when it is set to start the game at once
+//   b3launcher --getmods-check DIR                GET MODS' install path against the real GitHub into DIR/mods (a check, no window)
 //
 // launchskip1: with OPEN THE LAUNCHER AT START off (Settings::launcher_at_start; the Play page's "Start the game
 // directly next time"), the launcher starts the game at once (START GAME, after a one-second "Starting" screen in which
@@ -37,6 +44,9 @@
 #include "spawn.h"
 #include "update.h"       // update1: the update check (the Play page's banner, Settings > Launcher, Credits)
 #include "update_net.h"
+#include "getmods.h"        // getmods: the GET MODS page (the port's mod list, a checked download)
+#include "getmods_testlist.h"   // ... its checks' signed list (a test key)
+#include "update_key.h"      // ... the online list's signature: the release key
 #include "oneclick.h"        // 1.1 one-click updates: the signed release's package
 #include "installer.h"       // ... put in place of this one (the previous version kept)
 #include "portable.h"        // portable mode (1.3.0): the data folder moved beside the launcher
@@ -58,6 +68,7 @@
 #include "b3mod/mods.h"
 #include "b3mod/codemod.h"   // sdk2b: code mods: trust, settings rows, the last start's report
 #include "b3report/bug_report.h"
+#include "b3report/zip.h"   // getmods: the GET MODS check's made-up mods
 #include "b3report/run_logs.h"
 #include "b3report/sysinfo.h"
 #include "b3report/version.h"
@@ -145,9 +156,9 @@ constexpr float kBody = 16, kSmall = 13.5f, kTitle = 27, kSection = 12.5f;
 
 // settingsui: the sidebar's order: Play; set-up (Game Data, Saves); the options (Settings to Mods); the extras (Stats,
 // Showroom, Replays); Credits. A small gap before each group (kGroupStart).
-enum Page { kPlay, kGame, kSaves, kSettings, kPads, kHd, kMusic, kMods, kStats, kShowroom, kReplays, kCredits, kPageCount };
-const char* const kPageNames[kPageCount] = {"Play", "Game Data", "Saves", "Settings", "Controllers", "HD Textures", "Music", "Mods", "Stats", "Showroom", "Replays", "Credits"};
-constexpr bool kGroupStart[kPageCount] = {false, true, false, true, false, false, false, false, true, false, false, true};
+enum Page { kPlay, kGame, kSaves, kSettings, kPads, kHd, kMusic, kMods, kGetMods, kStats, kShowroom, kReplays, kCredits, kPageCount };
+const char* const kPageNames[kPageCount] = {"Play", "Game Data", "Saves", "Settings", "Controllers", "HD Textures", "Music", "Mods", "Get Mods", "Stats", "Showroom", "Replays", "Credits"};
+constexpr bool kGroupStart[kPageCount] = {false, true, false, true, false, false, false, false, false, true, false, false, true};
 constexpr float kGroupGap = 8;
 const char* const kPageSubtitles[kPageCount] = {
     "Start the game, or start it in safe mode with its settings turned down.",
@@ -158,6 +169,7 @@ const char* const kPageSubtitles[kPageCount] = {
     "A PCSX2 texture replacement folder for Burnout 3, used from the next start.",
     "Your own music on the game's radio: the same settings as SETTINGS > AUDIO > MUSIC in the game.",
     "Mods in the mods folder: which are on, and their order. Your disc and its files are never changed.",
+    "Mods from the port's list, checked by its maintainer: download and install them here.",
     "Each profile's stats as the game saved them, and local achievements worked out from them.",
     "Every player car on your disc in 3D on a turntable, with the game's name for it.",
     "Your recorded sessions, played back exactly as they were played (SETTINGS > GAME > MODES > RECORD REPLAYS).",
@@ -311,6 +323,10 @@ struct App {
     std::string mods_note;
     bool mods_note_bad = false;
     b3native::ExtraScan custom_cars;   // customseries: <user data>/cars/custom as the game will read it (Game Data, Showroom)
+    // carsetup: the disc's race cars as donors for a car file without a car.ini (read once per game folder), their names
+    std::vector<b3native::ExtraDonorCandidate> donor_cands;
+    std::vector<std::string> donor_names;
+    std::string donor_cands_for;
     std::unique_ptr<b3launcher::carpack::Plan> car_plan;   // carpacks: a pack read, its import not yet confirmed
     std::string custom_note;           // customseries: the last import / removal
     bool custom_note_bad = false;
@@ -449,6 +465,33 @@ struct App {
         std::string tag, note;            // the version installed; the last attempt's result in words
     } inst;
     fs::path self_exe;                    // this launcher's own file, found at start (a swap moves the running one)
+    // getmods: the GET MODS page (getmods.h): the port's mod list (the online one, else the copy shipped with the
+    // release), and a mod from it downloaded on a thread of its own, then checked and installed here
+    struct GetModsJob {
+        std::mutex m;
+        bool done = false;
+        update::Response r;               // the list's request
+        update::Response sig;             // ... and its signature's (mods/catalogue.ini.sig)
+        getmods::Fetched f;               // a download (checked against the list's SHA-256; its bytes dropped once installed)
+        bool tried = false;               // ... and then installed on the same thread (review: not on the UI's)
+        std::atomic<bool> installing{false};   // review: the unpack under way (quitting waits for it, however long)
+        b3mod::InstallResult inst;
+        std::atomic<bool> cancel{false};
+    };
+    struct GetMods {
+        getmods::Catalogue list;
+        int source = 0;                   // 0: none yet, 1: the online list, 2: the copy shipped with this version
+        bool off = false;                 // source 2 because ONLINE LIST is off
+        std::string why;                  // source 2 otherwise: why not the online one
+        bool asked = false;               // the online list asked for once this run (Refresh asks again)
+        std::uint64_t shown_at = 0;       // review: when the page was selected (SDL_GetTicks): asked once it stays
+        std::shared_ptr<GetModsJob> list_job, dl_job;
+        std::thread list_th, dl_th;
+        getmods::Entry dl;                // the entry being downloaded
+        std::string file;                 // B3LAUNCHER_CATALOGUE_FILE (and the checks): the online answer read from this file
+        getmods::Fetch fetch;             // the checks: a canned server instead of GitHub
+        std::string key = update::kReleaseKey;   // the online list's signer (the checks: a test key)
+    } gm;
     // xboximport (1.3.0): Import Xbox textures (b3asset/xboximport.h) on a thread of its own, as the update download:
     // its progress polled each frame into a modal with Cancel (the atomic flag the importer checks)
     struct XboxJob {
@@ -683,7 +726,16 @@ void update_mod_set(App& a) {
 
 fs::path custom_cars_folder(const App& a) { return a.pref / "cars" / "custom"; }   // customseries (extra_cars.h custom_dir)
 void refresh_custom_cars(App& a) { a.custom_cars = b3native::extra_scan(custom_cars_folder(a)); }   // customseries
+// getmods (review): one install into the mods folder at a time -- GET MODS' download thread and Add mod / Add folder
+// (each stages in mods/.install-<id> and swaps it in with two renames). While one runs the folder is not read again
+// (a read between the renames would miss the mod, and an order saved from it would drop its mods.ini line).
+std::mutex g_mods_install;
+bool getmod_running(const App& a);
+constexpr const char* kGetModBusy = "A mod is being downloaded and installed: wait for it to finish (or cancel it).";
+
 void refresh_mods(App& a) {
+    std::unique_lock<std::mutex> busy(g_mods_install, std::try_to_lock);
+    if (!busy.owns_lock()) return;   // an install under way: read again when it is done (poll_getmod)
     a.mods = b3mod::discover(b3mod::mods_folder(a.pref));
     b3mod::Order saved;
     b3mod::load_order(b3mod::order_file(a.pref), saved);
@@ -745,13 +797,21 @@ std::string pack_name(const fs::path& p) {
 // into it; a mod already installed with that id asks first, and so does a pack of the game's own folders without a
 // mod.ini (installed as a file-replacement mod named files_name once the user agrees)
 void add_mod(App& a, const fs::path& archive, bool replace, const std::string& files_name = {}) {
+    if (getmod_running(a)) {   // getmods (review): a dialog answered while GET MODS installs
+        a.mods_note = kGetModBusy;
+        a.mods_note_bad = true;
+        return;
+    }
     b3mod::InstallOptions opt;
     opt.replace = replace;
     opt.files_mod_name = files_name;
     std::error_code dec;
     const bool folder = fs::is_directory(archive, dec);
-    const b3mod::InstallResult r = folder ? b3mod::install_folder(archive, b3mod::mods_folder(a.pref), opt)
-                                          : b3mod::install_archive(archive, b3mod::mods_folder(a.pref), opt);
+    b3mod::InstallResult r;
+    {
+        std::lock_guard<std::mutex> l(g_mods_install);
+        r = folder ? b3mod::install_folder(archive, b3mod::mods_folder(a.pref), opt) : b3mod::install_archive(archive, b3mod::mods_folder(a.pref), opt);
+    }
     if (!r.ok && r.files_pack && files_name.empty()) {   // item 11: ask, then install it with a mod.ini made for it
         const std::string name = pack_name(archive);
         Modal m;
@@ -996,6 +1056,285 @@ int install_step(const App& a) {
     if (!a.inst.job) return -1;
     std::lock_guard<std::mutex> l(a.inst.job->m);
     return a.inst.job->done ? 6 : a.inst.job->step;
+}
+
+// ---- getmods: the GET MODS page's list and downloads (getmods.h) ----
+
+std::string ltrf(const App& a, const std::string& pattern, const std::string& arg);
+
+// One GET for the list or a download: the checks' canned server, else GitHub (update_net.h, redirects left to
+// getmods::get_checked, which checks each address's host first); a --screenshot run never makes a request
+getmods::Fetch real_getmods_fetch(bool net, const std::atomic<bool>* cancel) {
+    const std::string ua = update::user_agent(b3port::version());
+    return [ua, net, cancel](const std::string& url, std::size_t max) {
+        update::Response r;
+        if (!net) {
+            r.error = "no requests in a check run";
+            return r;
+        }
+        return update::https_get(url, ua, max > getmods::kCatalogueMax ? 10 * 60 * 1000 : 15000, max, true, cancel, false);
+    };
+}
+getmods::Fetch getmods_fetch(const App& a, const std::atomic<bool>* cancel) {
+    if (a.gm.fetch) return a.gm.fetch;
+    return real_getmods_fetch(a.upd.net, cancel);
+}
+
+// The list that came with this version: mod-catalogue.ini beside the launcher (in a Mac app, in Resources), else the
+// source tree's mods/catalogue.ini (a build run from build/)
+fs::path shipped_catalogue(const fs::path& exe_dir, const fs::path& cwd) {
+    for (const fs::path& p : {exe_dir / getmods::kShippedName, exe_dir / ".." / "Resources" / getmods::kShippedName,
+                              exe_dir / ".." / "mods" / "catalogue.ini", cwd / "mods" / "catalogue.ini"}) {
+        std::error_code ec;
+        if (fs::is_regular_file(p, ec)) return p;
+    }
+    return {};
+}
+fs::path shipped_catalogue(const App& a) { return shipped_catalogue(a.exe_dir, a.cwd); }
+
+void log_catalogue(const getmods::Catalogue& c, const char* from) {
+    std::printf("b3launcher: GET MODS: %zu mods in the %s list\n", c.entries.size(), from);
+    for (const std::string& n : c.notes) std::printf("b3launcher: GET MODS: the list: %s\n", n.c_str());
+}
+
+// The shipped list into `c` (false, said in the log: none, or not a list)
+bool read_shipped_catalogue(const App& a, getmods::Catalogue& c) {
+    c = getmods::Catalogue{};
+    const fs::path p = shipped_catalogue(a);
+    std::ifstream f(p, std::ios::binary);
+    std::ostringstream ss;
+    std::string err;
+    if (p.empty() || !f || !(ss << f.rdbuf())) std::printf("b3launcher: GET MODS: no %s beside the launcher\n", getmods::kShippedName);
+    else if (!getmods::parse_catalogue(ss.str(), c, &err)) std::printf("b3launcher: GET MODS: %s: %s\n", utf8_of(p).c_str(), err.c_str());
+    else return true;
+    c = getmods::Catalogue{};
+    return false;
+}
+
+void use_shipped_catalogue(App& a, bool off, const std::string& why) {
+    a.gm.source = 2;
+    a.gm.off = off;
+    a.gm.why = why;
+    if (read_shipped_catalogue(a, a.gm.list)) log_catalogue(a.gm.list, "shipped");
+}
+
+bool catalogue_asking(const App& a) { return a.gm.list_job != nullptr || (!a.gm.asked && a.cfg.mod_catalogue); }
+
+// The online list, in the background (ONLINE LIST off: the shipped copy at once)
+void start_catalogue(App& a) {
+    if (a.gm.list_job) return;
+    a.gm.asked = true;
+    if (!a.cfg.mod_catalogue) {
+        use_shipped_catalogue(a, true, {});
+        return;
+    }
+    if (a.gm.source == 0) use_shipped_catalogue(a, false, {});   // shown while the request is under way
+    auto job = std::make_shared<App::GetModsJob>();
+    const std::string file = a.gm.file;
+    const getmods::Fetch fetch = getmods_fetch(a, &job->cancel);
+    a.gm.list_job = job;
+    a.gm.list_th = std::thread([job, file, fetch]() {
+        update::Response r, sig;
+        if (!file.empty()) {   // the test hook: <file> and <file>.sig (none: a 404)
+            auto answer = [](const std::string& f8) {
+                update::Response x;
+                std::ifstream f(path_from_utf8(f8), std::ios::binary);
+                std::ostringstream ss;
+                if (f && (ss << f.rdbuf())) return update::response_from_file_text(ss.str());
+                x.ok = true;
+                x.status = 404;
+                return x;
+            };
+            r = answer(file);
+            if (r.status == 404) {
+                r.ok = false;
+                r.error = "no answer file";
+            }
+            sig = answer(file + ".sig");
+        } else {
+            r = getmods::get_checked(getmods::kCatalogueUrl, getmods::kCatalogueMax, fetch);
+            if (r.ok && r.status == 200) sig = getmods::get_checked(getmods::kCatalogueSigUrl, getmods::kSignatureMax, fetch);
+        }
+        std::lock_guard<std::mutex> l(job->m);
+        job->r = std::move(r);
+        job->sig = std::move(sig);
+        job->done = true;
+    });
+}
+
+// The online list's answer, once it is there: used when it is a list, else the shipped copy and why. True when it came.
+bool poll_catalogue(App& a) {
+    if (!a.gm.list_job) return false;
+    update::Response r, sig;
+    {
+        std::lock_guard<std::mutex> l(a.gm.list_job->m);
+        if (!a.gm.list_job->done) return false;
+        r = std::move(a.gm.list_job->r);
+        sig = std::move(a.gm.list_job->sig);
+    }
+    if (a.gm.list_th.joinable()) a.gm.list_th.join();
+    a.gm.list_job.reset();
+    if (!a.cfg.mod_catalogue) {   // review: ONLINE LIST turned off while it was asked for: the answer is dropped
+        use_shipped_catalogue(a, true, {});
+        return true;
+    }
+    getmods::Catalogue c;
+    std::string why;
+    if (!r.ok) why = r.error.empty() ? "no answer" : r.error;
+    else if (r.status != 200) why = "HTTP " + std::to_string(r.status);
+    else if (!sig.ok && !sig.error.empty()) why = "its signature could not be read: " + sig.error;
+    else if (!getmods::verify_catalogue(r.body, sig.ok && sig.status == 200 ? sig.body : std::string(), a.gm.key, &why)) {}   // review: signed or not used
+    else if (!getmods::parse_catalogue(r.body, c, &why)) {}
+    else if (getmods::Catalogue shipped; read_shipped_catalogue(a, shipped) && !(why = getmods::older_than_shipped(c, shipped)).empty()) {}   // review: no rollback
+    else {
+        a.gm.list = std::move(c);
+        a.gm.source = 1;
+        a.gm.off = false;
+        a.gm.why.clear();
+        log_catalogue(a.gm.list, "online");
+        return true;
+    }
+    std::printf("b3launcher: GET MODS: the online list not read (%s): the shipped one\n", why.c_str());
+    use_shipped_catalogue(a, false, why);
+    return true;
+}
+
+// review: the online list is asked for once a run, when GET MODS has stayed selected (not when the side bar's cursor
+// or a shoulder button only passes it) or its content is entered; Refresh asks again
+void getmods_tick(App& a) {
+    if (a.page != kGetMods || a.gm.asked || a.gm.list_job) return;
+    if (a.in_content || SDL_GetTicks() - a.gm.shown_at >= 700) start_catalogue(a);
+}
+
+bool getmod_running(const App& a) { return a.gm.dl_job != nullptr; }
+
+// Install / Update pressed: on a thread of its own, the download checked against the list's SHA-256, then written and
+// installed (b3mod's safe unpack into a hidden folder, then one rename; the mods folder is read again when it is done)
+void start_getmod(App& a, const getmods::Entry& e, bool replace) {
+    if (a.gm.dl_job) return;
+    auto job = std::make_shared<App::GetModsJob>();
+    const getmods::Fetch fetch = getmods_fetch(a, &job->cancel);
+    const std::string sys = b3mod::host_system();
+    const fs::path work = a.pref / "mod-downloads", mods_root = b3mod::mods_folder(a.pref);
+    a.gm.dl_job = job;
+    a.gm.dl = e;
+    a.mods_note.clear();
+    a.gm.dl_th = std::thread([job, e, sys, fetch, work, mods_root, replace]() {
+        getmods::Fetched f = getmods::download(e, sys, fetch);
+        b3mod::InstallResult r;
+        job->installing = f.ok;   // (set before the cancel is looked at: a quit then either stops it here or waits)
+        const bool go = f.ok && !job->cancel.load();
+        if (!go) job->installing = false;
+        if (go) {
+            std::lock_guard<std::mutex> l(g_mods_install);
+            r = getmods::install_bytes(e, f.bytes, work, mods_root, replace);
+            std::error_code ec;
+            fs::remove(work, ec);   // (empty now)
+        }
+        f.bytes = std::string();
+        std::lock_guard<std::mutex> l(job->m);
+        job->f = std::move(f);
+        job->inst = std::move(r);
+        job->tried = go;
+        job->done = true;
+    });
+}
+
+// A code mod is asked about first (it runs as a program on the user's PC); data and Lua mods start at once
+void ask_getmod(App& a, const getmods::Entry& e, bool replace) {
+    if (e.kind != getmods::Kind::kCode) return start_getmod(a, e, replace);
+    Modal m;
+    m.title = "Install a mod that contains code?";
+    m.text = b3settings::translate_format("{} runs its own code on your PC.", e.name + " " + e.version, a.text->language()) + " " +
+             a.text->translated("The download is checked against the port's mod list (its SHA-256) before it is unpacked.") + " " +
+             a.text->translated("It is installed off; when you turn it on, you are asked once more whether to allow its code.");
+    m.buttons = {{replace ? "Update" : "Install", [&a, e, replace]() { start_getmod(a, e, replace); }, true}, {"Cancel", nullptr}};
+    a.modal = m;
+}
+
+void cancel_getmod(App& a) {
+    if (!a.gm.dl_job) return;
+    a.gm.dl_job->cancel = true;
+}
+
+// The download's result, once it is there: installed (b3mod's safe unpack, the mod.ini checked against the list), or
+// why not. True when it came.
+bool poll_getmod(App& a) {
+    if (!a.gm.dl_job) return false;
+    getmods::Fetched f;
+    b3mod::InstallResult r;
+    bool tried = false;
+    {
+        std::lock_guard<std::mutex> l(a.gm.dl_job->m);
+        if (!a.gm.dl_job->done) return false;
+        f = std::move(a.gm.dl_job->f);
+        r = std::move(a.gm.dl_job->inst);
+        tried = a.gm.dl_job->tried;
+    }
+    const bool cancelled = !tried && a.gm.dl_job->cancel.load();
+    if (a.gm.dl_th.joinable()) a.gm.dl_th.join();
+    a.gm.dl_job.reset();
+    const getmods::Entry e = a.gm.dl;
+    const std::string name = e.name + " " + e.version;
+    if (cancelled) {
+        a.mods_note = "Download cancelled: nothing was installed.";
+        a.mods_note_bad = false;
+        return true;
+    }
+    auto refused = [&](const std::string& why) {
+        a.mods_note = verbatim(ltrf(a, "Not installed: {}", name) + " (" + why + ")");
+        a.mods_note_bad = true;
+        std::string w = why;   // (a sentence of its own in the message)
+        if (!w.empty() && w[0] >= 'a' && w[0] <= 'z') w[0] = char(w[0] - 'a' + 'A');
+        message(a, "Mod not installed", b3settings::translate_format("{} was not installed; nothing was written.", name, a.text->language()) + "\n" + w + ".");
+        std::printf("b3launcher: GET MODS: %s %s not installed: %s\n", e.id.c_str(), e.version.c_str(), why.c_str());
+    };
+    if (!f.ok) {
+        refused(f.why);
+        return true;
+    }
+    refresh_mods(a);
+    if (!r.ok) {
+        std::string why;
+        for (std::size_t k = 0; k < r.errors.size() && k < 4; ++k) why += (k ? "; " : "") + r.errors[k];
+        refused(why.empty() ? std::string("not a mod") : why);
+        return true;
+    }
+    std::printf("b3launcher: GET MODS: %s %s installed (%zu files, SHA-256 %s)\n", e.id.c_str(), e.version.c_str(), r.files,
+                e.for_system(b3mod::host_system()) ? e.for_system(b3mod::host_system())->sha256.c_str() : "-");
+    a.mods_note = verbatim(ltrf(a, r.replaced ? "Updated {}." : "Installed {}.", name) +
+                           (r.replaced ? std::string() : " " + a.text->translated("It is off: turn it on on the Mods page.")));
+    a.mods_note_bad = false;
+    load_look(a);
+    return true;
+}
+
+// At the end: a download is stopped; a thread still under way is left to finish on its own (its timeout bounds it)
+void end_getmods(App& a) {
+    cancel_getmod(a);
+    auto finish = [](std::shared_ptr<App::GetModsJob>& job, std::thread& th) {
+        if (!th.joinable()) return;
+        bool done = false;
+        {
+            std::lock_guard<std::mutex> l(job->m);
+            done = job->done;
+        }
+        if (done) th.join();
+        else th.detach();
+    };
+    finish(a.gm.list_job, a.gm.list_th);
+    // review: an unpack under way always finishes (a half-done one would leave its hidden staging folder); a download
+    // gets 3 s to see the cancel, then is left to time out on its own
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (a.gm.dl_job) {
+        {
+            std::lock_guard<std::mutex> l(a.gm.dl_job->m);
+            if (a.gm.dl_job->done) break;
+        }
+        if (!a.gm.dl_job->installing.load() && std::chrono::steady_clock::now() >= until) break;
+        SDL_Delay(20);
+    }
+    finish(a.gm.dl_job, a.gm.dl_th);
 }
 
 // The result, once it is there. True when one came.
@@ -2404,6 +2743,10 @@ void ask_code_trust(App& a, const std::vector<const b3mod::Mod*>& mods, const st
 }
 
 void start_game(App& a, bool safe, const std::vector<std::string>& extra = {}) {
+    if (getmod_running(a)) {   // getmods (review): not while GET MODS writes the mods folder
+        message(a, "START GAME", kGetModBusy);
+        return;
+    }
     // robust2: never while an update downloads or swaps the game's files (every start: the Play page, a replay, the
     // start without the launcher, safe mode)
     if (a.inst.job) {
@@ -2865,12 +3208,14 @@ void page_play(App& a, Ui& ui, float x, float y, float w) {
     std::error_code ec;
     const bool have_prog = fs::exists(prog, ec);
     const bool updating = a.inst.job != nullptr;   // robust2: not while an update downloads or swaps the game's files
-    const bool can_start = have_prog && a.game.ok && !updating;
+    const bool getting = getmod_running(a);        // getmods (review): nor while a mod is being installed
+    const bool can_start = have_prog && a.game.ok && !updating && !getting;
     float bw = std::min(340.0f, (w - 24) * 0.5f);
     bw = std::min((w - 16) * 0.5f, std::max({bw, button_need(a, "START GAME", Style::kPrimary, 64), button_need(a, "START IN SAFE MODE", Style::kNormal, 64)}));
     button(ui, SDL_FRect{x, y, bw, 64}, "START GAME", Style::kPrimary, can_start,
            can_start ? "Starts the game with your settings. The launcher closes once it runs."
                      : updating ? "An update is being installed: wait for it to finish (or cancel it)."
+                     : getting ? kGetModBusy
                      : !a.game.ok ? "Set the game data (disc image or folder) first: Game Data page."
                                   : "The game program (" + prog.filename().string() + ") is not beside the launcher: keep them in one folder.",
            [&a]() { start_game(a, false); });
@@ -3216,6 +3561,13 @@ void action_row(App& a, std::uint32_t id) {
 }
 
 // A settings row; `set` takes a new value (none: the PC settings' own row, settings_edit; a mod's row: its own file)
+// textfit (1.4.1): the text fit check's record (nullptr: off): each Settings row adds its label, values and button
+// text with the width each is drawn at (the wider of focused and not) and the room the row gives it
+struct FitText { std::string what, text; float w, room; };
+constexpr float kLevelGive = 48;   // the most a slider's bar shortens for its level text
+std::vector<FitText>* g_fit = nullptr;
+void fit_row(App& a, const b3settings::Row& row, float x, float w, float vx, float vw);
+
 void setting_row(App& a, Ui& ui, const b3settings::Row& row, float x, float y, float w, float h,
                  std::function<void(std::size_t)> set = nullptr) {
     Widget wd;
@@ -3292,7 +3644,9 @@ void setting_row(App& a, Ui& ui, const b3settings::Row& row, float x, float y, f
         break;
     }
     case b3settings::RowKind::kSlider: {
-        const float bx = vx + 24, bw = vw - 48 - 70, by = y + h * 0.5f;
+        // textfit (1.4.1): a level text wider than its room (84 from the bar's end, less a gap: "90 (SPELETS)") shortens the bar
+        const float lvw = std::max(a.text->width(row.level_text, kBody), a.text->width(row.level_text, kBody, true));
+        const float bx = vx + 24, bw = vw - 48 - 70 - std::clamp(lvw - 84, 0.0f, kLevelGive), by = y + h * 0.5f;
         const float t = row.levels > 1 ? float(row.value) / float(row.levels - 1) : 0;
         D::round_rect(SDL_FRect{bx, by - 3, bw, 6}, 3, col::panel3);
         D::round_rect(SDL_FRect{bx, by - 3, bw * t, 6}, 3, col::accent);
@@ -3314,6 +3668,43 @@ void setting_row(App& a, Ui& ui, const b3settings::Row& row, float x, float y, f
     }
     default: break;
     }
+    if (g_fit) fit_row(a, row, x, w, vx, vw);
+}
+
+// textfit: setting_row's texts against their room (its geometry: the label left, the control right of vx)
+void fit_row(App& a, const b3settings::Row& row, float x, float w, float vx, float vw) {
+    Text& t = *a.text;
+    const auto wide = [&](std::string_view s) { return std::max(t.width(s, kBody), t.width(s, kBody, true)); };
+    const float gap = 10;
+    float lx = x + 18, lw = std::max(t.width(row.label, kBody), t.width(row.label, kBody, true));
+    if (a.look.on) lx = x + 22, lw = std::max(t.width(row.label, kBody, true), t.width(row.label, kBody + 3, true));
+    float right = x + w - 14;   // where the control starts
+    switch (row.kind) {
+    case b3settings::RowKind::kToggle: right = x + w - 14 - 52 - 12 - std::max(t.width("On", kBody), t.width("Off", kBody)); break;
+    case b3settings::RowKind::kChoice:
+        right = vx;
+        for (const std::string& v : row.values) g_fit->push_back({"value", v, wide(v), vw - 48});
+        break;
+    case b3settings::RowKind::kSlider:   // the level right of the bar (its knob at the bar's end)
+        right = vx;
+        g_fit->push_back({"level", row.level_text, wide(row.level_text), 84 + kLevelGive});   // 88 from the bar's end, a 4 gap
+        break;
+    case b3settings::RowKind::kAction: {
+        const std::string v = row.values.empty() ? "" : row.values[0];
+        const float vwid = wide(v);
+        if (row.disabled) {
+            right = x + w - 18 - std::min(vwid, vw);
+            g_fit->push_back({"status", v, vwid, vw});
+        } else {
+            right = x + w - 14 - std::min(vw, vwid + 36);
+            g_fit->push_back({"button", v, vwid, vw - 36});
+        }
+        break;
+    }
+    default: break;
+    }
+    if (row.swatch >= 0) right = std::min(right, vx - 40);
+    g_fit->push_back({"label", row.label, lw, right - gap - lx});
 }
 
 // update1: the launcher's own settings under every tab (launcher.ini, not the game's file): CHECK FOR UPDATES and
@@ -4218,11 +4609,11 @@ void page_mods(App& a, Ui& ui, float x, float y, float w) {
                a.mods_note = "Read the mods folder again: " + std::to_string(a.mods.size()) + (a.mods.size() == 1 ? " mod." : " mods.");
                a.mods_note_bad = false;
            });
-    flow.button(190, "Add mod...", Style::kNormal, true,   // modkit1b
+    flow.button(190, "Add mod...", Style::kNormal, !getmod_running(a),   // modkit1b (getmods: not while GET MODS installs)
            "Installs a mod from a .b3mod or .zip file: unpacked into its own folder in the mods folder (checked first: nothing "
            "outside that folder is written). New mods are off.",
            [&a]() { open_dialog(a, DialogKind::kModArchive, ""); });
-    flow.button(190, "Add folder...", Style::kNormal, true,   // item 11: a mod's folder, or a pack of the game's own files without a mod.ini
+    flow.button(190, "Add folder...", Style::kNormal, !getmod_running(a),   // item 11: a mod's folder, or a pack of the game's own files without a mod.ini
                 "Installs a mod from a folder: copied into its own folder in the mods folder. A pack of the game's own files "
                 "without a mod.ini (its DATA, PVEH or TRACKS folders) can be installed as a file-replacement mod.",
                 [&a]() { open_dialog(a, DialogKind::kModFolder, ""); });
@@ -4436,6 +4827,150 @@ void page_mods(App& a, Ui& ui, float x, float y, float w) {
     a.content_h = y;
 }
 
+// ---- getmods: the GET MODS page (getmods.h): the port's mod list, each mod with Install / Update and its page ----
+
+void page_getmods(App& a, Ui& ui, float x, float y, float w) {
+    const float lh = a.text->line_height(kBody);
+    auto status_h = [&](const std::string& body) { return std::max(float(a.text->wrap(body, kBody, w - 48 - 22 - 150).size()) * lh, lh) + 10; };
+    const std::size_t n = a.gm.list.entries.size();
+    std::string list;
+    SDL_FColor list_col = col::ok;
+    if (catalogue_asking(a)) {
+        list = "Asking GitHub for the current list...";
+        list_col = col::faint;
+    } else if (a.gm.source == 1) {
+        list = ltrf(a, "The current list, from the port's GitHub page: {} mods.", std::to_string(n));
+    } else if (a.gm.off) {
+        list = ltrf(a, "Online list off: the list that came with this version ({} mods).", std::to_string(n));
+        list_col = col::faint;
+    } else {
+        list = ltrf(a, "Couldn't get the current list ({}): the one that came with this version is shown.", a.gm.why) + " " +
+               ltrf(a, "Mods listed: {}.", std::to_string(n));
+        list_col = col::warn;
+    }
+    list = verbatim(list);
+    const std::string trust = "Each mod here was checked by the port's maintainer at the version shown. Its download must match "
+                              "that check (its SHA-256) before it is unpacked; a file that differs is refused and nothing is written.";
+    const std::string dl = getmod_running(a) ? verbatim(ltrf(a, "Downloading {}...", a.gm.dl.name + " " + a.gm.dl.version)) : std::string();
+    const float top = y;
+    auto body = [&](bool draw_it) {
+        float yy = top + 20;
+        if (draw_it) section(a, "Mod list", x + 24, yy);
+        yy += a.text->line_height(a.look.on ? kSection + 1.5f : kSection) + 6;
+        if (draw_it) status_line(a, x + 24, yy, w - 48, list_col, "List", list);
+        yy += status_h(list);
+        if (draw_it) status_line(a, x + 24, yy, w - 48, col::faint, "Checked", trust);
+        yy += status_h(trust);
+        if (!dl.empty()) {
+            if (draw_it) status_line(a, x + 24, yy, w - 48, col::warn, "In progress", dl);
+            yy += status_h(dl);
+        }
+        if (!a.mods_note.empty()) {
+            if (draw_it) status_line(a, x + 24, yy, w - 48, a.mods_note_bad ? col::bad : col::faint, "Last change", a.mods_note);
+            yy += status_h(a.mods_note);
+        }
+        return yy + 10;
+    };
+    const float end = body(false);
+    D::round_rect(SDL_FRect{x, top, w, end - top}, 12, col::panel);
+    body(true);
+    y = end + 22;
+    Flow flow(ui, x, y, w, 48);
+    flow.button(170, "Refresh", Style::kNormal, a.cfg.mod_catalogue && !catalogue_asking(a),
+                "Asks GitHub for the port's current mod list again.", [&a]() { start_catalogue(a); });
+    const std::string online = a.cfg.mod_catalogue ? "Online list: On" : "Online list: Off";
+    flow.button(220, online, Style::kNormal, true,
+                "On: opening this page asks GitHub for the port's current mod list (nothing else is sent). Off: no request; the "
+                "list that came with this version is shown.",
+                [&a]() {
+                    a.cfg.mod_catalogue = !a.cfg.mod_catalogue;
+                    save_cfg(a, &a.mods_note);
+                    start_catalogue(a);
+                });
+    flow.button(220, "Install from file...", Style::kNormal, !getmod_running(a),
+                "Installs a mod from a .b3mod or .zip file you have, checked and unpacked as Add mod does. A file from elsewhere has "
+                "no SHA-256 in the list to be checked against: install files only from people you trust.",
+                [&a]() { open_dialog(a, DialogKind::kModArchive, ""); });
+    y = flow.end() + 22;
+
+    const std::string sys = b3mod::host_system();
+    for (const getmods::Entry& e : a.gm.list.entries) {
+        const getmods::Status st = getmods::status_of(e, a.mods, sys);
+        const b3mod::Mod* have = b3mod::find_mod(a.mods, e.id);
+        const bool busy = getmod_running(a) && a.gm.dl.id == e.id;
+        const char* tag = busy ? "DOWNLOADING" : st == getmods::Status::kInstalled ? "INSTALLED" : st == getmods::Status::kUpdate ? "UPDATE"
+                                               : st == getmods::Status::kNoDownload ? "NOT FOR THIS SYSTEM" : "NOT INSTALLED";
+        const SDL_FColor tag_col = busy ? col::warn : st == getmods::Status::kInstalled ? col::ok : st == getmods::Status::kUpdate ? col::warn : col::faint;
+        std::string meta = "version " + e.version;
+        if (!e.author.empty()) meta += "  |  by " + e.author;
+        if (!e.licence.empty()) meta += "  |  " + e.licence;
+        meta += "  |  id " + e.id;
+        meta = verbatim(meta);
+        const float ctop = y, tw = w - 48;
+        auto card = [&](bool draw_it) {
+            float yy = ctop + 16;
+            if (draw_it) {
+                const float nw = text(a, a.text->elide(verbatim(e.name), 18, tw - 260, true), x + 24, yy, 18, col::text, true);
+                text(a, tag, x + 24 + nw + 14, yy + 2, kBody, tag_col, true);
+            }
+            yy += a.text->line_height(18) + 4;
+            if (draw_it) paragraph(a, meta, x + 24, yy, tw, kSmall, col::faint);
+            yy += float(a.text->wrap(meta, kSmall, tw).size()) * a.text->line_height(kSmall) + 4;
+            auto line = [&](const std::string& t, SDL_FColor c) {
+                if (draw_it) paragraph(a, t, x + 24, yy, tw, kBody, c);
+                yy += float(a.text->wrap(t, kBody, tw).size()) * lh + 2;
+            };
+            if (!e.description.empty()) line(verbatim(e.description), col::dim);   // the mod's own words
+            if (e.kind == getmods::Kind::kCode)
+                line("Contains code: runs as a program on your PC. You are asked before it is installed, and again before it first runs.", col::warn);
+            else if (e.kind == getmods::Kind::kLua)
+                line("A Lua script: it runs inside the game and can only do what the script API offers.", col::dim);
+            else
+                line("Data only: files the game reads instead of the disc's. Nothing in it runs.", col::dim);
+            if (e.gameplay) line("Changes gameplay: times and replays made with it are kept apart.", col::warn);
+            if (st == getmods::Status::kUpdate && have) line(verbatim(ltrf(a, "Installed: version {}.", have->manifest.version)), col::warn);
+            if (st == getmods::Status::kInstalled && have && b3mod::compare_versions(have->manifest.version, e.version) > 0)
+                line(verbatim(ltrf(a, "Installed: version {}.", have->manifest.version)), col::dim);
+            if (st == getmods::Status::kNoDownload) line("No download for this system in the list: see its page.", col::faint);
+            return yy + 8;
+        };
+        const float cend = card(false);
+        const float bh = 40, ch = cend - ctop + bh + 14;
+        D::round_rect(SDL_FRect{x, ctop, w, ch}, 12, col::panel);
+        card(true);
+        const float by = cend;
+        const bool can_get = st == getmods::Status::kNotInstalled || st == getmods::Status::kUpdate;
+        const std::string label = busy ? "Cancel" : st == getmods::Status::kUpdate ? "Update" : st == getmods::Status::kInstalled ? "Up to date" : "Install";
+        const float b1 = std::max({170.0f, button_need(a, "Install", Style::kPrimary, bh), button_need(a, "Up to date", Style::kPrimary, bh),
+                                   button_need(a, "Update", Style::kPrimary, bh), button_need(a, "Cancel", Style::kPrimary, bh)});
+        const float b2 = std::max(170.0f, button_need(a, "Open page", Style::kNormal, bh));
+        if (busy)
+            button(ui, SDL_FRect{x + 24, by, b1, bh}, label, Style::kNormal, true, "Stops the download. Nothing is installed.",
+                   [&a]() { cancel_getmod(a); });
+        else
+            button(ui, SDL_FRect{x + 24, by, b1, bh}, label, can_get ? Style::kPrimary : Style::kNormal, can_get && !getmod_running(a),
+                   st == getmods::Status::kUpdate ? "Downloads the listed version, checks it and replaces the installed one; its place in "
+                                                    "the list and its on / off switch stay."
+                   : st == getmods::Status::kInstalled ? "This version (or a newer one) is in the mods folder: the Mods page turns it on."
+                   : st == getmods::Status::kNoDownload ? "The list has no download of this mod for this system."
+                                                        : "Downloads it from GitHub, checks it against the list and installs it into the mods "
+                                                          "folder. New mods are off: turn it on on the Mods page.",
+                   [&a, e, st]() { ask_getmod(a, e, st == getmods::Status::kUpdate); });
+        const std::string page = e.page;
+        button(ui, SDL_FRect{x + 24 + b1 + 16, by, b2, bh}, "Open page", Style::kNormal, !page.empty(),
+               "Opens the mod's page (" + page + ") in your browser: its readme, its source and how to reach its author.",
+               [page]() { SDL_OpenURL(page.c_str()); });
+        y = ctop + ch + 14;
+    }
+    if (n == 0 && !catalogue_asking(a))
+        y += paragraph(a, "No mods in the list.", x + 4, y, w - 8, kBody, col::dim) + 12;
+    y += 8;
+    y += paragraph(a, "The list is the port's own (mods/catalogue.ini in its source); only its maintainer adds mods to it. "
+                      "How to get a mod listed: docs/modding in the port's source.",
+                   x + 4, y, w - 8, kSmall, col::faint);
+    a.content_h = y;
+}
+
 // ---- the GAME DATA page ----
 
 // customseries: Custom cars: players' car mods as the CUSTOM series in SINGLE EVENT (tools/native/extra_series.h), each
@@ -4468,6 +5003,76 @@ void confirm_custom_remove(App& a, const b3native::ExtraCar& c) {
                   }, true},
                  {"Cancel", nullptr}};
     m.focus = 1;
+    a.modal = m;
+}
+// carsetup: Game Data > Custom cars' descriptions (also the text fit check's: text_fit_check)
+constexpr const char* kCarSetupDesc = "Makes it a CUSTOM car: the game's car closest to it (by its engine sound and body) is chosen as "
+                                      "the car it replaces, after a question, and written in a car.ini in its folder.";
+constexpr const char* kCarSetupNoGame = "Choose the game's own data first (above): the car it replaces is chosen from your disc's cars.";
+constexpr const char* kCarSetupAllDesc =
+    "Sets up every car file listed above without a car.ini, each with the game's car closest to it (after a question).";
+// carsetup: the disc's race cars (engine waves, header words) for the donor guess, and their names; false without game data
+bool load_donor_candidates(App& a) {
+    if (!a.game.ok) return false;
+    const std::string key = utf8_of(a.game_dir);
+    if (a.donor_cands_for == key) return !a.donor_cands.empty();
+    const fs::path game = a.game_dir;
+    a.donor_cands = b3native::extra_donor_candidates([game](const std::string& rel, std::vector<std::uint8_t>& b) {
+        const fs::path p = b3asset::disc::resolve_ci(game, rel);
+        return !p.empty() && b3asset::disc::read_file(p, b);
+    });
+    a.donor_names.clear();
+    std::vector<std::uint8_t> bin;
+    const fs::path strings = b3asset::disc::resolve_ci(game, "DATA/GLOBALUS.BIN");
+    if (!strings.empty() && b3asset::disc::read_file(strings, bin)) a.donor_names = showroom::car_names(showroom::read_strings(bin));
+    a.donor_cands_for = key;
+    return !a.donor_cands.empty();
+}
+// "CUPE/CAR1 (Compact Type 2)"
+std::string donor_label(const App& a, const std::string& cls, const std::string& car) {
+    const int k = showroom::name_index(cls, std::atoi(car.c_str() + 3));
+    const std::string name = k >= 0 && std::size_t(k) < a.donor_names.size() ? a.donor_names[std::size_t(k)] : std::string();
+    return cls + "/" + car + (name.empty() ? "" : " (" + name + ")");
+}
+// carsetup: a car file without a car.ini (ExtraScan::loose) set up with the donor guessed from it, after a question
+// saying which car that is and how to change it; `all`: every such file at once
+void confirm_custom_setup(App& a, const std::vector<b3native::ExtraLoose>& files) {
+    if (files.empty()) return;
+    if (!load_donor_candidates(a)) {
+        message(a, "Set up", kCarSetupNoGame);
+        return;
+    }
+    std::vector<std::pair<b3native::ExtraLoose, b3native::ExtraDonorGuess>> plan;
+    for (const b3native::ExtraLoose& l : files) {
+        std::vector<std::uint8_t> b;
+        if (!b3native::extra_read_file(l.file, b)) continue;
+        const b3native::ExtraDonorGuess g = b3native::extra_guess_donor(b, a.donor_cands);
+        if (!g.cls.empty()) plan.emplace_back(l, g);
+    }
+    if (plan.empty()) { message(a, "Set up", "These car files cannot be read."); return; }
+    Modal m;
+    m.title = plan.size() == 1 ? "Set up this car?" : "Set up these cars?";
+    std::string list;
+    for (const auto& [l, g] : plan) list += (list.empty() ? "" : "\n") + l.what + "  ->  " + donor_label(a, g.cls, g.car);
+    m.text = verbatim(list + "\n\n" +
+                      a.text->translated("Each races in the CUSTOM series with the handling and engine sound of the game's car "
+                                         "closest to it (by its engine sound and body), as the car it replaces. A car.ini saying so is "
+                                         "written in its folder; if it was made to replace another car, change its donor line. Races "
+                                         "with it keep their results apart from your records."));
+    m.buttons = {{"Set up", [&a, plan]() {
+                      int done = 0;
+                      std::string why;
+                      for (const auto& [l, g] : plan) {
+                          const std::string e = b3native::extra_setup_car(l, g.cls, g.car);
+                          if (e.empty()) ++done;
+                          else if (why.empty()) why = l.what + ": " + a.text->translated(e);
+                      }
+                      refresh_custom_cars(a);
+                      a.show.listed_for.clear();
+                      a.custom_note = verbatim(ltrf(a, "Set up: {}", std::to_string(done)) + (why.empty() ? "." : ". " + why + "."));
+                      a.custom_note_bad = !why.empty();
+                  }},
+                 {"Cancel", nullptr}};
     a.modal = m;
 }
 // carpacks: a pack's files -- a .zip (b3mod's reader: names checked, sizes capped) or a folder (no symbolic links) -- the
@@ -4645,7 +5250,27 @@ float page_game_custom(App& a, Ui& ui, float x, float y, float w) {
                "Deletes this car's files from the custom cars folder.", [&a, c]() { confirm_custom_remove(a, c); });
         y += std::max(h, 40.0f);
     }
-    for (const auto& [what, why] : a.custom_cars.refused) y += status_line(a, x + 4, y, w - 8, col::warn, verbatim(what), why);
+    {   // carsetup: a car file refused only for want of a car.ini gets Set up (the donor guessed, after a question)
+        const float sw = std::max(120.0f, button_need(a, "Set up", Style::kNormal, 32));
+        const std::vector<b3native::ExtraLoose>& loose = a.custom_cars.loose;
+        for (const auto& [what, why] : a.custom_cars.refused) {
+            const auto it = std::find_if(loose.begin(), loose.end(), [&](const b3native::ExtraLoose& l) { return l.what == what; });
+            if (it == loose.end()) { y += status_line(a, x + 4, y, w - 8, col::warn, verbatim(what), why); continue; }
+            const float h = status_line(a, x + 4, y, w - 8 - sw - 12, col::warn, verbatim(what), why);
+            const b3native::ExtraLoose l = *it;
+            button(ui, SDL_FRect{x + w - sw, y - 4, sw, 34}, "Set up", Style::kNormal, a.game.ok,
+                   a.game.ok ? kCarSetupDesc : kCarSetupNoGame,
+                   [&a, l]() { confirm_custom_setup(a, {l}); });
+            y += std::max(h, 40.0f);
+        }
+        if (loose.size() > 1) {
+            Flow sf(ui, x, y, w, 48);
+            sf.button(220, "Set up all", Style::kNormal, a.game.ok,
+                      kCarSetupAllDesc,
+                      [&a]() { confirm_custom_setup(a, a.custom_cars.loose); });
+            y = sf.end();
+        }
+    }
     if (!a.custom_note.empty()) y += status_line(a, x + 4, y, w - 8, a.custom_note_bad ? col::bad : col::ok, "Last change", a.custom_note);
     if (a.car_plan) y = car_pack_panel(a, ui, x, y + 8, w);   // carpacks: a pack read, its import to confirm
     y += 10;
@@ -5490,6 +6115,15 @@ void face_symbol(App& a, SDL_GamepadButtonLabel l, float cx, float cy, float r, 
     }
 }
 
+// deadzone (1.4.1): the tuning a race gets from these settings (STICK DEAD ZONE, ANALOG TRIGGERS), as the game's window
+// gives it (src/b3replay/nativepad.h tuning)
+b3native::input::GamepadTuning pad_tuning(const App& a) {
+    b3native::input::GamepadTuning t;
+    t.stick_dead_zone = float(std::clamp(a.settings.stick_dead_zone, 0, 50)) / 100.0f;
+    t.analog_pedals = a.settings.analog_pedals;
+    return t;
+}
+
 void draw_pad(App& a, SDL_Gamepad* g, float x, float y, float w, float h) {
     D::round_rect(SDL_FRect{x, y, w, h}, 14, col::panel);
     const SDL_GamepadType type = SDL_GetGamepadType(g);
@@ -6257,19 +6891,34 @@ void page_pads(App& a, Ui& ui, float x, float y, float w) {
     }
     std::array<std::uint8_t, 32> pad = b3native::input::neutral_sample();
     for (SDL_Gamepad* g : a.pads) {   // remap1: through player 1's bindings; padlayout: the layout for each pad, in menus
-        const auto one = b3native::input::gamepad_sample(pad_state(g), a.controls.player[0], {}, b3native::input::KeyCtx::Menu,
+        const auto one = b3native::input::gamepad_sample(pad_state(g), a.controls.player[0], pad_tuning(a), b3native::input::KeyCtx::Menu,
                                                          b3native::input::pad_family(int(SDL_GetGamepadType(g))));
         pad = b3native::input::merge_samples(pad.data(), one.data());
     }
     const auto seen = a.keys.compose(a.pads.empty() ? nullptr : pad.data());
     ry += section(a, "What the game gets (every controller and the keyboard, in menus)", rx, ry, rw);
-    ry += ds2_strip(a, seen, rx, ry, rw) + 16;
+    ry += ds2_strip(a, seen, rx, ry, rw) + 4;
+    if (!a.pads.empty()) {   // deadzone (1.4.1): STICK DEAD ZONE acts on driving only: the steering as a race gets it
+        std::array<std::uint8_t, 32> drive = b3native::input::neutral_sample();
+        for (SDL_Gamepad* g : a.pads)
+            drive = b3native::input::merge_samples(drive.data(), b3native::input::gamepad_sample(pad_state(g), a.controls.player[0], pad_tuning(a),
+                                                   b3native::input::KeyCtx::Drive, b3native::input::pad_family(int(SDL_GetGamepadType(g)))).data());
+        const float v = (float(drive[4]) - 127.5f) / 127.5f;
+        char buf[32];
+        std::snprintf(buf, sizeof buf, "  %+.2f  (", std::fabs(v) < 0.01f ? 0.0f : v);
+        text(a, verbatim(ltr(a, "Steering while driving") + buf +
+                         ltrf(a, "dead zone {}", std::to_string(std::clamp(a.settings.stick_dead_zone, 0, 50)) + "%") + ")"),
+             rx, ry, kSmall, col::dim);
+        ry += a.text->line_height(kSmall) + 12;
+    } else {
+        ry += 12;
+    }
     if (sel && a.gyro_pad == SDL_GetGamepadID(sel)) {   // pad1: gyro steering, live, as a race would get it
         namespace in = b3native::input;
         const in::GyroControls& gy = a.controls.player[ctl_pl(a)].gyro;
         in::GamepadState st = pad_state(sel);
         in::apply_gyro(st, a.gyro, gy, true, false, a.gyro_recentre_held);
-        const float steer = (float(in::gamepad_sample(st, a.controls.player[ctl_pl(a)], {}, in::KeyCtx::Drive,
+        const float steer = (float(in::gamepad_sample(st, a.controls.player[ctl_pl(a)], pad_tuning(a), in::KeyCtx::Drive,
                                                       in::pad_family(int(SDL_GetGamepadType(sel))))[4]) - 128.0f) / (st.gyro_steer >= 0 ? 127.0f : 128.0f);
         ry += section(a, "Gyro steering (player " + std::to_string(ctl_pl(a) + 1) + ", while driving)", rx, ry);
         char buf[160];
@@ -6579,8 +7228,9 @@ void game_header(App& a) {
 }
 
 // The sidebar's rows fit above its footer (the author, the version, the settings folder): the row step shrinks to fit
-// (50 down to 34 px), and when even that is too tall the footer keeps only the author and the version, then the author
-float side_step(float footer_top) { return std::min(50.0f, std::max(34.0f, (footer_top - 10 - kSideTop - 4 * kGroupGap) / float(kPageCount))); }
+// (50 down to 32 px; getmods: 32, so 13 pages leave the version in view at 720 px), and when even that is too tall the
+// footer keeps only the author and the version, then the author
+float side_step(float footer_top) { return std::min(50.0f, std::max(32.0f, (footer_top - 10 - kSideTop - 4 * kGroupGap) / float(kPageCount))); }
 void side_footer(App& a, float by, float rows_end) {
     const std::string ver = a.text->elide(std::string("Version ") + b3port::version(), kSmall - 1, kSideW - 40);
     if (rows_end <= by - 50) {
@@ -7146,6 +7796,28 @@ void draw_browser(App& a) {
 float page_top(const App&) { return kHeaderH + 6; }
 float page_bottom(const App& a) { return a.H - kFooterH - 6; }
 
+// The footer's description as drawn in its band (kFooterH - 44 high) `w` wide: two lines of kBody; a longer one
+// (textfit, 1.4.1) three lines of a smaller size (12, else 11: the band holds three of 12); one longer still: its last
+// line ends in "..." (`cut`)
+struct FooterLines { std::vector<std::string> lines; float size = kBody; bool cut = false; };
+FooterLines footer_lines(App& a, const std::string& desc, float w) {
+    FooterLines o;
+    o.lines = a.text->wrap(desc, kBody, w, a.look.on);
+    if (o.lines.size() <= 2) return o;
+    for (const float size : {12.0f, 11.0f}) {
+        o.size = size;
+        o.lines = a.text->wrap(desc, o.size, w, a.look.on);
+        if (o.lines.size() <= 3) return o;
+    }
+    const auto plain = [](const std::string& l) { return is_verbatim(l) ? l.substr(1) : l; };
+    std::string rest = plain(o.lines[2]);
+    for (std::size_t k = 3; k < o.lines.size(); ++k) rest += " " + plain(o.lines[k]);
+    o.lines.resize(3);
+    o.lines[2] = a.text->elide(verbatim(rest), o.size, w, a.look.on);   // (the lines are the text as shown)
+    o.cut = true;
+    return o;
+}
+
 // The footer's description: the widget under the pointer while the mouse is in use, else the focused one's
 std::string footer_text(const App& a) {
     if (a.modal || a.browser) return {};
@@ -7203,6 +7875,7 @@ void render(App& a) {
     case kHd: page_hd(a, ui, cx, y0, cw); break;
     case kMusic: page_music(a, ui, cx, y0, cw); break;
     case kMods: page_mods(a, ui, cx, y0, cw); break;
+    case kGetMods: page_getmods(a, ui, cx, y0, cw); break;
     case kGame: page_game(a, ui, cx, y0, cw); break;
     case kSaves: page_saves(a, ui, cx, y0, cw); break;
     case kStats: page_stats(a, ui, cx, y0, cw); break;
@@ -7245,19 +7918,12 @@ void render(App& a) {
     }
     const std::string desc = footer_text(a);
     const float dx = a.look.on ? 40.0f : cx, dw = a.look.on ? a.W - 80 : cw;
-    {   // settingsui: two lines at most, centred in the band; a longer text's second line ends in "..."
-        std::vector<std::string> lines = a.text->wrap(desc, kBody, dw, a.look.on);
-        if (lines.size() > 2) {
-            const auto plain = [](const std::string& l) { return is_verbatim(l) ? l.substr(1) : l; };
-            std::string rest = plain(lines[1]);
-            for (std::size_t k = 2; k < lines.size(); ++k) rest += " " + plain(lines[k]);
-            lines.resize(2);
-            lines[1] = a.text->elide(verbatim(rest), kBody, dw, a.look.on);   // (the lines are the text as shown)
-        }
-        const float lh = a.text->line_height(kBody);
-        float dy = fy + std::max(2.0f, (kFooterH - 44 - lh * float(lines.size())) * 0.5f);
-        for (const std::string& l : lines) {
-            text(a, l, dx, dy, kBody, a.look.on ? col::dim : col::text, a.look.on);
+    {   // settingsui: two lines, centred in the band (textfit: a longer text in three smaller ones; still longer: cut)
+        const FooterLines fl = footer_lines(a, desc, dw);
+        const float lh = a.text->line_height(fl.size);
+        float dy = fy + std::max(0.0f, (kFooterH - 44 - lh * float(fl.lines.size())) * 0.5f);
+        for (const std::string& l : fl.lines) {
+            text(a, l, dx, dy, fl.size, a.look.on ? col::dim : col::text, a.look.on);
             dy += lh;
         }
     }
@@ -7334,6 +8000,10 @@ void go_page(App& a, int p) {
     refresh(a);
     if (a.page == kMusic) refresh_music(a, true);   // songs added to the folder since
     if (a.page == kMods) refresh_mods(a);            // mods added or removed since
+    if (a.page == kGetMods) {   // getmods: the shipped list at once; the online one once the page stays (getmods_tick)
+        a.gm.shown_at = SDL_GetTicks();
+        if (a.gm.source == 0) use_shipped_catalogue(a, !a.cfg.mod_catalogue, {});
+    }
     if (a.page == kGame || a.page == kShowroom) {     // customseries: the custom cars folder again
         refresh_custom_cars(a);
         a.show.listed_for.clear();
@@ -8183,6 +8853,118 @@ void showroom_hd_end(App& a, ShowroomHdCheck& st) {
 // In Italian, whose table changes "gold" (oro), "Paint {}" (Vernice {}) and "Version {}" (Versione {}): a mod named
 // "gold" with the description "Version 2", a song file gold.wav, a replay file "Paint Pack.b3replay" and a folder
 // "Paint Pack" in the launcher's folder list must be drawn as they are. Everything made is removed again.
+// textfit (1.4.1): the Settings page's every tab in English and every language of the port's tables, in the game's
+// look and the plain one: each row's label, values and button text against its room (fit_row) and each description in
+// the footer's two lines (a longer one's second line is cut with "..."). B3LAUNCHER_TEXT_AUDIT=<file>: every one too wide
+// written there. Returns 1 when any is.
+bool save_shot(App& a, const fs::path& to);
+int text_fit_check(App& a, const fs::path& dir) {
+    const b3settings::Settings keep = a.settings;
+    const auto keep_languages = a.languages;
+    const std::size_t keep_tab = a.settings_tab;
+    const bool look = a.look.on;
+    std::vector<std::string> codes{""};
+    std::vector<std::pair<std::string, std::string>> every;   // each language as if imported (the tables need no disc)
+    for (const std::string& code : b3settings::translation_codes()) {
+        codes.push_back(code);
+        every.push_back({code, b3asset::language::name_of(code)});
+    }
+    std::vector<FitText> fit;
+    std::set<std::string> seen;
+    std::vector<std::string> over;
+    std::size_t checked = 0, looks = 0;
+    struct Tight { float w = -1; std::string code; std::size_t tab = 0; int widget = 0; } tight[2];   // each look's longest description
+    for (int lk = look ? 0 : 1; lk < 2; ++lk) {   // 0: the game's look, 1: the plain one
+        ++looks;
+        a.look.on = lk == 0;
+        if (lk == 1) a.text->set_game_fonts(nullptr, nullptr, nullptr, nullptr);
+        for (const std::string& code : codes) {
+            a.settings.language = code;
+            go_page(a, kSettings);   // (it reads the imported languages again)
+            a.languages = every;
+            a.in_content = true;
+            a.settings_tab = 0;
+            render(a);
+            const b3settings::Content c = settings_content(a.settings, a.hd_note, a.hd.images > 0, a.languages, a.language_note,
+                                                           a.xbox.status.present, a.dj.rows, a.dj.note);
+            for (std::size_t tab = 0; tab <= c.tabs.size(); ++tab) {   // the game's tabs, then LAUNCHER
+                const std::string tname = tab < c.tabs.size() ? c.tabs[tab].label : "LAUNCHER";
+                a.settings_tab = tab;
+                fit.clear();
+                g_fit = &fit;
+                render(a);
+                g_fit = nullptr;
+                const float cw = a.W - kSideW - 2 * kPadX, dw = a.look.on ? a.W - 80 : cw;
+                for (const Widget& wd : a.widgets) {
+                    if (wd.desc.empty()) continue;
+                    const FooterLines fl = footer_lines(a, wd.desc, dw);
+                    if (const float tw = a.text->width(wd.desc, kBody, a.look.on) / dw; tw > tight[lk].w)
+                        tight[lk] = Tight{tw, code, tab, int(&wd - a.widgets.data())};
+                    float past = 0;   // a cut one: the width of its lines past the third
+                    if (fl.cut) {
+                        const std::vector<std::string> all = a.text->wrap(wd.desc, fl.size, dw, a.look.on);
+                        for (std::size_t k = 3; k < all.size(); ++k) past += a.text->width(all[k], fl.size, a.look.on) + (k > 3 ? 4 : 0);
+                    }
+                    fit.push_back({"description", wd.desc, past, 0});
+                }
+                for (const FitText& f : fit) {
+                    ++checked;
+                    if (f.w <= f.room + 0.5f) continue;
+                    char num[64];
+                    if (f.what == "description") std::snprintf(num, sizeof num, "+%.1f\tpast 3 lines", double(f.w));
+                    else std::snprintf(num, sizeof num, "%.1f\t%.1f", double(f.w), double(f.room));
+                    const std::string line = (code.empty() ? std::string("EN") : code) + "\t" + (lk == 0 ? "game" : "plain") + "\t" + tname +
+                                             "\t" + f.what + "\t" + num + "\t" + a.text->translated(f.text);
+                    if (seen.insert(line).second) over.push_back(line);
+                }
+            }
+            // carsetup: Game Data > Custom cars' descriptions in the same footer (the page's buttons size to their labels,
+            // its status lines and question wrap)
+            const float dw = a.look.on ? a.W - 80 : a.W - kSideW - 2 * kPadX;
+            for (const char* d : {kCarSetupDesc, kCarSetupNoGame, kCarSetupAllDesc}) {
+                ++checked;
+                const FooterLines fl = footer_lines(a, d, dw);
+                if (!fl.cut) continue;
+                const std::string line = (code.empty() ? std::string("EN") : code) + "\t" + (lk == 0 ? "game" : "plain") +
+                                         "\tGAME DATA\tdescription\tpast 3 lines\t" + a.text->translated(d);
+                if (seen.insert(line).second) over.push_back(line);
+            }
+        }
+    }
+    for (int lk = 0; lk < 2; ++lk) {   // each look's longest description in the footer (textfit_<look>.png)
+        if (tight[lk].w <= 0) continue;
+        a.look.on = lk == 0;
+        if (a.look.on) a.text->set_game_fonts(&a.look.art.font[kGlobalFont], a.look.font_tex[kGlobalFont], &a.look.art.font[kHeadFont], a.look.font_tex[kHeadFont]);
+        else a.text->set_game_fonts(nullptr, nullptr, nullptr, nullptr);
+        a.settings.language = tight[lk].code;
+        go_page(a, kSettings);
+        a.languages = every;
+        a.in_content = true;
+        a.settings_tab = tight[lk].tab;
+        a.focus = tight[lk].widget;
+        a.reveal_focus = true;
+        a.mouse_on = false;
+        for (int k = 0; k < 3; ++k) render(a);
+        save_shot(a, dir / (lk == 0 ? "textfit_game.png" : "textfit_plain.png"));
+    }
+    a.settings = keep;
+    a.languages = keep_languages;
+    a.settings_tab = keep_tab;
+    a.look.on = look;
+    a.text->set_language("");
+    if (look) a.text->set_game_fonts(&a.look.art.font[kGlobalFont], a.look.font_tex[kGlobalFont], &a.look.art.font[kHeadFont], a.look.font_tex[kHeadFont]);
+    render(a);
+    if (const char* f = std::getenv("B3LAUNCHER_TEXT_AUDIT"); f && *f) {
+        std::ofstream o(f, std::ios::binary);
+        for (const std::string& l : over) o << l << "\n";
+    } else {
+        for (std::size_t k = 0; k < over.size() && k < 30; ++k) std::printf("b3launcher: too wide: %s\n", over[k].c_str());
+    }
+    std::printf("b3launcher: text fit check %s (%zu texts in %zu languages and %zu looks, face %s: %zu too wide)\n", over.empty() ? "PASS" : "FAIL",
+                checked, codes.size(), looks, a.text->face_path().empty() ? "(debug font)" : a.text->face_path().c_str(), over.size());
+    return over.empty() ? 0 : 1;
+}
+
 int verbatim_check(App& a) {
     std::error_code ec;
     const fs::path base = a.pref / "verbatim-check", lang = b3asset::language::imported_root(a.pref) / "DATA";
@@ -8435,6 +9217,7 @@ int walk_checks(App& a, SDL_JoystickID& vj) {
     pages.push_back({"HD Textures", [&]() { go_page(a, kHd); }});
     pages.push_back({"Music", [&]() { go_page(a, kMusic); }});
     pages.push_back({"Mods", [&]() { go_page(a, kMods); }});
+    pages.push_back({"Get Mods", [&]() { go_page(a, kGetMods); }});   // getmods
     pages.push_back({"Game Data", [&]() { go_page(a, kGame); }});
     pages.push_back({"Saves", [&]() { go_page(a, kSaves); }});
     pages.push_back({"Stats", [&]() {
@@ -9663,6 +10446,326 @@ int portable_check(App& a, const fs::path& dir, int step) {
     return bad;
 }
 
+// ---- getmods: GET MODS with canned answers (--screenshot; never a request) ----
+// The page with the list that came with this version (a check run makes no request, so the online list fails: the
+// offline case), the online list read through the test hook's file, then mods from a made-up GitHub (a release address
+// that redirects to its file server, as GitHub does): a data mod installed by its Install button (off, in mods.ini), a
+// code mod's question and its install, a download whose SHA-256 is not the list's (refused, nothing written), a
+// redirect off GitHub (refused before it is asked), an update (its on / off switch kept) and ONLINE LIST turned off by
+// its button. Everything made is removed afterwards and launcher.ini put back.
+int getmods_checks(App& a, const fs::path& dir) {
+    int fails = 0;
+    auto result = [&](const char* what, bool ok, const std::string& detail) {
+        std::printf("b3launcher: get mods check \"%s\" %s (%s)\n", what, ok ? "PASS" : "FAIL", detail.c_str());
+        if (!ok) ++fails;
+    };
+    auto shoot = [&](const char* name) {
+        a.in_content = true;
+        for (int k = 0; k < 3; ++k) render(a);
+        const fs::path to = dir / (std::string(name) + ".png");
+        if (!save_shot(a, to)) {
+            std::printf("b3launcher: get mods check FAIL (cannot write %s)\n", utf8_of(to).c_str());
+            ++fails;
+        } else {
+            std::printf("b3launcher: %s\n", utf8_of(to).c_str());
+        }
+    };
+    auto wait = [&](const std::function<bool()>& poll) {
+        for (int k = 0; k < 600; ++k) {
+            if (poll()) return true;
+            SDL_Delay(5);
+        }
+        return false;
+    };
+    // a button of the page by the start of its description (the first one, in the list's order)
+    auto press = [&](const std::string& desc, int skip = 0) {
+        a.in_content = true;
+        render(a);
+        for (std::size_t k = 0; k < a.widgets.size(); ++k)
+            if (a.widgets[k].desc.rfind(desc, 0) == 0 && a.widgets[k].activate && skip-- == 0) {
+                a.focus = int(k);
+                const auto fn = a.widgets[k].activate;
+                fn();
+                return true;
+            }
+        return false;
+    };
+    const bool keep_online = a.cfg.mod_catalogue;
+    const std::string keep_file = a.gm.file;
+    const fs::path mods = b3mod::mods_folder(a.pref), work = a.pref / ".getmods-check";
+    const char* const ids[] = {"getmods-check-data", "getmods-check-code", "getmods-check-bad", "getmods-check-evil"};
+    auto clean = [&]() {
+        std::error_code ec;
+        for (const char* id : ids) b3mod::remove_tree(mods / id);
+        fs::remove_all(work, ec);
+        refresh_mods(a);
+        b3mod::save_order(b3mod::order_file(a.pref), a.mod_order, nullptr);
+    };
+    clean();
+    auto reset = [&]() {
+        a.gm.list = getmods::Catalogue{};
+        a.gm.source = 0;
+        a.gm.off = false;
+        a.gm.why.clear();
+        a.gm.asked = false;
+    };
+
+    {   // offline: the list that came with this version
+        reset();
+        a.cfg.mod_catalogue = true;
+        a.gm.file.clear();
+        a.gm.fetch = nullptr;
+        a.mods_note.clear();
+        a.in_content = false;
+        go_page(a, kGetMods);
+        getmods_tick(a);   // (a side bar's pass asks nothing)
+        const bool passing = !a.gm.asked && a.gm.source == 2;
+        a.in_content = true;
+        getmods_tick(a);   // the page entered: asked
+        const bool came = passing && wait([&]() { return poll_catalogue(a); });
+        result("offline: the shipped list", came && a.gm.source == 2 && !a.gm.off && a.gm.list.entries.size() >= 4 &&
+                                                a.gm.why.find("no requests") != std::string::npos,
+               std::to_string(a.gm.list.entries.size()) + " mods; " + (a.gm.why.empty() ? std::string("no reason") : a.gm.why));
+        a.focus = 3;   // the first mod's Install
+        shoot("getmods_offline");
+    }
+
+    // the made-up GitHub: three archives, and the list naming them
+    std::error_code ec;
+    fs::create_directories(work, ec);
+    auto zip_of = [&](const std::string& id, const std::string& version, const std::string& extra_ini) {
+        const fs::path p = work / (id + "-" + version + ".zip");
+        b3port::ZipWriter w;
+        w.open(p);
+        w.add(id + "/mod.ini", "[mod]\nid = " + id + "\nname = Check " + id.substr(14) + "\nversion = " + version + "\nauthor = The launcher's check\n"
+                                   "description = A made-up mod of the launcher's GET MODS check.\n" + extra_ini, std::time_t(1700000000));
+        w.add(id + "/data/CHECK/" + id + ".TXT", "made by the launcher's check\n", std::time_t(1700000000));
+        w.close();
+        std::ifstream f(p, std::ios::binary);
+        std::ostringstream ss;
+        ss << f.rdbuf();
+        return ss.str();
+    };
+    std::map<std::string, update::Response> server;
+    int evil_asked = 0;
+    const std::string base = "https://github.com/b3-check/", cdn = "https://release-assets.githubusercontent.com/b3-check/";
+    auto host = [&](const std::string& id, const std::string& version, const std::string& bytes) {
+        const std::string rel = base + id + "/releases/download/v" + version + "/" + id + ".zip", file = cdn + id + "-" + version;
+        update::Response r;
+        r.ok = true;
+        r.status = 302;
+        r.location = file;
+        server[rel] = r;
+        r.status = 200;
+        r.location.clear();
+        r.body = bytes;
+        server[file] = r;
+        return rel;
+    };
+    const std::string data1 = zip_of(ids[0], "1.0", "api = 1\n"), data2 = zip_of(ids[0], "1.1", "api = 1\n");
+    const std::string code = zip_of(ids[1], "2.0", "api = 2\n[code]\nwindows = bin/x.dll\nlinux = bin/x.so\nmacos = bin/x.dylib\ngameplay = yes\n");
+    const std::string bad = zip_of(ids[2], "1.0", "api = 1\n");
+    {
+        update::Response r;
+        r.ok = true;
+        r.status = 302;
+        r.location = "https://evil.example.com/x.zip";
+        server[base + "getmods-check-evil/releases/download/v1.0/x.zip"] = r;
+    }
+    a.gm.fetch = [&server, &evil_asked](const std::string& url, std::size_t max) {
+        if (url.find("evil.example.com") != std::string::npos) ++evil_asked;
+        const auto it = server.find(url);
+        update::Response r;
+        r.ok = true;
+        r.status = 404;
+        if (it != server.end() && it->second.body.size() <= max) r = it->second;
+        return r;
+    };
+    auto entry_ini = [&](const char* id, const std::string& version, const char* kind, const char* gameplay, const std::string& url, const std::string& sum) {
+        std::string t = std::string("[mod]\nid = ") + id + "\nname = Check " + (id + 14) + "\nauthor = The launcher's check\nversion = " + version +
+                        "\nkind = " + kind + "\ngameplay = " + gameplay + "\nlicence = CC0-1.0\npage = https://github.com/b3-check/" + id +
+                        "\ndescription = A made-up mod of the launcher's GET MODS check.\n";
+        for (const char* sys : {"windows", "linux", "macos"}) t += std::string(sys) + " = " + url + "\n" + sys + "_sha256 = " + sum + "\n";
+        return t;
+    };
+    auto sum = [](const std::string& b) { return getmods::sha256_hex(b.data(), b.size()); };
+    auto list_text = [&](bool newer) {
+        const std::string& d = newer ? data2 : data1;
+        return std::string("[catalogue]\nformat = 1\n") + entry_ini(ids[0], newer ? "1.1" : "1.0", "data", "no", host(ids[0], newer ? "1.1" : "1.0", d), sum(d)) +
+               entry_ini(ids[1], "2.0", "code", "yes", host(ids[1], "2.0", code), sum(code)) +
+               entry_ini(ids[2], "1.0", "data", "no", host(ids[2], "1.0", bad), std::string(64, 'e')) +
+               entry_ini(ids[3], "1.0", "data", "no", base + "getmods-check-evil/releases/download/v1.0/x.zip", sum(bad));
+    };
+    // review: the online list counts only when it is signed (getmods_testlist.h: a test key and a list signed with it)
+    const fs::path online = work / "catalogue_online.ini";
+    auto online_list_start = [&](const std::string& text, const char* sig) {
+        std::ofstream(online, std::ios::binary) << text;
+        std::error_code e2;
+        fs::remove(work / "catalogue_online.ini.sig", e2);
+        if (sig) std::ofstream(work / "catalogue_online.ini.sig", std::ios::binary) << sig;
+        a.gm.file = utf8_of(online);
+        start_catalogue(a);
+    };
+    auto online_list = [&](const std::string& text, const char* sig) {
+        online_list_start(text, sig);
+        return wait([&]() { return poll_catalogue(a); });
+    };
+    namespace tl = getmods::testlist;
+    a.gm.key = tl::kKey;
+    {   // signed: the online list
+        const bool came = online_list(tl::kList, tl::kSig);
+        result("online list, signed", came && a.gm.source == 1 && a.gm.list.entries.size() == 1 && a.gm.list.entries[0].id == "signed-check",
+               std::to_string(a.gm.list.entries.size()) + " mods" + (a.gm.why.empty() ? "" : "; " + a.gm.why));
+        shoot("getmods_online");
+    }
+    std::string tampered = tl::kList;
+    tampered.replace(tampered.find("1.0"), 3, "9.9");
+    struct Bad { const char* what; std::string text; const char* sig; const char* why; };
+    for (const Bad& b : {Bad{"online list changed after it was signed", tampered, tl::kSig, "not valid"},
+                         Bad{"online list not signed", tl::kList, nullptr, "not signed"},
+                         Bad{"online list signed for updates, not as a list", tl::kList, tl::kSigUpdateNamespace, "not valid"},
+                         Bad{"online list older than the shipped one (validly signed)", tl::kListOld, tl::kSigOld, "older than the list"}}) {
+        const bool came = online_list(b.text, b.sig);
+        result(b.what, came && a.gm.source == 2 && a.gm.why.find(b.why) != std::string::npos && a.gm.list.entries.size() >= 4,
+               "the shipped list (" + std::to_string(a.gm.list.entries.size()) + " mods): " + a.gm.why);
+    }
+    {   // no key in the build: never the online list
+        a.gm.key.clear();
+        const bool came = online_list(tl::kList, tl::kSig);
+        result("online list without a key", came && a.gm.source == 2 && a.gm.why.find("no key") != std::string::npos, a.gm.why);
+        a.gm.key = tl::kKey;
+        shoot("getmods_unsigned");
+    }
+    // the made-up mods' list (its hashes are made at run time, so it cannot be signed ahead): put in place directly
+    auto put_list = [&](bool newer) {
+        getmods::Catalogue c;
+        std::string why;
+        const bool ok = getmods::parse_catalogue(list_text(newer), c, &why);
+        a.gm.list = std::move(c);
+        a.gm.source = 1;
+        a.gm.why.clear();
+        a.gm.asked = true;
+        return ok;
+    };
+    {
+        const bool ok = put_list(false);
+        result("the made-up mods' list", ok && a.gm.list.entries.size() == 4 && a.gm.list.notes.empty(),
+               std::to_string(a.gm.list.entries.size()) + " mods, " + std::to_string(a.gm.list.notes.size()) + " notes");
+    }
+    auto status = [&](const char* id) {
+        for (const getmods::Entry& e : a.gm.list.entries)
+            if (e.id == id) return getmods::status_of(e, a.mods, b3mod::host_system());
+        return getmods::Status::kNoDownload;
+    };
+    const std::string install = "Downloads it from GitHub";
+    {   // a data mod: Install (its button), the redirect to the file server, the hash, then off in mods.ini
+        const bool pressed = press(install);
+        // review: while it runs (until poll_getmod takes the result), nothing else installs into the mods folder or starts the game
+        const bool file_off = !press("Installs a mod from a .b3mod or .zip file you have");
+        const std::string keep_note = a.mods_note;
+        add_mod(a, work / "not-there.zip", false);
+        const bool add_refused = a.mods_note == kGetModBusy;
+        a.mods_note = keep_note;
+        go_page(a, kPlay);
+        a.in_content = true;
+        render(a);
+        bool start_off = false;
+        for (const Widget& w : a.widgets) start_off = start_off || (w.desc == kGetModBusy && !w.activate);
+        go_page(a, kGetMods);
+        a.in_content = true;
+        result("nothing else while it installs", pressed && getmod_running(a) && file_off && add_refused && start_off,
+               std::string("Install from file ") + (file_off ? "off" : "ON") + ", Add mod " + (add_refused ? "refused" : "NOT REFUSED") +
+                   ", START GAME " + (start_off ? "off" : "ON"));
+        const bool came = wait([&]() { return poll_getmod(a); });
+        const b3mod::Mod* m = b3mod::find_mod(a.mods, ids[0]);
+        bool listed_off = false;
+        b3mod::Order saved;
+        b3mod::load_order(b3mod::order_file(a.pref), saved);
+        for (const b3mod::OrderEntry& e : a.mod_order.entries) listed_off = listed_off || (e.id == ids[0] && !e.enabled);
+        const bool ok = pressed && came && m && m->manifest.version == "1.0" && listed_off && status(ids[0]) == getmods::Status::kInstalled &&
+                        fs::exists(mods / ids[0] / "data" / "CHECK" / (std::string(ids[0]) + ".TXT"), ec) && !a.mods_note_bad && !a.modal;
+        result("install a data mod", ok, std::string(pressed ? "pressed" : "NO BUTTON") + ", " + (m ? "installed " + m->manifest.version : "NOT installed") +
+                                             (listed_off ? ", off" : ", NOT off") + "; " + a.mods_note);
+        shoot("getmods_installed");
+    }
+    {   // a code mod: the question first, then installed (still not allowed to run: asked when it is turned on)
+        const bool pressed = press(install);
+        const bool asked = a.modal && a.modal->title == "Install a mod that contains code?" && !getmod_running(a);
+        if (asked) a.modal->focus = 0;
+        shoot("getmods_code_question");
+        if (asked) {
+            const auto fn = a.modal->buttons[0].fn;
+            a.modal.reset();
+            fn();
+        }
+        const bool came = wait([&]() { return poll_getmod(a); });
+        const b3mod::Mod* m = b3mod::find_mod(a.mods, ids[1]);
+        result("install a code mod", pressed && asked && came && m && m->manifest.code.present && status(ids[1]) == getmods::Status::kInstalled,
+               std::string(asked ? "asked first" : "NOT ASKED") + ", " + (m ? "installed" : "NOT installed") + "; " + a.mods_note);
+    }
+    {   // a download that is not the list's: refused, nothing written
+        const bool pressed = press(install);
+        const bool came = wait([&]() { return poll_getmod(a); });
+        const bool said = a.modal && a.modal->title == "Mod not installed" && a.modal->text.find("SHA-256") != std::string::npos;
+        result("a download that does not match", pressed && came && said && !fs::exists(mods / ids[2], ec) && a.mods_note_bad,
+               said ? a.mods_note : std::string("NO MESSAGE"));
+        shoot("getmods_bad_hash");
+        a.modal.reset();
+    }
+    {   // a release address that leads off GitHub: refused before the other host is asked (the card after the one above)
+        const bool pressed = press(install, 1);
+        const bool came = wait([&]() { return poll_getmod(a); });
+        const bool said = a.modal && a.modal->text.find("not GitHub") != std::string::npos;
+        result("a redirect off GitHub", pressed && came && said && evil_asked == 0 && !fs::exists(mods / ids[3], ec),
+               std::string(said ? "refused" : "NOT REFUSED") + ", the other host asked " + std::to_string(evil_asked) + " times");
+        a.modal.reset();
+    }
+    {   // a newer version in the list: UPDATE; the update keeps the mod's on / off switch
+        for (b3mod::OrderEntry& e : a.mod_order.entries)
+            if (e.id == ids[0]) e.enabled = true;
+        b3mod::save_order(b3mod::order_file(a.pref), a.mod_order, nullptr);
+        const bool came = put_list(true);
+        const bool shows = came && status(ids[0]) == getmods::Status::kUpdate;
+        a.scroll[kGetMods] = 0;
+        a.focus = 3;
+        shoot("getmods_update");
+        const bool pressed = press("Downloads the listed version");
+        const bool done = wait([&]() { return poll_getmod(a); });
+        const b3mod::Mod* m = b3mod::find_mod(a.mods, ids[0]);
+        bool on = false;
+        for (const b3mod::OrderEntry& e : a.mod_order.entries) on = on || (e.id == ids[0] && e.enabled);
+        result("update", shows && pressed && done && m && m->manifest.version == "1.1" && on && status(ids[0]) == getmods::Status::kInstalled,
+               std::string(shows ? "UPDATE shown" : "NO UPDATE") + ", " + (m ? "version " + m->manifest.version : "GONE") + (on ? ", still on" : ", NOT on"));
+    }
+    {   // an answer that comes after ONLINE LIST was turned off is dropped (the signed list asked for, then off)
+        online_list_start(tl::kList, tl::kSig);
+        a.cfg.mod_catalogue = false;
+        const bool came = wait([&]() { return poll_catalogue(a); });
+        result("an answer after the list was turned off", came && a.gm.source == 2 && a.gm.off, std::to_string(a.gm.list.entries.size()) + " mods (the shipped list)");
+        a.cfg.mod_catalogue = true;
+    }
+    {   // ONLINE LIST off by its button: launcher.ini says so, the shipped list, no request
+        const bool pressed = press("On: opening this page asks GitHub");
+        Config back;
+        load_config(config_file(a.pref), back);
+        result("online list off", pressed && !a.cfg.mod_catalogue && !back.mod_catalogue && a.gm.source == 2 && a.gm.off && !catalogue_asking(a),
+               std::string("launcher.ini mod_catalogue = ") + (back.mod_catalogue ? "1" : "0") + ", " + std::to_string(a.gm.list.entries.size()) + " mods");
+        a.focus = 1;
+        shoot("getmods_off");
+    }
+    // back as it was
+    a.gm.fetch = nullptr;
+    a.gm.file = keep_file;
+    a.gm.key = update::kReleaseKey;
+    a.cfg.mod_catalogue = keep_online;
+    save_cfg(a);
+    clean();
+    reset();
+    a.mods_note.clear();
+    std::printf("b3launcher: get mods checks %s (%d failed)\n", fails ? "FAIL" : "PASS", fails);
+    return fails;
+}
+
 // ---- update1: the update check with canned answers (--screenshot; never a request) ----
 // Each case writes GitHub's answer into a file in DIR and points the check at it (the B3LAUNCHER_UPDATE_FILE hook):
 // the same thread, file reading, parsing, launcher.ini and pages as a real answer. A newer release (the Play page's
@@ -10206,6 +11309,20 @@ int screenshots(App& a, const fs::path& dir) {
         {"music_playlist", [&]() { go_page(a, kMusic); a.in_content = true; a.focus = 4; }},
         {"mods", [&]() { go_page(a, kMods); a.in_content = true; a.focus = 2; }},   // modkit1
         {"mods_last", [&]() { go_page(a, kMods); a.in_content = true; a.focus = 14; }},   // the fourth card (errors / notes; modkit1b: after Add mod; sdk2b: and Developer mods)
+        {"getmods", [&]() {   // getmods: GET MODS (getmods_checks: canned answers, no request), then its page with the shipped list
+             a.modal.reset();
+             bad_checks += getmods_checks(a, dir);
+             a.modal.reset();
+             go_page(a, kGetMods);
+             a.in_content = true;
+             getmods_tick(a);
+             for (int k = 0; k < 600 && catalogue_asking(a); ++k) {
+                 poll_catalogue(a);
+                 SDL_Delay(5);
+             }
+             a.in_content = true;
+             a.focus = 3;
+         }},
         {"game", [&]() { go_page(a, kGame); a.in_content = false; }},
         // betaimport: Prototype cars with two made-up imported cars (two car folders, made only when there are none, read
         // by refresh_beta and removed at the next shot), scrolled to it
@@ -10332,6 +11449,21 @@ int screenshots(App& a, const fs::path& dir) {
              a.focus = 0;
          }},
         {"game_custom", [&]() { go_page(a, kGame); a.in_content = false; a.scroll[kGame] = 1e6f; }},
+        // carsetup: with car files without a car.ini in the --pref's cars/custom, Set up all's question, then its answer
+        {"game_custom_setup", [&]() {
+             go_page(a, kGame);
+             a.in_content = false;
+             a.scroll[kGame] = 1e6f;
+             if (!a.custom_cars.loose.empty()) confirm_custom_setup(a, a.custom_cars.loose);
+         }},
+        {"game_custom_setup_done", [&]() {
+             const bool ours = a.modal && (a.modal->title == "Set up this car?" || a.modal->title == "Set up these cars?");
+             if (ours && !a.modal->buttons.empty() && a.modal->buttons[0].fn) a.modal->buttons[0].fn();
+             if (ours) a.modal.reset();
+             go_page(a, kGame);
+             a.in_content = false;
+             a.scroll[kGame] = 1e6f;
+         }},
         // carpacks: B3LAUNCHER_SHOT_CARPACK=<a pack's .zip or folder> (checks): the pack read, its plan; then imported
         {"game_carpack", [&]() {
              if (const char* e = std::getenv("B3LAUNCHER_SHOT_CARPACK"); e && *e) read_car_pack(a, path_from_utf8(e));
@@ -10613,6 +11745,10 @@ int screenshots(App& a, const fs::path& dir) {
              std::printf("b3launcher: showroom pad check %s (%zu cars; paint after down, right: %d of %d; car %zu -> %zu after up, right)\n",
                          ok ? "PASS" : "FAIL", a.show.cars.size(), paint1 + 1, np, car0 + 1, a.show.sel + 1);
              if (!ok) ++bad_checks;
+         }},
+        {"textfit", [&]() {   // textfit (1.4.1): the Settings page's texts fit their room in every language
+             a.modal.reset();
+             if (text_fit_check(a, dir)) ++bad_checks;
          }},
         {"verbatim", [&]() {   // settingsui: names of the player's own drawn as they are, whatever the language
              if (verbatim_check(a)) ++bad_checks;
@@ -11001,6 +12137,162 @@ int portable_cli(const std::string& want, const std::string& keep_arg) {
 }
 }  // namespace
 
+// getmods: `b3launcher --getmods-check DIR` (a check, no window): the GET MODS install path against the real GitHub,
+// through this system's HTTPS (WinHTTP on Windows, libcurl elsewhere) and the Install button's own steps
+// (getmods::download, then getmods::install_bytes), into DIR/mods only: the online list asked for (any answer: the
+// file is on main only once released), the shipped list read, every entry downloaded, checked and installed (off, in
+// DIR/mods.ini), then a download whose SHA-256 is not the list's and a redirect off GitHub (the real answer's target
+// changed) refused. Nothing is run. One PASS / FAIL line per step, also in DIR/getmods-check.txt. Exit 0: all PASS.
+// DIR must be new, empty, or one an earlier run made (it holds getmods-check.txt); DIR/mods is emptied at the start.
+int getmods_cli(const std::string& dir_arg) {
+    if (dir_arg.empty()) {
+        std::fprintf(stderr, "b3launcher: --getmods-check DIR (a scratch folder)\n");
+        return 2;
+    }
+    std::error_code ec;
+    const fs::path dir = fs::weakly_canonical(fs::absolute(path_from_utf8(dir_arg), ec), ec);
+    // (review) only a folder of its own: one that is not there yet, an empty one, or one an earlier check made (its
+    // getmods-check.txt). Anything else -- a player's data folder, a mods folder -- is refused and left as it is.
+    const fs::path marker = dir / "getmods-check.txt";
+    std::error_code xec;
+    const bool there = fs::exists(dir, xec), empty = there && fs::is_directory(dir, xec) && fs::is_empty(dir, xec),
+               ours = there && fs::is_regular_file(marker, xec);
+    if (there && !empty && !ours) {
+        std::fprintf(stderr, "b3launcher: --getmods-check: %s is not empty and was not made by this check (no getmods-check.txt): "
+                             "give a new or empty folder\n", utf8_of(dir).c_str());
+        return 2;
+    }
+    fs::create_directories(dir, ec);
+    std::ofstream log(marker, std::ios::binary);
+    int fails = 0;
+    auto say = [&](const std::string& l) {
+        std::printf("%s\n", l.c_str());
+        std::fflush(stdout);
+        log << l << "\n";
+        log.flush();
+    };
+    auto step = [&](const std::string& what, bool ok, const std::string& detail) {
+        say("getmods-check: " + what + ": " + (ok ? "PASS" : "FAIL") + " (" + detail + ")");
+        if (!ok) ++fails;
+    };
+    say("getmods-check: " + std::string(b3port::version()) + ", system " + b3mod::host_system() + ", into " + utf8_of(dir));
+    fs::path exe_dir;
+    if (const char* base = SDL_GetBasePath()) exe_dir = path_from_utf8(base);
+    std::vector<std::string> hops;   // the hosts each request of a step went to
+    const getmods::Fetch real = real_getmods_fetch(true, nullptr);
+    const getmods::Fetch fetch = [&](const std::string& url, std::size_t max) {
+        hops.push_back(getmods::host_of(url));
+        return real(url, max);
+    };
+    auto hop_text = [&]() {
+        std::string t;
+        for (const std::string& h : hops) t += (t.empty() ? "" : " -> ") + h;
+        return t;
+    };
+    {   // the online list: an answer from GitHub (404 until the file is on main)
+        hops.clear();
+        const update::Response r = getmods::get_checked(getmods::kCatalogueUrl, getmods::kCatalogueMax, fetch);
+        getmods::Catalogue c;
+        std::string why, signed_text;
+        if (r.ok && r.status == 200) {   // review: used only when signed by the release key
+            const update::Response sig = getmods::get_checked(getmods::kCatalogueSigUrl, getmods::kSignatureMax, fetch);
+            std::string sw;
+            const bool good = getmods::verify_catalogue(r.body, sig.ok && sig.status == 200 ? sig.body : std::string(), update::kReleaseKey, &sw);
+            signed_text = good ? ", signed by the release key, serial " : ", " + sw + ": the shipped list is used";
+            if (good) {
+                getmods::Catalogue online;
+                getmods::parse_catalogue(r.body, online);
+                signed_text += std::to_string(online.serial);
+            }
+        }
+        const bool parsed = r.ok && r.status == 200 && getmods::parse_catalogue(r.body, c, &why);
+        step("online list asked", r.ok && (r.status == 200 || r.status == 404),
+             r.ok ? "HTTP " + std::to_string(r.status) + (parsed ? ", " + std::to_string(c.entries.size()) + " mods" + signed_text : r.status == 404 ? ", not on main yet: the shipped list is used" : ", " + why) + " via " + hop_text()
+                  : r.error);
+    }
+    getmods::Catalogue list;
+    {
+        const fs::path p = shipped_catalogue(exe_dir, fs::current_path(ec));
+        std::ifstream f(p, std::ios::binary);
+        std::ostringstream ss;
+        std::string why;
+        const bool ok = !p.empty() && f && (ss << f.rdbuf()) && getmods::parse_catalogue(ss.str(), list, &why) && !list.entries.empty();
+        step("shipped list read", ok, (p.empty() ? std::string("no ") + getmods::kShippedName : utf8_of(p)) + ": " + std::to_string(list.entries.size()) + " mods" +
+                                          (list.notes.empty() ? "" : ", " + std::to_string(list.notes.size()) + " notes") + (why.empty() ? "" : ", " + why));
+    }
+    const fs::path mods = dir / "mods", work = dir / "work";
+    b3mod::remove_tree(mods);   // a fresh scratch mods folder (this folder only)
+    const std::string sys = b3mod::host_system();
+    for (const getmods::Entry& e : list.entries) {   // as the Install button: the download, then the install
+        hops.clear();
+        if (!e.for_system(sys)) {
+            step("install " + e.id + " " + e.version, true, "no download for " + sys + " in the list: left out, as the page shows");
+            continue;
+        }
+        const getmods::Status before = getmods::status_of(e, b3mod::discover(mods), sys);
+        const getmods::Fetched f = getmods::download(e, sys, fetch);
+        if (!f.ok) {
+            step("install " + e.id + " " + e.version, false, f.why + " via " + hop_text());
+            continue;
+        }
+        const b3mod::InstallResult r = getmods::install_bytes(e, f.bytes, work, mods, before == getmods::Status::kUpdate);
+        const std::vector<b3mod::Mod> found = b3mod::discover(mods);
+        const getmods::Status after = getmods::status_of(e, found, sys);
+        step("install " + e.id + " " + e.version, r.ok && after == getmods::Status::kInstalled,
+             std::to_string(f.bytes.size()) + " bytes via " + hop_text() + ", SHA-256 " + e.for_system(sys)->sha256.substr(0, 16) + "... matches; " +
+                 (r.ok ? std::to_string(r.files) + " files in " + utf8_of(r.dir) : "not installed: " + (r.errors.empty() ? std::string("?") : r.errors.front())));
+    }
+    {   // mods.ini as the page leaves it: every new mod off
+        const std::vector<b3mod::Mod> found = b3mod::discover(mods);
+        const b3mod::Order o = b3mod::merged_order({}, found);
+        std::string why;
+        const bool saved = b3mod::save_order(dir / "mods.ini", o, &why);
+        bool all_off = true;
+        for (const b3mod::OrderEntry& x : o.entries) all_off = all_off && !x.enabled;
+        step("installed mods off in mods.ini", saved && all_off && found.size() == list.entries.size(),
+             std::to_string(found.size()) + " of " + std::to_string(list.entries.size()) + " mods found, " + (all_off ? "all off" : "SOME ON") + (saved ? "" : ", " + why));
+    }
+    std::error_code wec;
+    const bool work_empty = !fs::exists(work, wec) || fs::is_empty(work, wec);
+    step("no download left behind", work_empty, work_empty ? "the work folder is empty" : "files left in " + utf8_of(work));
+    if (!list.entries.empty()) {   // the real file with a SHA-256 that is not its own: refused before anything is written
+        getmods::Entry e = list.entries.front();
+        for (getmods::Download* d : {&e.windows, &e.linux_, &e.macos})
+            if (!d->url.empty()) d->sha256 = std::string(64, '0');
+        hops.clear();
+        const getmods::Fetched f = getmods::download(e, sys, fetch);
+        const fs::path refused = dir / "mods-refused";
+        if (f.ok) getmods::install_bytes(e, f.bytes, work, refused, false);   // (only if the check failed)
+        step("wrong SHA-256 refused", !f.ok && f.why.find("SHA-256") != std::string::npos && !fs::exists(refused, wec),
+             (f.ok ? std::string("ACCEPTED") : f.why) + "; downloaded via " + hop_text());
+    }
+    if (!list.entries.empty() && list.entries.front().for_system(sys)) {   // GitHub's real redirect, its target moved off GitHub
+        const getmods::Entry& e = list.entries.front();
+        int off_asked = 0;
+        hops.clear();
+        const getmods::Fetch moved = [&](const std::string& url, std::size_t max) {
+            if (!getmods::allowed_host(url)) ++off_asked;
+            update::Response r = fetch(url, max);
+            if (r.ok && r.status >= 300 && r.status < 400 && !r.location.empty()) {
+                say("getmods-check:   (GitHub's redirect to " + getmods::host_of(r.location) + " replaced by one to example.com)");
+                r.location = "https://example.com/getmods-check.zip";
+            }
+            return r;
+        };
+        const getmods::Fetched f = getmods::download(e, sys, moved);
+        step("redirect off GitHub refused", !f.ok && f.why.find("example.com") != std::string::npos && off_asked == 0,
+             (f.ok ? std::string("ACCEPTED") : f.why) + "; example.com asked " + std::to_string(off_asked) + " times; via " + hop_text());
+        getmods::Entry direct = e;   // and a list address that is not on GitHub at all: refused before any request
+        for (getmods::Download* d : {&direct.windows, &direct.linux_, &direct.macos})
+            if (!d->url.empty()) d->url = "https://example.com/getmods-check.zip";
+        hops.clear();
+        const getmods::Fetched g = getmods::download(direct, sys, fetch);
+        step("address off GitHub refused", !g.ok && hops.empty(), (g.ok ? std::string("ACCEPTED") : g.why) + "; " + std::to_string(hops.size()) + " requests");
+    }
+    say(std::string("getmods-check: ") + (fails ? "FAIL" : "PASS") + " (" + std::to_string(fails) + " failed); nothing was run, the mods are in " + utf8_of(mods));
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
     // robust2: Steam's Flatpak sandbox: the host's data folder when it is reachable (save_store.h; before any thread)
     const b3native::save::SandboxData sandbox = b3native::save::use_host_data_in_sandbox();
@@ -11018,13 +12310,14 @@ int main(int argc, char** argv) {
         else if (s == "--portable") portable_arg = next();   // portable mode (1.3.0): the move without the window
         else if (s == "--keep") keep_arg = next();
         else if (s == "--screenshot") shot_dir = next();
+        else if (s == "--getmods-check") return getmods_cli(next());   // getmods: the install path against GitHub, no window
         else if (s == "--launcher") launcher_arg = true;
         else if (s == "--size") {
             const std::string v = next();
             size_given = std::sscanf(v.c_str(), "%dx%d", &win_w, &win_h) == 2;
             if (!size_given) { win_w = 1280; win_h = 720; }
         } else {
-            std::fprintf(stderr, "usage: b3launcher [--pref DIR] [--size WxH] [--launcher] [--screenshot DIR] [--portable on|off [--keep portable|this]]\n");
+            std::fprintf(stderr, "usage: b3launcher [--pref DIR] [--size WxH] [--launcher] [--screenshot DIR] [--portable on|off [--keep portable|this]] [--getmods-check DIR]\n");
             return 2;
         }
     }
@@ -11113,6 +12406,7 @@ int main(int argc, char** argv) {
     // update1: the update check's test hook (an answer file instead of the request) and the day's check, in the
     // background; a --screenshot run never makes a request (its checks feed canned answers)
     if (const char* f = std::getenv("B3LAUNCHER_UPDATE_FILE"); f && *f) a.upd.file = f;
+    if (const char* f = std::getenv("B3LAUNCHER_CATALOGUE_FILE"); f && *f) a.gm.file = f;   // getmods: the same for the mod list
     a.pads_unfocused = !shot_dir.empty();   // robust2: the checks' virtual pad drives a hidden window
     if (!shot_dir.empty()) a.upd.net = false;
     else if (update::due(a.cfg.update, unix_now())) start_update_check(a);
@@ -11229,6 +12523,9 @@ int main(int argc, char** argv) {
             poll_child(a);
             poll_update(a);   // update1
             poll_install(a);  // 1.1 one-click updates
+            getmods_tick(a);     // getmods
+            poll_catalogue(a);
+            poll_getmod(a);
             poll_dj(a);       // 1.3.0 DJ VOICE
             poll_xbox(a);     // xboximport
             poll_beta(a);     // betaimport
@@ -11241,6 +12538,7 @@ int main(int argc, char** argv) {
     }
     pads_motion(a, true);   // pad1: the triggers free, the sensors off
     end_update_check(a);    // update1
+    end_getmods(a);         // getmods
     end_dj_import(a);       // 1.3.0
     end_xbox_import(a);     // xboximport
     end_beta_import(a);     // betaimport

@@ -188,8 +188,11 @@ TEST(guard_text_names_the_size) {
     GuardedRegion plain(4096, std::size_t{1} << 62, "test block");
     CHECK(plain.guard() == 0 && plain.data() != nullptr && plain.data()[0] == 0 && plain.data()[4095] == 0);
     plain.data()[4095] = 7;
-    char line[200];
-    CHECK(!guard_overrun(plain.data() + 4096, line, sizeof line));
+    char line[200] = {};
+    // the block registered no guard of its own: one past its end is not "test block"'s guard. (It may be another live
+    // region's: the block can be mapped right below one of Setup's guards, as qemu-aarch64's layout does now and then.)
+    const bool hit = guard_overrun(plain.data() + 4096, line, sizeof line);
+    CHECK(!hit || std::string(line).find("test block") == std::string::npos);
 }
 
 // the off switch (safe mode asked for, automatic safe mode after a guest memory overrun, B3_GUEST_GUARDS=0; the

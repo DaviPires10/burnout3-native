@@ -60,6 +60,7 @@ struct Texture {
     bool translucent = false;
     std::vector<Image> original;   // hdkey: `levels` are an HD replacement of these (DecodedRaster::original)
     bool hd = false;               // texpack: `levels` are an HD pack's replacement (DecodedRaster::hd; any pack, a mod's too)
+    float solid_share = 0;         // lampleak: DecodedRaster::solid_share (the original's, not an HD pack's)
 };
 
 struct Model {

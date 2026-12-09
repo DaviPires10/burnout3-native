@@ -237,6 +237,7 @@ void LiveFeed::push(Tick&& t, std::uint64_t ns, std::uint64_t sched) {
         const std::uint8_t replay = t.replay;         // replayview
         const HostElimTimer elim_timer = t.elim_timer;   // elim1
         const HostGear gear = t.gear;   // gearbox
+        const HostHealth health = t.health;   // gh37
         t = ticks_.back();
         t.poll = poll;
         t.vblank = vb;
@@ -246,6 +247,7 @@ void LiveFeed::push(Tick&& t, std::uint64_t ns, std::uint64_t sched) {
         t.replay = replay;         // replayview
         t.elim_timer = elim_timer;   // elim1
         t.gear = gear;   // gearbox
+        t.health = health;   // gh37
         t.host_hold = true;
     }
     if (!warned_unbound_ && t.hud && t.hud->stats.unbound_texture) {   // font1: text would draw as solid blocks

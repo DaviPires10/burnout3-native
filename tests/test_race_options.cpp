@@ -386,14 +386,14 @@ TEST(words_per_language) {
     CHECK(m.text(RaceRow::kTraffic, 4) == "Heavy");
 }
 
-// options3: TRAFFIC's six presets in the page's order (Busy x1.5, Heavy x2, Extreme x3: 40 / 30 / 20 s), the
+// options3: TRAFFIC's six presets in the page's order (Busy x1.5, Heavy x2, Extreme x5: 40 / 30 / 12 s), the
 // stored values unchanged (Heavy 3), and the race mods' rows
 TEST(traffic_presets_and_race_mods) {
     RaceRowModel m;
     RaceChoice c;
     CHECK(m.count(RaceRow::kTraffic) == 6 && m.index(RaceRow::kTraffic, c) == 2);
     const char* names[6] = {"Off", "Light", "Normal (Default)", "Busy", "Heavy", "Extreme"};
-    const float scales[6] = {0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f};
+    const float scales[6] = {0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 5.0f};
     for (int i = 0; i < 6; ++i) {
         CHECK(m.text(RaceRow::kTraffic, i) == names[i]);
         RaceChoice t;
@@ -454,6 +454,39 @@ TEST(rival_cars) {
     RaceChoice d;
     CHECK(c.code() == "t2 l0 r0 d0 c8" && RaceChoice::parse(c.code(), d) && d == c);
     for (const char* lang : {"", "FR", "GE", "IT", "SP", "DU", "SW"}) CHECK(b3native::race_words(lang).cars[8] != nullptr && *b3native::race_words(lang).cars[8]);
+}
+
+// mixedfix (1.4.1): Mixed's classes -- Compact .. Super always, Heavyweights once one is unlocked -- each rival a different
+// one (drawn without replacement; past the pool's size the pool again)
+TEST(mixed_rivals_draw) {
+    CHECK(b3native::mixed_rival_pool(false) == (std::vector<int>{0, 1, 2, 3, 4}));
+    CHECK(b3native::mixed_rival_pool(true) == (std::vector<int>{0, 1, 2, 3, 4, 6}));
+    std::uint32_t z = 1;
+    auto rnd = [&z] { z = z * 1664525u + 1013904223u; return z >> 8; };
+    for (int run = 0; run < 200; ++run) {
+        for (bool heavy : {false, true}) {
+            const std::vector<int> pool = b3native::mixed_rival_pool(heavy);
+            std::vector<int> d = b3native::mixed_rival_draw(pool, 5, rnd);
+            CHECK(d.size() == 5);
+            std::vector<int> sorted = d;
+            std::sort(sorted.begin(), sorted.end());
+            CHECK(std::adjacent_find(sorted.begin(), sorted.end()) == sorted.end());   // five different classes
+            for (int c : d) CHECK(std::find(pool.begin(), pool.end(), c) != pool.end() && c != 5);
+            if (!heavy) CHECK(sorted == pool);   // (five of five: every one)
+        }
+    }
+    // every class drawn, in every slot, over many races (not stuck on the first ones)
+    int seen[7][5] = {};
+    for (int run = 0; run < 3000; ++run) {
+        const std::vector<int> d = b3native::mixed_rival_draw(b3native::mixed_rival_pool(true), 5, rnd);
+        for (std::size_t i = 0; i < d.size(); ++i) ++seen[d[i]][i];
+    }
+    for (int c : {0, 1, 2, 3, 4, 6})
+        for (int i = 0; i < 5; ++i) CHECK(seen[c][i] > 300 && seen[c][i] < 700);   // ~500 each
+    // more slots than classes: the pool again after it is used up; an empty pool: none
+    const std::vector<int> seven = b3native::mixed_rival_draw(std::vector<int>{1, 2}, 3, rnd);
+    CHECK(seven.size() == 3 && seven[0] != seven[1]);
+    CHECK(b3native::mixed_rival_draw(std::vector<int>{}, 5, rnd).empty());
 }
 
 TEST(code_round_trip) {

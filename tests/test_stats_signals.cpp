@@ -56,4 +56,16 @@ TEST(turn_signal_side) {
     CHECK(lit(10.0f, 0) != lit(10.0f, 2) || lit(10.1f, 0) != lit(10.1f, 2));
 }
 
+// carstatsx: an extra / TRAFFIC car's stats are its donor's; the game's two bars by its own formulas
+TEST(car_stats_donor_and_game_formulas) {
+    CHECK(b3native::car_stats_detail::stats_source(0x1234, 0) == 0x1234);       // a car of the game's own: itself
+    CHECK(b3native::car_stats_detail::stats_source(0x1234, 0x5678) == 0x5678);  // an extra / TRAFFIC car: its donor
+    const float floor = 0.1f;
+    CHECK(std::fabs(b3native::car_stats_detail::game_speed(205.0f, floor) - 1.0f) < 1e-6f);    // (205 - 140) / 65 = 1
+    CHECK(std::fabs(b3native::car_stats_detail::game_speed(172.5f, floor) - 0.5f) < 1e-6f);
+    CHECK(b3native::car_stats_detail::game_speed(100.0f, floor) == floor && b3native::car_stats_detail::game_speed(400.0f, floor) == 1.0f);   // clamped
+    CHECK(std::fabs(b3native::car_stats_detail::game_weight(1500.0f, floor) - 0.5f) < 1e-6f);  // (1500 - 500) / 2000
+    CHECK(b3native::car_stats_detail::game_weight(0.0f, floor) == floor && b3native::car_stats_detail::game_weight(9000.0f, floor) == 1.0f);
+}
+
 TEST_MAIN("car stats, turn signals")

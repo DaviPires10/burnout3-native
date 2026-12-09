@@ -329,6 +329,42 @@ TEST(look_style) {
     CHECK(std::fabs(o.yaw - 0.1f * ChaseOrbit::kDragYaw) < 1e-4f);
 }
 
+// gh36 (ORBIT RETURN): Eased is as before (the tests above); Quick: no hold, back fast and smoothly; Instant: the game's view on
+// the first tick without the stick. Both styles; the way towards the stick is unchanged; reset() keeps the mode
+TEST(return_modes) {
+    for (const int style : {int(ChaseOrbit::kLook), int(ChaseOrbit::kSwing)}) {
+        ChaseOrbit e, q, i;
+        for (ChaseOrbit* o : {&e, &q, &i}) o->style = style;
+        q.ret_mode = ChaseOrbit::kQuick;
+        i.ret_mode = ChaseOrbit::kInstant;
+        for (int k = 0; k < 90; ++k)
+            for (ChaseOrbit* o : {&e, &q, &i}) o->step(1.0f / 60.0f, 0.0f, 1.0f, 0, 0);   // (Look: behind; Swing: up)
+        for (int k = 0; k < 60; ++k)
+            for (ChaseOrbit* o : {&e, &q, &i}) o->step(1.0f / 60.0f, 1.0f, 0.0f, 0, 0);
+        CHECK(e.active() && std::fabs(q.yaw - e.yaw) < 1e-5f && std::fabs(i.yaw - e.yaw) < 1e-5f);   // the same on the way out
+        const float out = std::fabs(e.yaw);
+        for (ChaseOrbit* o : {&e, &q, &i}) o->step(1.0f / 60.0f, 0.0f, 0.0f, 0, 0);   // let go
+        CHECK(!i.active() && i.yaw == 0.0f && i.pitch == 0.0f);
+        CHECK(std::fabs(e.yaw) == out || style == ChaseOrbit::kLook);   // (Swing Eased: held; Look Eased: still easing to the stick's target)
+        CHECK(std::fabs(q.yaw) < out);                                   // Quick: on its way back at once
+        int quick = 1, eased = 1;
+        while (q.active() && quick < 300) { q.step(1.0f / 60.0f, 0.0f, 0.0f, 0, 0); ++quick; }
+        while (e.active() && eased < 300) { e.step(1.0f / 60.0f, 0.0f, 0.0f, 0, 0); ++eased; }
+        CHECK(!q.active() && q.yaw == 0.0f && quick <= 40 && quick < eased);   // within ~0.65 s, before Eased
+        i.reset();
+        CHECK(i.ret_mode == ChaseOrbit::kInstant && i.style == style);
+        // the mouse's right button held between a drag's moves: Quick / Instant keep the view (Eased: its hold as before)
+        for (ChaseOrbit* o : {&q, &i}) {
+            o->step(1.0f / 60.0f, 0, 0, 0.1f, 0.0f, true);
+            const float y = o->yaw;
+            for (int k = 0; k < 30; ++k) o->step(1.0f / 60.0f, 0, 0, 0, 0, true);
+            CHECK(y != 0.0f && std::fabs(o->yaw - y) < 1e-4f);
+            o->step(1.0f / 60.0f, 0, 0, 0, 0, false);   // let go
+            CHECK(std::fabs(o->yaw) < std::fabs(y));
+        }
+    }
+}
+
 // The route's walls: a segment's nearest hit; floors and ceilings left out; across the grid's squares
 TEST(track_rays) {
     b3replay::TrackRays r;

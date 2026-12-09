@@ -95,6 +95,23 @@ built with it, which players would install by hand). `burnout3-native-release.pu
 is public: it goes into `src/b3launcher/update_key.h` (`kReleaseKey`). An empty `kReleaseKey` turns one-click updates
 off (the banner opens the release page, as in 1.0). `ssh-keygen` comes with Windows 10 / 11, macOS and Linux.
 
+## Signing the mod list (the launcher's Get Mods page)
+
+The launcher's **Get Mods** page reads the mod list, `mods/catalogue.ini`, from the main branch, and uses it only when
+`mods/catalogue.ini.sig` beside it is a valid signature by the same release key (in its own namespace,
+`burnout3-native-mods`, so a list signature and an update signature cannot stand for each other). Without a valid
+signature it shows the list that came with the player's release, and says why. It also refuses an online list whose
+`serial` (in its `[catalogue]` section) is lower than the list the player's release shipped with, so an old signed list
+cannot be served again. Each time you change the list, **raise `serial` by one**, then sign it before you commit it:
+
+```
+tools/release/sign_mod_list.sh <your release key>      # checks serial was raised, writes mods/catalogue.ini.sig, checks it against update_key.h
+```
+
+Commit `mods/catalogue.ini` and `mods/catalogue.ini.sig` together; `make test` (test_launcher_getmods) fails when the
+signature no longer matches the list. The packages carry the list as `mod-catalogue.ini` (no signature needed: it is
+part of the release). How mods get on the list: [docs/modding/getting-listed.md](../modding/getting-listed.md).
+
 ## Trying the banner without a release
 
 The launcher has a test hook: with `B3LAUNCHER_UPDATE_FILE=<file>` it reads the answer from that file instead of

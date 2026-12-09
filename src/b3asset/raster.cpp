@@ -196,6 +196,7 @@ bool decode_raster_any(Bytes f, std::size_t o, GsMemory& gs, DecodedRaster& out,
                 if (l == 0) {
                     out.max_alpha = std::max(out.max_alpha, raw_a);
                     if (raw_a < 0x80) out.translucent = true;
+                    if (raw_a >= 0x60) out.solid_share += 1.0f / float(std::max(1, img.w * img.h));
                 }
                 std::memcpy(&img.rgba[(std::size_t(y) * img.w + x) * 4], &c, 4);
             }

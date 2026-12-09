@@ -28,7 +28,7 @@
   four programs linked and no b3asset::Vu1. make test, save_check: PASS; tools/native/build_win.sh (RENDER=1) builds,
   its native_play.exe with the four programs and no b3asset::Vu1 (nm). 5 SHA-256 lookups in a race (the rest cached).
 - **Open**: run the scenarios on Windows and the Mac with the default build.
-- **vu0flags (1.4.1, issue #15: VU0 micro mode ~25% of the game thread on a slow CPU, the flags and the per-pair commit a
+- **vu0flags (1.5.0, issue #15: VU0 micro mode ~25% of the game thread on a slow CPU, the flags and the per-pair commit a
   large part of it)**: `tools/native/vu0_aot.py` decides from each program's control flow what a pair needs at run time.
   A census of the four images: no STATUS reader (no FSEQ / FSAND / FSOR / FSSET), MAC read by FMEQ / FMAND / FMOR at 50
   pairs against 811 flag pushes, no CLIP; and no EE code reads VU0's vi16 / vi17 / vi18 (cfc2). So a flag push is
@@ -40,7 +40,7 @@
   (Rt::branch_vi) only where a conditional branch can follow within 4 pairs. The control flow is over-approximated
   (after a branch's delay slot both the target and the next pair), so a kept push or a check is never missing.
   `B3_VU0_AOT=check` compares STATUS's I / D bits only (vu0_unit.cpp).
-- **vu0lanes (1.4.1)**: an FMAC instruction (ADD / SUB / MUL / MADD / MSUB and their broadcast, Q and I forms) with two or
+- **vu0lanes (1.5.0)**: an FMAC instruction (ADD / SUB / MUL / MADD / MSUB and their broadcast, Q and I forms) with two or
   more dest lanes is generated as one call of `b3fp::vufast4` (include/b3host/ps2float_hw.h) on the register's four lanes:
   on x86 under Ps2FloatEnv the four clamp255s as a compare and a blend, then one mulps / addps / subps (a packed lane is
   the scalar operation on that lane: the same RZ rounding, the same FTZ / DAZ, the same inputs), and a dest lane whose
@@ -48,6 +48,21 @@
   Elsewhere (no SSE2, or `B3_VU0_FLOAT=ref`) lane by lane as before. 398 such instructions in the four images; MAX / MIN,
   OPMSUB / OPMULA and single-lane ones stay per lane. tests/test_vufloat.cpp checks the four-lane forms against ref lane
   by lane (every operation and shape, every dest mask, exponent gaps 0..60).
+  **vu0neon (1.5.0)**: the same four-lane forms on AArch64 NEON (Apple Silicon, Linux arm64) under Ps2FloatEnv (FPCR
+  RZ + FZ): AArch64's Advanced SIMD rounds and flushes by FPCR as its scalar unit does, so a lane of fmul / fadd / fsub
+  .4s is hw's scalar operation on it. test_vufloat runs on aarch64 under qemu-aarch64 (tools/mac/cross_check.sh a64).
+- **Launch capture and replay (vu0cap, 1.5.0)**: `B3_VU0_CAPTURE=<file>` makes native_play write sampled launches (the
+  first 32 of each image and entry, then every 509th; at most `B3_VU0_CAPTURE_MAX`, default 20000): the architectural
+  state (VF, VI, ACC, I, Q, P, R, MAC, STATUS, CLIP, TPC) and the 4 KB data memory before and after
+  (src/native/vu0_capture.h). In a check build (`make VU0_INTERP=1`, `B3_VU0_AOT=check`) the "after" is the
+  interpreter's: a replay checks against the reference. Without check it is the capturing build's own generated
+  program's: a replay then compares two builds of the generated code (useful across platforms, not a reference check).
+  qemu-aarch64 runs softfloat's model of FPCR: a check of the code's logic; a replay on Apple Silicon checks the
+  hardware's rounding and flush. `build/vu0_replay <file>` re-runs every record on its own build of the generated programs and compares
+  as the check does; it prints counts and field names only. `VU0_CAPTURE=<file> tools/mac/cross_check.sh vu0` builds it
+  for aarch64 and replays under qemu-aarch64, hw (four-lane NEON) and `B3_VU0_FLOAT=ref`: the exact check of the
+  generated programs where native_play cannot run them against the interpreter. A capture holds the game's VU0 data:
+  keep it under build/ (git-ignored), never commit it.
 
 ## History
 

@@ -105,6 +105,11 @@ TEST(config_ini_round_trip) {
         CHECK(config_to_ini(k).find("showroom_series") == std::string::npos && k.showroom_series == -1);
         k.showroom_series = 7;
         CHECK(config_to_ini(k).find("showroom_series = 7") != std::string::npos && config_from_ini(config_to_ini(k)) == k);
+        // getmods: GET MODS' ONLINE LIST: on unless the file says 0 (written only when off)
+        CHECK(config_to_ini(k).find("mod_catalogue") == std::string::npos && k.mod_catalogue);
+        k.mod_catalogue = false;
+        CHECK(config_to_ini(k).find("mod_catalogue = 0") != std::string::npos && config_from_ini(config_to_ini(k)) == k);
+        CHECK(config_from_ini("mod_catalogue = 1\n").mod_catalogue && !config_from_ini("mod_catalogue = 0\n").mod_catalogue);
     }
     // 1.1: the chosen save folder; none: no line (the file as before)
     CHECK(config_to_ini(c).find("saves_dir") == std::string::npos && config_from_ini(config_to_ini(c)).saves_dir.empty());

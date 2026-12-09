@@ -1,3 +1,4 @@
+#include "b3port/spawn.h"   // spawnsafe
 #include <chrono>
 #include "effects.h"
 
@@ -157,7 +158,7 @@ void Effects::clear() {
     for (auto& t : trail_) t = Trail{};
     scrape_ = Trail{};
     spark_ = Trail{};
-    if (spark_job_.valid()) spark_job_.wait();   // perf1: a worker's build is for the old buffers: dropped
+    b3port::settle(spark_job_);   // perf1: a worker's build is for the old buffers: dropped
     spark_job_ = {};
     spark_key_ = SparkKey{};   // perf1: the cached quads' buffers are gone
     spark_cached_ = false;
@@ -363,8 +364,8 @@ bool Effects::SparkKey::same(const ContactFx& c, const std::uint32_t cam[4], int
 }
 
 Effects::~Effects() {
-    if (spark_job_.valid()) spark_job_.wait();
-    if (particle_job_.valid()) particle_job_.wait();
+    b3port::settle(spark_job_);
+    b3port::settle(particle_job_);
 }
 
 void Effects::set_spark_key(SparkKey& k, const ContactFx& c, const std::uint32_t cam[4], int level) {
@@ -385,7 +386,7 @@ void Effects::draw_sparks(b3gfx::Device& dev, const FrameEffects& fx, std::vecto
     if (!fx.valid || !fx.effects_on || !particles || !sparks) return;   // settings1: SPARKS
     const ContactFx& c = fx.contact;
     if (async_sparks) {   // perf1: the worker's finished build in, a new tick's build out; draw what is uploaded
-        if (spark_job_.valid() && spark_job_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        if (spark_job_.valid() && b3port::future_done(spark_job_)) {   // (spawnsafe: a deferred one is built here)
             SparkBuild b = spark_job_.get();
             spark_.verts.swap(b.verts);
             spark_.idx.swap(b.idx);
@@ -403,7 +404,7 @@ void Effects::draw_sparks(b3gfx::Device& dev, const FrameEffects& fx, std::vecto
             std::uint32_t cam[4];
             std::memcpy(cam, fx.spark_cam914, sizeof cam);
             const int level = sparks;
-            spark_job_ = std::async(std::launch::async, [c, cam, level]() {   // the tick's objects are shared_ptrs: copied, kept alive
+            spark_job_ = b3port::async_or_deferred([c, cam, level]() {   // the tick's objects are shared_ptrs: copied, kept alive (spawnsafe)
                 b3port::name_this_thread("fx sparks");   // split2p (the crash report)
                 SparkBuild b;
                 SparkStats ss;
@@ -501,7 +502,7 @@ void Effects::draw_particles(b3gfx::Device& dev, const FrameEffects& fx, std::ve
     const ContactFx& c = fx.contact;
     if (env_off || !fx.valid || !fx.effects_on || !particles || !c.particles_valid || !c.particle_prog || !c.particle_cam) return;
     if (particle_prog_ != c.particle_prog) {
-        if (particle_job_.valid()) particle_job_.wait();   // the worker runs particle_vu_
+        b3port::settle(particle_job_);   // the worker runs particle_vu_
         particle_job_ = {};
         particle_prog_ = c.particle_prog;
         particle_vu_ = std::make_shared<b3asset::ParticleVu>();   // (a running build keeps its own)
@@ -564,14 +565,14 @@ void Effects::draw_particles(b3gfx::Device& dev, const FrameEffects& fx, std::ve
         return b;
     };
     if (async_sparks) {   // the window: the worker's finished build in, a new tick's build out; draw what is uploaded
-        if (particle_job_.valid() && particle_job_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        if (particle_job_.valid() && b3port::future_done(particle_job_)) {   // (spawnsafe: a deferred one is built here)
             ParticleBuild b = particle_job_.get();
             apply(b);
             particle_key_ = particle_job_key_;
         }
         if (!same(particle_key_) && !particle_job_.valid()) {
             particle_job_key_ = want;
-            particle_job_ = std::async(std::launch::async, build, c, crash, smoke_lv, debris_lv, particle_vu_, true);   // the tick's objects and the VU are shared_ptrs: copied, kept alive
+            particle_job_ = b3port::async_or_deferred([build, c, crash, smoke_lv, debris_lv, vu = particle_vu_] { return build(c, crash, smoke_lv, debris_lv, vu, true); });   // (spawnsafe)   // the tick's objects and the VU are shared_ptrs: copied, kept alive
         }
     } else if (!same(particle_key_)) {   // offscreen: the tick's own build, in place (deterministic shots)
         ParticleBuild b = build(c, crash, smoke_lv, debris_lv, particle_vu_, false);

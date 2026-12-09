@@ -998,23 +998,29 @@ std::array<std::uint8_t, 32> gamepad_sample(const GamepadState& g, const PadBind
         for (const PadBind& b : pb[std::size_t(a)])
             if (overlap(b.ctx, now)) pads[std::size_t(a)].push_back(b.in);
     std::array<std::uint8_t, 32> s = neutral_sample();
-    const float z = std::clamp(t.stick_dead_zone, 0.0f, 0.95f);
+    // deadzone (1.4.1): STICK DEAD ZONE (the tuning's zone) acts on driving only -- the steering, and the pedals (the
+    // analog inputs on accelerate / brake, the right stick's vertical axis: the game's analog throttle and brake) while
+    // driving; the menus and every other input keep the fixed zone (kFixedStickZone), so a small zone never lets a
+    // slightly off-centre stick scroll a menu or turn a camera by itself
+    const float zd = now == KeyCtx::Drive ? std::clamp(t.stick_dead_zone, 0.0f, 0.95f) : kFixedStickZone;
+    const float z = kFixedStickZone;
     const float theta = std::clamp(t.trigger_threshold, 0.01f, 1.0f);
     // 1.0.1 ANALOG PEDALS (input_keys.h): the analog inputs on Cross (accelerate) and Square (brake) as pedals on the
     // right stick, unless both are past the threshold (a powerslide: both buttons, as 1.0.0)
     const auto analog_travel = [&](Ds2 c) {
         float v = 0;
-        for (PadInput in : pads[idx(c)]) if (pad_input_analog(in)) v = std::max(v, pad_input_amount(g, in, z));
+        for (PadInput in : pads[idx(c)]) if (pad_input_analog(in)) v = std::max(v, pad_input_amount(g, in, zd));
         return v;
     };
     const float acc = analog_travel(Ds2::Cross), brk = analog_travel(Ds2::Square);
     const bool pedals = t.analog_pedals && !(acc >= theta && brk >= theta);
     for (int b = 0; b < 16; ++b) {
         const bool pedal = pedals && (Ds2(b) == Ds2::Cross || Ds2(b) == Ds2::Square);
+        const float zb = (Ds2(b) == Ds2::Cross || Ds2(b) == Ds2::Square) ? zd : z;   // (accelerate / brake: driving's)
         bool held = false;
         float amount = 0;
         for (PadInput in : pads[std::size_t(b)]) {
-            const float a = pad_input_amount(g, in, z);
+            const float a = pad_input_amount(g, in, zb);
             if (!pad_input_analog(in)) {
                 if (a > 0) { held = true; amount = 1.0f; }
             } else if (!pedal) {
@@ -1025,19 +1031,20 @@ std::array<std::uint8_t, 32> gamepad_sample(const GamepadState& g, const PadBind
         if (held) press(s, b);
         if (const int pb = pressure_byte(Ds2(b)); pb >= 0) s[std::size_t(pb)] = static_cast<std::uint8_t>(std::lround(255.0f * amount));
     }
-    const auto half = [&](Ds2 a) {
+    const auto half_in = [&](Ds2 a, float zone) {
         float v = 0;
-        for (PadInput in : pads[idx(a)]) v = std::max(v, pad_input_amount(g, in, z));
+        for (PadInput in : pads[idx(a)]) v = std::max(v, pad_input_amount(g, in, zone));
         return v;
     };
-    float steer = half(Ds2::SteerRight) - half(Ds2::SteerLeft);
+    const auto half = [&](Ds2 a) { return half_in(a, z); };
+    float steer = half_in(Ds2::SteerRight, zd) - half_in(Ds2::SteerLeft, zd);
     if (g.gyro_use == 1) steer = std::clamp(steer + g.gyro_steer, -1.0f, 1.0f);   // pad1: gyro steering, mixed
     else if (g.gyro_use == 2) steer = std::clamp(g.gyro_steer, -1.0f, 1.0f);      // in the stick's place
     s[4] = stick_x_byte(steer);
     s[5] = stick_y_byte(half(Ds2::StickDown) - half(Ds2::StickUp));   // SDL's y: down positive, as the report's
     s[2] = stick_x_byte(half(Ds2::RStickRight) - half(Ds2::RStickLeft));
-    const float up = std::max(half(Ds2::RStickUp), pedals ? pedal_stick(acc) : 0.0f);
-    const float down = std::max(half(Ds2::RStickDown), pedals ? pedal_stick(brk) : 0.0f);
+    const float up = std::max(half_in(Ds2::RStickUp, zd), pedals ? pedal_stick(acc) : 0.0f);
+    const float down = std::max(half_in(Ds2::RStickDown, zd), pedals ? pedal_stick(brk) : 0.0f);
     s[3] = stick_y_byte(down - up);
     return s;
 }

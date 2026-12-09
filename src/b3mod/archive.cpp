@@ -425,6 +425,8 @@ InstallResult install_items(std::vector<Item>& items, const std::string& source,
         r.warnings = pm.warnings;
         for (const std::string& e : pm.errors) r.errors.push_back("mod.ini: " + e);
         if (!r.errors.empty()) return r;
+        if (opt.accept)   // getmods: the caller's check of the manifest (nothing written yet)
+            if (std::string no = opt.accept(pm.m); !no.empty()) return refuse(std::move(no));
     } else {
         std::error_code e0;
         r.name = ini_text_value(opt.files_mod_name);

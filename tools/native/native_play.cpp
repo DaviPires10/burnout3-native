@@ -178,12 +178,16 @@ inline bool race_weather_row_wanted() {
 #include "game_limits.h"
 #include "car_viewer.h"   // gamemods1: the CAR VIEWER from YOUR GARAGE
 #include "b3gameview/gameview.h"   // gamemods1: b3gv::set_car_viewer_background   // gamemods1: IDLE PAUSE, END VERY LONG EVENTS   // gamemods1: START AT (the title or the main menu with a profile, without the intro films)
+#include "b3live/extra_vehicles.h"   // customvanilla
 #include "takedown_pitch.h"   // hudmods: TAKEDOWN STREAK PITCH (the takedown sound's pitch by the streak since the last crash)
 #include "training_voice.h"   // 1.3.0 VOICES
 #include "online_message.h"
 #include "custom_soundtrack.h"
 #include "lane_pair_fix.h"
+#include "results_name_fix.h"
 #include "crash_ram_fix.h"
+#include "sound_guard.h"
+#include "crash_style_fix.h"
 #include "car_stats.h"         // carstats1: GRIP / ACCELERATION on SELECT CAR
 #include "turn_signals.h"      // blinkers1: the racers' indicators before bends
 #include "road_rage_parts.h"   // rrparts1: every loose part can come off in Road Rage
@@ -346,11 +350,13 @@ struct Render {
     int (*series_shoulders)() = nullptr;  // carsel1, optional: b3r_series_shoulders (an older b3render: off)
     int (*extras)() = nullptr;            // extras, optional: b3r_extras (PC SETTINGS > EXTRAS as one word; an older b3render: 0)
     int (*traffic_check)() = nullptr;     // trafficcheck, optional: b3r_traffic_check (an older b3render: off)
+    int (*wt_traffic)() = nullptr;        // wttraffic, optional: b3r_wt_traffic (an older b3render: the game's)
     int (*game_options)() = nullptr;      // gameopts, optional: b3r_game_options (an older b3render: none)
     // carstats1 / blinkers1 / rrparts1, optional (an older b3render: the game's): CAR STATS, TURN SIGNALS, ROAD RAGE PARTS (car_stats.h, turn_signals.h,
     // road_rage_parts.h)
     int (*car_stats)() = nullptr;
     int (*turn_signals)() = nullptr;
+    int (*headlight_damage)() = nullptr;   // gh37, optional: b3r_headlight_damage (an older b3render: none)
     int (*road_rage_parts)() = nullptr;
     int (*party_keys)() = nullptr;        // party1, optional: b3r_party_keys (an older b3render: no buttons)
     // todrace, optional (an older b3render: no presses, the label never drawn): a track page (race_time.h) is up, and the
@@ -561,6 +567,7 @@ struct LiveSettings {
     int replay_presses = 0;   // replayview: a recording's REPLAY presses for this VBlank ("replay")
     bool race_time_row = false;   // raceopts: SELECT OPTIONS' TIME OF DAY row shown (a recording without the entry: none)
     bool race_weather_row = false;   // condrows: SELECT OPTIONS' WEATHER row shown (a recording without the entry: none)
+    unsigned wt_traffic = 2;         // wttraffic: TRAFFIC IN WORLD TOUR (the page's index) | its CHECK << 8 (none: the game's)
     unsigned traffic_check = 0;   // trafficcheck: TRAFFIC CHECKING asked for (TcMode; a recording without the entry: off)
     bool heavy_series = false; // heavyseries: SELECT CAR's HEAVYWEIGHTS series offered (a recording without the entry: none)
     // extras: PC SETTINGS > EXTRAS' word (b3settings::extras_bits) latched; a recording without the entry: every extra on,
@@ -580,6 +587,7 @@ LiveSettings g_live;
 // carstats1 / blinkers1 / rrparts1: the rows the game-side hooks read (the latched values while a replay is recorded or played)
 int (*g_car_stats)() = nullptr;
 int (*g_turn_signals)() = nullptr;
+int (*g_headlight_damage)() = nullptr;   // gh37
 int (*g_road_rage_parts)() = nullptr;
 // gamemods1: START AT main menu: the active save holds profile `slot` (profile-N.sav, else the older profile-N folder)
 bool start_at_profile_in_save(int slot) {
@@ -610,6 +618,31 @@ bool photo_row_wanted() {
 // trafficcheck (traffic_check.h): TRAFFIC CHECK (2 PLAYERS) asked for now (TcMode): $B3NATIVE_TRAFFIC_CHECK (0 / 1 / 2), else
 // the setting (no renderer: off)
 int (*g_traffic_check)() = nullptr;   // b3r_traffic_check
+// wttraffic: EXTRAS > WORLD TOUR's two rows as one word (the page's TRAFFIC index | TRAFFIC CHECK << 8; 2: the game's):
+// $B3NATIVE_WT_TRAFFIC="<index>,<check>" (tests, live runs only), else the setting
+int (*g_wt_traffic)() = nullptr;   // b3r_wt_traffic
+unsigned wt_traffic_wanted() {
+    if (const char* e = std::getenv("B3NATIVE_WT_TRAFFIC"); e && *e) {
+        unsigned t = 2, c = 0;
+        std::sscanf(e, "%u,%u", &t, &c);
+        return std::min(t, 5u) | std::min(c, 2u) << 8;
+    }
+    return g_wt_traffic ? unsigned(g_wt_traffic()) & 0x307u : 2u;
+}
+// wttraffic: a World Tour race event on now the two rows apply to: World Tour's one-player stage (+0x1B8 0x0051B928, game
+// type 0), not a Crash event (CB3Game::IsCrashMode 0x131E40) nor an event that gives the car (CB3MenuChoices +0x118's
+// event, its +8 == 2: SELECT CAR opens on that car, func_00310200)
+bool wt_tour_stage() {   // (World Tour's one-player stage current: guest loads only)
+    return (b3host::load<std::uint32_t>(0x0051BA88u) & 0x01FFFFFFu) == 0x0051AD00u &&
+           (b3host::load<std::uint32_t>(0x0051AD00u + 0x1B8u) & 0x01FFFFFFu) == 0x0051B928u && b3host::load<std::int32_t>(0x01E900B0u + 4u) == 0;
+}
+bool wt_traffic_race() {
+    if (!wt_tour_stage()) return false;
+    const std::uint32_t ev = b3host::load<std::uint32_t>(0x01E900B0u + 0x118u) & 0x01FFFFFFu;
+    if (ev && b3host::load<std::int32_t>(ev + 8u) == 2) return false;
+    return (b3host::call_guest<int>(0x00131E40u, 0x004EE040u) & 0xFF) == 0;
+}
+unsigned g_wt_race_traffic = 2;   // wttraffic: the World Tour race's, latched at its first sight (2: the game's)
 unsigned traffic_check_wanted() {
     const int e = b3native::TrafficCheck::env_override();
     if (e >= 0) return unsigned(e);
@@ -913,6 +946,19 @@ int main(int argc, char** argv) {
     int tuning_arg = -1;           // tune4: --tuning on (1) / off (0); -1: B3NATIVE_TUNING, else the setting (window runs)
     std::string tune_script;       // tune4: --tune
     bool offscreen = false, pace = true, strict = false, audio = true, explore_movies = false, idle_skip = true;
+    // extreme5: what TRAFFIC Extreme is in this run -- x5 with the frame budget's headroom (B3NATIVE_EXTREME_HEADROOM=0:
+    // x5 without it). A replay plays as it was recorded: its "extreme_traffic" entry (5h, 5, or 3: a replay of an older
+    // recording recorded again), none (a recording from before) x3 with no headroom; the variable is not read then.
+    // TEST ONLY: B3NATIVE_EXTREME_X3=1 runs (and records) as a build before extreme5 did -- x3, no headroom, no entry -- so
+    // replay_check's REC_ENV can make an old recording whose playback must take that path from the missing entry.
+    const bool extreme_x3 = [] { const char* e = std::getenv("B3NATIVE_EXTREME_X3"); return e && e[0] == '1' && !e[1]; }();
+    float extreme_scale = extreme_x3 ? 3.0f : 5.0f;
+    bool extreme_headroom = !extreme_x3 && [] { const char* e = std::getenv("B3NATIVE_EXTREME_HEADROOM"); return !(e && e[0] == '0' && !e[1]); }();
+    bool extreme_entry = !extreme_x3;   // the recording's "extreme_traffic" entry
+    // mixedfix: RIVALS' CARS Mixed as now (each rival a different class) or, for a replay recorded before (no
+    // "mixed_rivals" entry), as 1.4.0 drew it. TEST ONLY: B3NATIVE_MIXED_V1=1 runs and records as 1.4.0 did (no entry).
+    const bool mixed_v1_test = [] { const char* e = std::getenv("B3NATIVE_MIXED_V1"); return e && e[0] == '1' && !e[1]; }();
+    bool mixed_v2 = !mixed_v1_test;
     bool movie_skip_on = true;
     std::string explore_retail = b3native::RetailFor::requested();
     std::string explore_return = b3native::ReturnStandIn::requested();
@@ -1081,6 +1127,28 @@ int main(int argc, char** argv) {
         for (const auto& [k, v] : replay_in->options)   // eatrax1: the recording's modes of the custom songs, not the file's
             if (k.rfind("music_modes.", 0) == 0) b3native::CustomSoundtrack::seed_modes(k.substr(12), v);
         if (const std::string* o = replay_in->option("idle_skip")) idle_skip = *o == "1";
+        if (const std::string* o = replay_in->option("extreme_traffic")) {   // extreme5
+            if (*o != "5h" && *o != "5" && *o != "3")
+                return refuse("The replay " + name + " has TRAFFIC Extreme as \"" + *o + "\", which this version does not know: "
+                              "it was made by a newer version of the port.");
+            extreme_scale = *o == "3" ? 3.0f : 5.0f;
+            extreme_headroom = *o == "5h";
+        } else {
+            extreme_scale = 3.0f;   // (a recording from before extreme5: Extreme was x3, the PS2's budget)
+            extreme_headroom = false;
+        }
+        extreme_entry = true;   // (recorded again: what it played as)
+        if (const std::string* o = replay_in->option("mixed_rivals")) {   // mixedfix
+            if (*o != "2")
+                return refuse("The replay " + name + " has RIVALS' CARS Mixed as \"" + *o + "\", which this version does not know: "
+                              "it was made by a newer version of the port.");
+            mixed_v2 = true;
+        } else {
+            mixed_v2 = false;   // (a recording from before mixedfix: Mixed drawn as 1.4.0 did)
+        }
+        std::printf("native_play: replay: TRAFFIC Extreme as recorded: x%d, %s\n", int(extreme_scale),
+                    extreme_headroom ? "with the frame budget's headroom" : !replay_in->option("extreme_traffic")
+                    ? "the PS2's budget (a recording from before Extreme x5)" : "the PS2's budget");
         if (const std::string* o = replay_in->option("movie_skip")) movie_skip_on = *o == "1";
         if (const std::string* o = replay_in->option("explore_movies")) explore_movies = *o == "1";
         env_unset("B3NATIVE_SAVES_ROOT");
@@ -1543,6 +1611,8 @@ int main(int argc, char** argv) {
         r.series_shoulders = reinterpret_cast<int (*)()>(sym("b3r_series_shoulders"));   // carsel1
         r.extras = reinterpret_cast<int (*)()>(sym("b3r_extras"));   // extras
         r.traffic_check = reinterpret_cast<int (*)()>(sym("b3r_traffic_check"));   // trafficcheck
+        r.wt_traffic = reinterpret_cast<int (*)()>(sym("b3r_wt_traffic"));   // wttraffic
+        g_wt_traffic = r.wt_traffic;
         g_traffic_check = r.traffic_check;
         g_extras = r.extras;   // extras (logged once the renderer is open: b3r_extras reads its settings file)
         r.game_options = reinterpret_cast<int (*)()>(sym("b3r_game_options"));   // gameopts
@@ -1552,6 +1622,7 @@ int main(int argc, char** argv) {
         g_game_options = r.game_options;
         r.car_stats = reinterpret_cast<int (*)()>(sym("b3r_car_stats"));               // carstats1
         r.turn_signals = reinterpret_cast<int (*)()>(sym("b3r_turn_signals"));         // blinkers1
+        r.headlight_damage = reinterpret_cast<int (*)()>(sym("b3r_headlight_damage"));   // gh37
         r.road_rage_parts = reinterpret_cast<int (*)()>(sym("b3r_road_rage_parts"));   // rrparts1
         r.party_keys = reinterpret_cast<int (*)()>(sym("b3r_party_keys"));       // party1
         r.race_time_page = reinterpret_cast<void (*)(int)>(sym("b3r_race_time_page"));   // todrace
@@ -1589,9 +1660,10 @@ int main(int argc, char** argv) {
                         std::getenv("B3NATIVE_EXTRAS") && *std::getenv("B3NATIVE_EXTRAS") ? " from B3NATIVE_EXTRAS" : "");
             // gameoptsfix: GAMEPLAY's / PARTY MODES' word the races will latch (settings_start_check asserts it)
             const unsigned g = game_options_wanted();
-            std::printf("native_play: game options %u (%s)%s; traffic check (2 players) %u%s\n", g, b3native::game_options_name(g).c_str(),
-                        b3native::GameOptions::env_override() != ~0u ? " from B3NATIVE_GAME_OPTIONS" : "", traffic_check_wanted(),
-                        b3native::TrafficCheck::env_override() >= 0 ? " from B3NATIVE_TRAFFIC_CHECK" : "");
+            const unsigned wtt = wt_traffic_wanted();   // wttraffic: EXTRAS > WORLD TOUR (the page's TRAFFIC index, its CHECK)
+            std::printf("native_play: game options %u (%s)%s; traffic check (2 players) %u%s; world tour traffic %u,%u\n", g,
+                        b3native::game_options_name(g).c_str(), b3native::GameOptions::env_override() != ~0u ? " from B3NATIVE_GAME_OPTIONS" : "",
+                        traffic_check_wanted(), b3native::TrafficCheck::env_override() >= 0 ? " from B3NATIVE_TRAFFIC_CHECK" : "", wtt & 0xFFu, wtt >> 8 & 3u);
         }
     }
     // replay1: where the replay goes -- --record-replay, or with RECORD REPLAYS On a window session's own file
@@ -1753,6 +1825,27 @@ int main(int argc, char** argv) {
             lane_pair_fix = std::make_unique<b3native::LanePairFix>();
             if (!lane_pair_fix->install(hooks)) lane_pair_fix.reset();
         }
+        std::unique_ptr<b3native::ResultsNameFix> results_name_fix;   // gh40: the results' car name in 0x450EF0 (tools/native/results_name_fix.h)
+        if (b3native::ResultsNameFix::requested()) {
+            results_name_fix = std::make_unique<b3native::ResultsNameFix>();
+            if (!results_name_fix->install(hooks)) results_name_fix.reset();
+        }
+        std::unique_ptr<b3native::SoundGuard> sound_guard;   // a car's engine wave its bank lacks (tools/native/sound_guard.h)
+        if (b3native::SoundGuard::requested()) {
+            sound_guard = std::make_unique<b3native::SoundGuard>();
+            if (!sound_guard->install(hooks)) {
+                std::printf("sound_guard: not installed (a hooked function is missing from this build)\n");
+                sound_guard.reset();
+            }
+        }
+        std::unique_ptr<b3native::CrashStyleFix> crash_style_fix;   // player 2's CRASHBREAKER pop-up (tools/native/crash_style_fix.h)
+        if (b3native::CrashStyleFix::requested()) {
+            crash_style_fix = std::make_unique<b3native::CrashStyleFix>();
+            if (!crash_style_fix->install(hooks)) {
+                std::printf("crash_style_fix: not installed (a hooked function is missing from this build)\n");
+                crash_style_fix.reset();
+            }
+        }
         std::unique_ptr<b3native::CrashRamFix> crash_ram_fix;   // the draft's ram flags in 0x1B1240 (tools/native/crash_ram_fix.h)
         // (a replay playing: installed whatever $B3NATIVE_CRASH_RAM_FIX says, the recording's entry decides, as the other
         // gameplay switches follow the recording)
@@ -1764,11 +1857,13 @@ int main(int argc, char** argv) {
         // carstats1 / blinkers1 / rrparts1 (car_stats.h, turn_signals.h, road_rage_parts.h): their rows from the renderer (latched in replays)
         g_car_stats = r.car_stats;
         g_turn_signals = r.turn_signals;
+        g_headlight_damage = r.headlight_damage;   // gh37
         g_road_rage_parts = r.road_rage_parts;
         std::unique_ptr<b3native::CarStats> car_stats;
         if (b3native::CarStats::requested()) {
             car_stats = std::make_unique<b3native::CarStats>();
             if (!car_stats->install(hooks, &car_stats_on)) car_stats.reset();
+            b3native::CarStats::set_donor_lookup(&b3native::TrafficCars::donor_of);   // carstatsx: extra / TRAFFIC cars' donors
         }
         std::unique_ptr<b3native::TurnSignals> turn_signals;
         if (b3native::TurnSignals::requested()) {
@@ -1831,6 +1926,9 @@ int main(int argc, char** argv) {
                 return extras_now() & b3settings::kExtraRaceRows;
             });
             race_opts->set_clock([] { return b3native::platform::vblank_count(); });   // options3: TRAFFIC PATTERN Varied
+            race_opts->set_world_tour_traffic([] { return int(b3native::kRaceTrafficOrder[std::min(g_wt_race_traffic & 0xFFu, 5u)]); });   // wttraffic
+            race_opts->set_extreme_scale(extreme_scale);   // extreme5 (a replay: as recorded)
+            race_opts->set_mixed_v2(mixed_v2);              // mixedfix (a replay: as recorded)
             if (const char* e = std::getenv("B3_RACEOPTS_TEST_FINISH"); e && *e) race_opts->set_test_finish(std::atoi(e));   // checks only
             race_opts->set_setting_night([&r] {
                 if (const char* e = std::getenv("B3_NIGHT"); e && *e) return e[0] != '0';   // (as the renderer: it wins)
@@ -1892,6 +1990,12 @@ int main(int argc, char** argv) {
         // (TRAFFIC CHECK (2 PLAYERS); a replay: its entry), else SINGLE EVENT's SELECT OPTIONS row (raceopts' choice, which
         // a replay holds in its race_options code)
         traffic_check->set_query([&race_opts] {
+            // wttraffic (Fable's review): World Tour's is its own row's only ($B3NATIVE_WT_TRAFFIC in tests), as before
+            // wttraffic $B3NATIVE_TRAFFIC_CHECK never reached it (its stage was not a traffic check stage)
+            if (wt_tour_stage()) {
+                const unsigned w = g_live.on ? g_live.wt_traffic : wt_traffic_wanted();
+                return (w >> 8 & 3u) && wt_traffic_race() ? w >> 8 & 3u : 0u;   // (CHECK Off: no test)
+            }
             if (const int e = b3native::TrafficCheck::env_override(); e >= 0) return unsigned(e);
             if ((b3host::load<std::uint32_t>(b3native::kTcCurrentMode) & 0x01FFFFFFu) == b3native::kTcTwoPlayerStage)
                 return g_live.on ? g_live.traffic_check : traffic_check_wanted();
@@ -1972,6 +2076,8 @@ int main(int argc, char** argv) {
                     return 2;
                 }
                 x->set_series_query([] { return true; });
+                // wtextra: EXTRA CARS IN WORLD TOUR (the EXTRAS word's bit: a replay's own; $B3NATIVE_WT_EXTRA_CARS=0|1 live)
+                x->set_world_tour_query([] { return extra_on(b3settings::kExtraWorldTourCars, "B3NATIVE_WT_EXTRA_CARS"); });
                 if (const char* e = std::getenv("B3_EXTRA_CARS"); e && *e && !x->configure(e))
                     std::fprintf(stderr, "native_play: B3_EXTRA_CARS=%s: not understood\n", e);
                 if (x->install(hooks)) extra_cars = std::move(x);
@@ -2048,6 +2154,7 @@ int main(int argc, char** argv) {
         bool music_volume_recorded = false;   // musicvol1: a "music_volume" entry is in the recording
         bool music_loudness_recorded = false;   // musicloud: a "music_loudness" entry is in the recording
         bool race_time_recorded = false;   // todrace: a "race_time" entry is in the recording
+        bool wt_traffic_recorded = false;  // wttraffic: a "wt_traffic" entry is in the recording
         bool game_options_recorded = false;   // gameopts: a "game_options" entry is in the recording
         bool party_moon_recorded = false;     // party1: the last "party_moon" entry recorded
         unsigned game_options_shown = 0;      // gameopts: the race's latched options last logged / published
@@ -2097,6 +2204,11 @@ int main(int argc, char** argv) {
             g_live.race_time_row = race_time_row_wanted();   // raceopts: the row changes SELECT OPTIONS' navigation
             if (g_live.race_time_row) rrec->setting(v, "race_time_row", "1");
             g_live.race_weather_row = race_weather_row_wanted();   // condrows: the WEATHER row (also SELECT OPTIONS' navigation)
+            g_live.wt_traffic = wt_traffic_wanted();   // wttraffic: kept from the first VBlank it is not the game's
+            if (g_live.wt_traffic != 2u || wt_traffic_recorded) {
+                rrec->setting(v, "wt_traffic", std::to_string(g_live.wt_traffic));
+                wt_traffic_recorded = true;
+            }
             if (g_live.race_weather_row) rrec->setting(v, "race_weather_row", "1");
             // raceopts: the page's choice from the first VBlank on (kept when it changes; the header says the rows are there)
             if (race_opts) rrec->setting(v, "race_options", race_opts->choice().code());
@@ -2225,6 +2337,7 @@ int main(int argc, char** argv) {
                 }
                 else if (op->key == "race_time_row") g_live.race_time_row = op->value == "1";   // raceopts
                 else if (op->key == "race_weather_row") g_live.race_weather_row = op->value == "1";   // condrows
+                else if (op->key == "wt_traffic") g_live.wt_traffic = unsigned(std::strtoul(op->value.c_str(), nullptr, 10)) & 0x307u;   // wttraffic
                 else if (op->key == "race_night_row") {}   // (the one-row CONDITIONS of extras' test builds: no meaning now)
                 else if (op->key == "title_fast") g_live.title_fast = b3native::title_fast_entry(op->value.c_str());   // titlefast
                 else if (op->key == "settings_back") g_live.settings_back = b3native::settings_back_entry(op->value.c_str());   // settingsback
@@ -2301,6 +2414,9 @@ int main(int argc, char** argv) {
                          {"more_rivals", more_rivals ? "1" : "0"},   // MORE RIVALS: RIVALS up to 7 (playback follows it)
                          {"ram_hash", "2"}};   // ghvariant: the checkpoints leave the program variants' places out
             if (extra_cars) h.options.emplace_back("extra_cars", extra_cars->entry());   // customseries: the cars (playback checks them)
+            if (mixed_v2) h.options.emplace_back("mixed_rivals", "2");   // mixedfix: Mixed's draw (none: 1.4.0's)
+            if (extreme_entry)   // extreme5: TRAFFIC Extreme as this run has it (playback follows it)
+                h.options.emplace_back("extreme_traffic", extreme_scale != 5.0f ? "3" : extreme_headroom ? "5h" : "5");
             h.options.emplace_back("replays", replay_view ? "1" : "0");   // replayview: RACE REPLAY (its hooks installed at the start)
             for (const char* name : b3native::replay::kGameEnv)
                 if (const char* e = std::getenv(name)) h.options.emplace_back(std::string("env.") + name, e);
@@ -2825,6 +2941,7 @@ int main(int argc, char** argv) {
         std::uint8_t box_logged = 0xFF;
         std::uint64_t autosave_from = 0;
         std::uint64_t load_from = 0, loads = 0, load_vblanks = 0, load_audible_from = 0;
+        std::uint64_t headroom_changes = 0, headroom_vblanks = 0;   // extreme5: the frame budget's headroom
         auto load_wall_from = clock::now();
         double load_wall = 0;
         std::fflush(stdout);
@@ -3101,6 +3218,10 @@ int main(int argc, char** argv) {
             std::array<unsigned char, 32> port1{};   // replay1: what port 2 was given this VBlank (recorded)
             bool port1_set = false;
             b3native::sampler::vblank(v);   // slowcpu (B3_SAMPLE_FROM)
+            // gh37 (HEADLIGHT DAMAGE, src/b3replay/lampdamage.h): the players' race car health (+0x16B4) for the renderer, only
+            // while the row is on (b3r_headlight_damage; drawn only: the game is not touched)
+            if (g_headlight_damage && g_headlight_damage())
+                b3gv_native::set_health(b3host::load<float>(0x0064D3B0u + 0x16B4u), b3host::load<float>(0x0064D3B0u + 0x27D0u + 0x16B4u));
             if (v % 600 == 0) {
                 const auto now = clock::now();
                 const double s = std::chrono::duration<double>(now - rate_mark).count();
@@ -3154,6 +3275,28 @@ int main(int argc, char** argv) {
                 std::fflush(stdout);
                 load_up = loading;
                 sink.loading = loading;
+            }
+            // extreme5: the frame budget's headroom in a race with Extreme traffic (SINGLE EVENT's TRAFFIC, or TRAFFIC IN
+            // WORLD TOUR: RaceOptions::effective_traffic, what the valves are scaled by): the game's work at half rate on the
+            // virtual EE clock (platform.h set_work_scale), so a frame holds twice the PS2's work before it slips a VBlank
+            // (x5 traffic: up to ~7.7 M guest instructions a frame, the PS2's 4.92 M). The race is effective_traffic's (its
+            // stage the current mode, or World Tour's latch: neither in the menus); with it the game loop's state, current
+            // and requested (CB3Game +0x2DA90 / +0x2DA8C, 0x0051BAD0 / 0x0051BACC) both 5 -- they are 5 in the front end too,
+            // and the requested one turns 6 first when a race is left, as its loading screen comes up -- and no loading
+            // screen. Menus, loading and every other race keep the PS2's budget.
+            // B3NATIVE_EXTREME_HEADROOM=0: none (the checks' comparison); a replay: as recorded (extreme_headroom, above).
+            {
+                const bool heavy = extreme_headroom && race_opts && !loading && b3host::load<std::int32_t>(0x0051BAD0u) == 5 &&
+                                   b3host::load<std::int32_t>(0x0051BACCu) == 5 &&
+                                   race_opts->effective_traffic() == 5;
+                if ((heavy ? 2u : 1u) != b3native::platform::work_scale()) {
+                    b3native::platform::set_work_scale(heavy ? 2u : 1u);
+                    ++headroom_changes;
+                    std::printf("native_play: VBlank %llu: frame budget headroom %s\n", static_cast<unsigned long long>(v),
+                                heavy ? "x2 (a race with Extreme traffic)" : "off");
+                    std::fflush(stdout);
+                }
+                headroom_vblanks += heavy;
             }
             const bool fast_wanted = fast_loading_arg >= 0 ? fast_loading_arg != 0 : r.fast_loading && r.fast_loading() != 0;
             if (!fast_setting_known || fast_wanted != fast_setting) {
@@ -3246,12 +3389,14 @@ int main(int argc, char** argv) {
                     b3gv_native::set_unstamped(want);
                     if (r.fast_forward) r.fast_forward(want ? 1 : 0);
                     sink.gate.set_muted(want);
+                    b3native::CustomSoundtrack::set_held(want);   // gh30: the custom song waits while muted
                     if (r.audio_quiet) r.audio_quiet(want ? 1 : 0);
                 }
             } else if (fl.began || fl.ended) {
                 b3gv_native::set_unstamped(fl.fast);   // the load's ticks carry no latch stamp
                 if (r.fast_forward) r.fast_forward(fl.fast ? 1 : 0);   // the display: the newest frame
                 sink.gate.set_muted(fl.fast);          // its sound muted (a 1-VBlank fade each way)
+                b3native::CustomSoundtrack::set_held(fl.fast);   // gh30: the custom song waits while muted
                 // loadaudio: the output's dry run from here to the span's end (the scene wait above included) is this
                 // silence, not the game late (the device's count; the sound is the same)
                 if (r.audio_quiet) r.audio_quiet(fl.fast ? 1 : 0);
@@ -3536,7 +3681,8 @@ int main(int argc, char** argv) {
                     if (w != race_opts_word) {
                         race_opts_word = w;
                         std::printf("native_play: VBlank %llu: race options: %s\n", static_cast<unsigned long long>(v),
-                                    w ? ("the race takes " + race_opts->choice().code() + ": records kept apart").c_str()
+                                    w ? ("the race takes " + race_opts->choice().code() +
+                                         (b3native::extras_count() ? ": counted (EXTRAS COUNT FOR PROGRESS)" : ": records kept apart")).c_str()
                                       : "the game's own race");
                         std::fflush(stdout);   // (the word goes to the renderer below, with the Eliminator's bit)
                     }
@@ -3558,7 +3704,9 @@ int main(int argc, char** argv) {
                         traffic_check_shown = traffic_check->mode();
                         std::printf("native_play: VBlank %llu: traffic_check: %s%s\n", static_cast<unsigned long long>(v),
                                     traffic_check_shown ? "TRAFFIC CHECKING in this race: " : "off",
-                                    traffic_check_shown ? (std::string(b3native::traffic_check_name(traffic_check_shown)) + " (records kept apart)").c_str() : "");
+                                    traffic_check_shown ? (std::string(b3native::traffic_check_name(traffic_check_shown)) +
+                                                           (traffic_check->world_tour() ? " (World Tour: its records and progress count)"
+                                                            : b3native::extras_count() ? " (counted: EXTRAS COUNT FOR PROGRESS)" : " (records kept apart)")).c_str() : "");
                         std::fflush(stdout);
                     }
                 }
@@ -3579,6 +3727,69 @@ int main(int argc, char** argv) {
                 }
             }
             if (road_rage_parts) road_rage_parts->refresh();   // rrparts1: its records latch ends with the stage
+            // extrascount: EXTRAS COUNT FOR PROGRESS for the keep-apart hooks (records_guard.h; a replay: its EXTRAS word's;
+            // B3NATIVE_EXTRAS_COUNT=0/1 in live tests), latched when a race's stage is first seen (the one- or two-player
+            // stage record current, 0x0051BA88) and held to the next one: the race's records update, its "this race
+            // counts" and the records word's bit 63 take one value; a change on the pause menu applies from the next race
+            {
+                static bool ec_stage = false;
+                const std::uint32_t cur = b3host::load<std::uint32_t>(0x0051BA88u) & 0x01FFFFFFu;
+                const bool stage = cur == 0x0051AD00u || cur == 0x0051AEC0u;
+                if (stage && !ec_stage) {
+                    b3native::extras_count_flag() = extra_on(b3settings::kExtraCount, "B3NATIVE_EXTRAS_COUNT");
+                    if (b3native::extras_count()) {
+                        std::printf("native_play: VBlank %llu: EXTRAS COUNT FOR PROGRESS on for this race\n", static_cast<unsigned long long>(v));
+                        std::fflush(stdout);
+                    }
+                }
+                ec_stage = stage;
+            }
+            if (extra_cars) {   // customvanilla (include/b3live/extra_vehicles.h): the race's extra cars by their vehicle data
+                // (the race cars' GtID +0x1960, their CB3VehicleData +0x40, as the capture reads them), published when they
+                // change and only once an extra car raced (a run without one never writes the record)
+                static std::vector<b3live::ExtraVehicle> xv_last;
+                static unsigned xv_serial = 0;
+                std::vector<b3live::ExtraVehicle> xv_now;
+                // (betafe: in the front end -- the race count 0 -- the car on show: the one the HUD capture's last FECAR
+                // event took, SELECT CAR's, the showroom's, YOUR GARAGE's; never the other slots, whose old cars may be
+                // an earlier race's extra cars (Fable's review))
+                const std::uint32_t count = b3host::load<std::uint32_t>(0x00522660u + 0x12AD1Cu);
+                const std::uint32_t ncars = count == 0 ? 1u : std::min<std::uint32_t>(count, b3gv::kMaxRaceCars);
+                for (std::uint32_t i = 0; i < ncars; ++i) {
+                    const std::uint32_t car = (count == 0 ? b3gv::last_fe_car() : b3host::load<std::uint32_t>(b3gv::race_car_slot(i))) & 0x01FFFFFFu;
+                    if (car < 0x00100000u) continue;
+                    const int k = b3native::extra_index(extra_cars->cars(), b3host::load<std::uint64_t>(car + 0x1960u));
+                    // (Fable's review: the address masked to main RAM; the capture compares it masked too)
+                    if (k >= 0) xv_now.push_back({b3host::load<std::uint32_t>(car + 0x40u) & 0x01FFFFFFu, extra_cars->cars()[std::size_t(k)].gtid_name()});
+                }
+                if (xv_now != xv_last) {
+                    xv_last = xv_now;
+                    b3gv_native::set_extra_vehicles(b3live::extra_vehicles_record(xv_now, ++xv_serial));
+                    std::printf("native_play: VBlank %llu: extra cars drawn from their own files: %zu", static_cast<unsigned long long>(v), xv_now.size());
+                    for (const b3live::ExtraVehicle& e : xv_now) std::printf(" %s (vehicle data %08X)", e.name.c_str(), e.data);
+                    std::printf("\n");
+                    std::fflush(stdout);
+                }
+            }
+            {   // wttraffic: TRAFFIC IN WORLD TOUR / its CHECK for the World Tour race on now, latched at its first sight
+                // (the stage by guest loads each VBlank; the event's test -- IsCrashMode, a given car -- once, at its first
+                // sight, and only with a row set: at the game's values no guest call)
+                static bool wt_in = false;
+                const bool now = wt_tour_stage();
+                if (now && !wt_in) {
+                    const unsigned w = g_live.on ? g_live.wt_traffic : wt_traffic_wanted();
+                    g_wt_race_traffic = w != 2u && wt_traffic_race() ? w : 2u;
+                    if (g_wt_race_traffic != 2u) {
+                        static const char* const kT[] = {"Off", "Light", "Normal", "Busy", "Heavy", "Extreme"};
+                        static const char* const kC[] = {"off", "Revenge", "Extreme", "off"};
+                        std::printf("native_play: VBlank %llu: World Tour: this event's traffic %s, traffic check %s (EXTRAS > WORLD TOUR)\n",
+                                    static_cast<unsigned long long>(v), kT[std::min(w & 0xFFu, 5u)], kC[w >> 8 & 3u]);
+                        std::fflush(stdout);
+                    }
+                }
+                if (!now) g_wt_race_traffic = 2u;
+                wt_in = now;
+            }
             if (game_options) {   // gameopts: the race's options (latched at its start), the log and the renderer's word
                 game_options->refresh();
                 if (game_options->counts().fired != game_options_fired) {
@@ -3592,7 +3803,7 @@ int main(int argc, char** argv) {
                     game_options_shown = now;
                     std::printf("native_play: VBlank %llu: game_options: %s%s\n", static_cast<unsigned long long>(v),
                                 b3native::game_options_name(game_options->latched()).c_str(),
-                                game_options->record_bits() ? " (records kept apart)" : "");
+                                !game_options->record_bits() ? "" : b3native::extras_count() ? " (counted: EXTRAS COUNT FOR PROGRESS)" : " (records kept apart)");
                     std::fflush(stdout);
                     b3gv_native::set_game_options(game_options->latched());   // (the mirror; records: the word below)
                 }
@@ -3788,7 +3999,8 @@ int main(int argc, char** argv) {
                     else std::printf("native_play: VBlank %llu: single_eliminator: the profile after the Eliminator: %d bytes changed\n",
                                      static_cast<unsigned long long>(v), single_eliminator->profile_changes());
                     std::printf("native_play: VBlank %llu: single_eliminator: %s\n", static_cast<unsigned long long>(v),
-                                el ? "an ELIMINATOR stage: its records kept apart" : "not an Eliminator stage");
+                                el ? (b3native::extras_count() ? "an ELIMINATOR stage: counted (EXTRAS COUNT FOR PROGRESS)" : "an ELIMINATOR stage: its records kept apart")
+                                   : "not an Eliminator stage");
                     std::fflush(stdout);
                 }
                 if (el) w = b3native::EliminatorRows::record_word(w);
@@ -3799,7 +4011,8 @@ int main(int argc, char** argv) {
                 if (hv != heavy_racing) {
                     heavy_racing = hv;
                     std::printf("native_play: VBlank %llu: heavy_series: %s (car %016llx, mode %d, %d AI cars)\n", static_cast<unsigned long long>(v),
-                                hv ? "a heavyweight race: records kept apart" : "no heavyweight race",
+                                hv ? (b3native::extras_count() ? "a heavyweight race: counted (EXTRAS COUNT FOR PROGRESS)" : "a heavyweight race: records kept apart")
+                                   : "no heavyweight race",
                                 static_cast<unsigned long long>(b3host::load<std::uint64_t>(0x01E900B0u + 0x80u)),
                                 b3host::load<std::int32_t>(0x01E900B8u), b3host::load<std::int32_t>(0x0051ADA4u));
                     std::fflush(stdout);
@@ -3830,11 +4043,15 @@ int main(int argc, char** argv) {
                 if (game_mods) w = b3native::GameMods::record_word(w, game_mods->race_deformation());   // options3: DEFORMATION (bits 32-34)
                 // rrparts1: a Road Rage whose loose parts all came off: bit 25 (records.h, "-loose-parts"; one folder with the others)
                 if (b3native::RoadRageParts::racing()) w = b3native::RoadRageParts::record_word(w);
-                if (traffic_check) w = b3native::traffic_check_record_word(w, traffic_check->mode());   // trafficcheck: bits 26-27
+                if (traffic_check && !traffic_check->world_tour()) w = b3native::traffic_check_record_word(w, traffic_check->mode());
+                // extrascount: bit 63 (records.h: the usual folders) -- not for an extra car's or a traffic vehicle's race, whose
+                // game records stay apart (records_guard.h) and so do its ghosts and best times (their car is not the game's)
+                if (b3native::extras_count() && !xv && !tv) w |= b3native::kRecordsCounted;   // trafficcheck: bits 26-27 (wttraffic: World Tour's count)
                 if (w != records_word) {
                     records_word = w;
                     std::printf("native_play: VBlank %llu: records word %04llX (%s)\n", static_cast<unsigned long long>(v), static_cast<unsigned long long>(w),
-                                w ? b3replay::records::options_folder(w).c_str() : "the game's own race");
+                                w & b3native::kRecordsCounted ? "counted as the game's own: EXTRAS COUNT FOR PROGRESS"
+                                : w ? b3replay::records::options_folder(w).c_str() : "the game's own race");
                     std::fflush(stdout);
                     b3gv_native::set_race_options(w);
                 }
@@ -4234,7 +4451,7 @@ int main(int argc, char** argv) {
                               traffic_check->counts().player_traffic_crashes || traffic_check->counts().player_wreck_crashes)) {
             const auto& tc = traffic_check->counts();   // trafficcheck
             std::printf("native_play: traffic_check: %llu checks (%llu of them wrecks, %llu shunts), %llu wrecks of checked cars' chains, %llu trick shots, %llu skill shots, %llu extreme shots, %llu takedowns "
-                        "credited, %llu own-wreck touches spared; %llu chains, %llu signs; %llu wrecks cleared, %llu hits not "
+                        "credited, %llu own-wreck touches spared; %llu chains, %llu signs; %llu wrecks cleared, %llu no crash's cleared, %llu hits not "
                         "checked (wreck slots full); records calls emptied %llu, profile counts refused %llu; player crashes on "
                         "traffic %llu, on wrecks %llu\n",
                         static_cast<unsigned long long>(tc.checks), static_cast<unsigned long long>(tc.wreck_checks),
@@ -4243,7 +4460,8 @@ int main(int argc, char** argv) {
                         static_cast<unsigned long long>(tc.skill_shots), static_cast<unsigned long long>(tc.extreme_shots),
                         static_cast<unsigned long long>(tc.takedowns), static_cast<unsigned long long>(tc.own_touches),
                         static_cast<unsigned long long>(tc.chains), static_cast<unsigned long long>(tc.signs),
-                        static_cast<unsigned long long>(tc.wrecks_cleared), static_cast<unsigned long long>(tc.not_checked_pool),
+                        static_cast<unsigned long long>(tc.wrecks_cleared), static_cast<unsigned long long>(tc.orphans_cleared),
+                        static_cast<unsigned long long>(tc.not_checked_pool),
                         static_cast<unsigned long long>(tc.records_skipped), static_cast<unsigned long long>(tc.profile_skipped),
                         static_cast<unsigned long long>(tc.player_traffic_crashes), static_cast<unsigned long long>(tc.player_wreck_crashes));
         }
@@ -4312,6 +4530,9 @@ int main(int argc, char** argv) {
             std::printf("native_play: rumble: %llu actuator requests acknowledged, %llu found the channel busy\n",
                         static_cast<unsigned long long>(acked), static_cast<unsigned long long>(busy));
         }
+        if (headroom_changes)   // extreme5
+            std::printf("native_play: frame budget headroom (Extreme traffic): %llu changes, %llu VBlanks at x2\n",
+                        static_cast<unsigned long long>(headroom_changes), static_cast<unsigned long long>(headroom_vblanks));
         // fastload1: the loading screens of the run (tools/native/fast_load.h)
         std::printf("native_play: loading screens: %llu ended, %llu VBlanks (%.2f s at %.2f Hz) in %.2f s wall; fast loading %s: "
                     "%llu spans, %llu VBlanks unpaced, %llu frames of their sound muted; the loading screens' sound: %llu of %llu frames "

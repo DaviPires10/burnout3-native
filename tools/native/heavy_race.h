@@ -167,7 +167,7 @@ inline void HeavyRace::carousel_prepare(const b3host::CallArgs& a, b3host::CallR
 inline void HeavyRace::records(const b3host::CallArgs& a, b3host::CallResult& r) {
     using namespace heavy_race_detail;
     HeavyRace* p = instance();
-    if (!racing()) {
+    if (!racing() || extras_count()) {   // (extrascount: counted)
         p->records_(a, r);
         return;
     }
@@ -188,7 +188,7 @@ inline void HeavyRace::records(const b3host::CallArgs& a, b3host::CallResult& r)
 inline void HeavyRace::profile_counts(const b3host::CallArgs& a, b3host::CallResult& r) {
     HeavyRace* p = instance();
     p->profile_counts_(a, r);
-    if ((r.v0.w[0] & 0xFFu) == 0 || !racing()) return;
+    if ((r.v0.w[0] & 0xFFu) == 0 || !racing() || extras_count()) return;   // (extrascount: counted)
     if (p->counts_.profile_skipped++ == 0) {
         std::printf("heavy_series: a heavyweight race: the profile's totals and unlocks left as they were\n");
         std::fflush(stdout);

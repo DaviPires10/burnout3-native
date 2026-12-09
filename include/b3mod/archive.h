@@ -17,6 +17,7 @@
 //   - two entries whose names differ only in case (they would be one file on Windows and macOS);
 //   - no mod.ini at the top (or in the one top folder), or one with errors (parse_manifest); without a mod.ini, a pack
 //     of the game's own folders is installed as a file-replacement mod only with InstallOptions::files_mod_name;
+//   - a manifest InstallOptions::accept turns down (its reason);
 //   - a mod with the same id already installed, unless InstallOptions::replace (then its folder is replaced, whatever
 //     its name); a folder named <id> that holds something else.
 //
@@ -26,12 +27,15 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
 namespace b3mod {
 
 namespace fs = std::filesystem;
+
+struct Manifest;   // mods.h
 
 // One entry of a zip's central directory
 struct ZipEntry {
@@ -78,6 +82,9 @@ struct InstallOptions {
     // under data/ and a mod.ini written for it (api 1, [files] root = data: no code, no script). Empty: refused with
     // InstallResult::files_pack set, so the caller can ask first.
     std::string files_mod_name;
+    // getmods: the archive's manifest checked before anything is written: "" goes on, anything else refuses the
+    // archive with that reason (the launcher's GET MODS: the id, version and kind the port's mod list names)
+    std::function<std::string(const Manifest&)> accept;
 };
 struct InstallResult {
     bool ok = false;

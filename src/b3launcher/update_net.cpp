@@ -34,6 +34,14 @@ std::wstring wide(const std::string& s) {
     return w;
 }
 
+std::string narrow(const wchar_t* w, std::size_t n) {
+    if (n == 0) return {};
+    const int k = WideCharToMultiByte(CP_UTF8, 0, w, int(n), nullptr, 0, nullptr, nullptr);
+    std::string s(std::size_t(k > 0 ? k : 0), '\0');
+    if (k > 0) WideCharToMultiByte(CP_UTF8, 0, w, int(n), s.data(), k, nullptr, nullptr);
+    return s;
+}
+
 std::string win_error(DWORD e) {
     switch (e) {
     case ERROR_WINHTTP_TIMEOUT: return "timed out";
@@ -55,7 +63,7 @@ struct Handle {
 }  // namespace
 
 Response https_get(const std::string& url, const std::string& user_agent, int timeout_ms, std::size_t max_bytes, bool download,
-                   const std::atomic<bool>* cancel) {
+                   const std::atomic<bool>* cancel, bool follow) {
     Response r;
     const auto cancelled = [&]() {
         if (!cancel || !cancel->load()) return false;
@@ -67,11 +75,16 @@ Response https_get(const std::string& url, const std::string& user_agent, int ti
     const std::wstring wurl = wide(url);
     URL_COMPONENTS uc{};
     uc.dwStructSize = sizeof uc;
-    wchar_t host[256] = {}, path[2048] = {};
-    uc.lpszHostName = host;
-    uc.dwHostNameLength = DWORD(std::size(host));
-    uc.lpszUrlPath = path;
-    uc.dwUrlPathLength = DWORD(std::size(path));
+    // getmods (review): each part's buffer as long as the whole address (a release file server's signed address is long),
+    // and the query ("?X-Amz-...") asked for on its own and sent after the path
+    const std::size_t room = wurl.size() + 1;
+    std::wstring host(room, L'\0'), path(room, L'\0'), extra(room, L'\0');
+    uc.lpszHostName = host.data();
+    uc.dwHostNameLength = DWORD(room);
+    uc.lpszUrlPath = path.data();
+    uc.dwUrlPathLength = DWORD(room);
+    uc.lpszExtraInfo = extra.data();
+    uc.dwExtraInfoLength = DWORD(room);
     if (!WinHttpCrackUrl(wurl.c_str(), DWORD(wurl.size()), 0, &uc) || uc.nScheme != INTERNET_SCHEME_HTTPS) {
         r.error = "not an https address";
         return r;
@@ -104,12 +117,19 @@ Response https_get(const std::string& url, const std::string& user_agent, int ti
         r.error = win_error(GetLastError());
         return r;
     }
-    const std::wstring wpath(uc.lpszUrlPath, uc.dwUrlPathLength);
+    const std::wstring wpath = std::wstring(uc.lpszUrlPath, uc.dwUrlPathLength) + std::wstring(uc.lpszExtraInfo, uc.dwExtraInfoLength);
     Handle q;   // WINHTTP_FLAG_SECURE: TLS, the certificate checked against the system's store (the default)
     q.h = WinHttpOpenRequest(c.h, L"GET", wpath.empty() ? L"/" : wpath.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
     if (!q.h) {
         r.error = win_error(GetLastError());
         return r;
+    }
+    if (!follow) {   // getmods: a redirect comes back as it is (its Location read below)
+        DWORD never = 0;   // WINHTTP_OPTION_REDIRECT_POLICY_NEVER
+        if (!WinHttpSetOption(q.h, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof never)) {
+            r.error = win_error(GetLastError());
+            return r;
+        }
     }
     const wchar_t* headers = download ? L"Accept: application/octet-stream\r\n"
                                       : L"Accept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n";
@@ -121,6 +141,12 @@ Response https_get(const std::string& url, const std::string& user_agent, int ti
     if (!WinHttpQueryHeaders(q.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &len, WINHTTP_NO_HEADER_INDEX)) {
         r.error = win_error(GetLastError());
         return r;
+    }
+    if (!follow && status >= 300 && status < 400) {
+        wchar_t loc[4096] = {};
+        DWORD loc_len = sizeof loc;
+        if (WinHttpQueryHeaders(q.h, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, loc, &loc_len, WINHTTP_NO_HEADER_INDEX))
+            r.location = narrow(loc, loc_len / sizeof(wchar_t));
     }
     while (true) {
         if (cancelled()) return r;
@@ -164,7 +190,7 @@ constexpr int kOptWriteData = 10001, kOptUrl = 10002, kOptErrorBuffer = 10010, k
               kOptWriteFunction = 20011, kOptFollowLocation = 52, kOptSslVerifyPeer = 64, kOptMaxRedirs = 68,
               kOptSslVerifyHost = 81, kOptNoSignal = 99, kOptTimeoutMs = 155, kOptConnectTimeoutMs = 156, kOptProtocols = 181,
               kOptRedirProtocols = 182, kOptNoProgress = 43, kOptXferInfoData = 10057, kOptXferInfoFunction = 20219;
-constexpr int kInfoResponseCode = 0x200000 + 2;
+constexpr int kInfoResponseCode = 0x200000 + 2, kInfoRedirectUrl = 0x100000 + 31;
 constexpr long kProtoHttps = 1L << 1;
 constexpr int kAborted = 42;
 constexpr int kOk = 0, kResolve = 6, kConnect = 7, kWriteError = 23, kTimedOut = 28, kSslConnect = 35, kPeerFailed = 60, kCaCert = 77;
@@ -251,7 +277,7 @@ std::size_t on_data(char* p, std::size_t size, std::size_t n, void* user) {
 }  // namespace
 
 Response https_get(const std::string& url, const std::string& user_agent, int timeout_ms, std::size_t max_bytes, bool download,
-                   const std::atomic<bool>* cancel) {
+                   const std::atomic<bool>* cancel, bool follow) {
     Response r;
     if (url.compare(0, 8, "https://") != 0) {
         r.error = "not an https address";
@@ -289,7 +315,7 @@ Response https_get(const std::string& url, const std::string& user_agent, int ti
         c.easy_setopt(h, kOptXferInfoData, static_cast<void*>(&sink));
         c.easy_setopt(h, kOptNoProgress, 0L);
     }
-    c.easy_setopt(h, kOptFollowLocation, 1L);
+    c.easy_setopt(h, kOptFollowLocation, follow ? 1L : 0L);   // getmods: not followed: the caller checks the target first
     c.easy_setopt(h, kOptMaxRedirs, 5L);
     c.easy_setopt(h, kOptProtocols, kProtoHttps);        // https only, for the request and every redirect
     c.easy_setopt(h, kOptRedirProtocols, kProtoHttps);
@@ -298,6 +324,10 @@ Response https_get(const std::string& url, const std::string& user_agent, int ti
     const int rc = c.easy_perform(h);
     long status = 0;
     c.easy_getinfo(h, kInfoResponseCode, &status);
+    if (!follow && rc == kOk && status >= 300 && status < 400) {
+        const char* loc = nullptr;
+        if (c.easy_getinfo(h, kInfoRedirectUrl, &loc) == kOk && loc) r.location = loc;
+    }
     c.easy_cleanup(h);
     if (headers) c.slist_free_all(headers);
     if (rc != kOk) {

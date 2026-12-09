@@ -10,6 +10,7 @@
 // (subcode) bytes per track, as its CD track metadata ("CHT2" / "CHTR": TRACK, TYPE, FRAMES, PREGAP, PGTYPE) lays them
 // out: each track's frames padded to a multiple of 4, its pregap stored first when PGTYPE starts with 'V'. The volume
 // is on the first data track.
+#include "b3port/spawn.h"   // spawnsafe
 #include "b3asset/discfs.h"
 #include "b3port/fileio.h"   // fsrobust: image names as UTF-8
 
@@ -330,7 +331,13 @@ struct ChdCache {
         if (!queued) return;
         if (workers < workers_max) {   // started on the first read-ahead, each with its own handle
             ++workers;
-            std::thread([self]() { self->work(); }).detach();
+            try {   // spawnsafe: refused, no read-ahead this time (a reader decodes a queued hunk itself); retried later
+                if (b3port::spawn_refused()) throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+                std::thread([self]() { self->work(); }).detach();
+            } catch (const std::system_error&) {
+                b3port::spawn_note("the CHD image's read-ahead");
+                --workers;
+            }
         }
         cv.notify_all();
     }
@@ -949,6 +956,52 @@ fs::path resolve_ci(const fs::path& dir, const std::string& relative) {
 }
 
 namespace {
+// perf15 (issue #15): a host folder's entries, read once and again only when the folder's modification time changes
+// (an entry added, removed or renamed). Each disc file the game opens looked its path up component by component, and
+// listed every folder on the way again: on a disc folder (not an image) the opens of a race start (the cars' sound banks,
+// the traffic's data) cost 30-80 ms of the game thread in directory reads. The names it gives are the same.
+struct ListEntry {
+    std::string name;                                        // the name as a string
+    fs::path path;
+    bool file = false;                                       // a regular file (the listing's own type: no stat)
+};
+struct Listing {
+    fs::file_time_type mtime{};
+    std::vector<ListEntry> entries;
+    bool ok = false;                                          // the listing ended without an error
+};
+std::mutex g_list_m;
+std::unordered_map<std::string, std::shared_ptr<const Listing>> g_lists;
+std::atomic<bool> g_static_folders{false};
+
+std::shared_ptr<const Listing> host_listing(const fs::path& dir) {
+    const std::string key = normal(dir);
+    if (g_static_folders.load(std::memory_order_relaxed)) {   // (the folders do not change in this run: no check)
+        std::lock_guard<std::mutex> l(g_list_m);
+        if (const auto it = g_lists.find(key); it != g_lists.end()) return it->second;
+    }
+    std::error_code ec;
+    const fs::file_time_type mt = fs::last_write_time(dir, ec);
+    if (!ec) {
+        std::lock_guard<std::mutex> l(g_list_m);
+        const auto it = g_lists.find(key);
+        if (it != g_lists.end() && it->second->mtime == mt) return it->second;
+    }
+    auto out = std::make_shared<Listing>();
+    out->mtime = mt;
+    std::error_code lec;
+    for (fs::directory_iterator it(dir, lec), end; !lec && it != end; it.increment(lec)) {
+        std::error_code e2;
+        out->entries.push_back({it->path().filename().string(), it->path(), it->is_regular_file(e2)});
+    }
+    out->ok = !lec;
+    if (!ec && out->ok) {   // (a folder whose time cannot be read, or whose listing failed, is not kept)
+        std::lock_guard<std::mutex> l(g_list_m);
+        g_lists[key] = out;
+    }
+    return out;
+}
+
 fs::path resolve_disc(const fs::path& dir, const std::vector<std::string>& comps) {
     const Loc l = locate(dir, true);
     if (l.kind == Loc::kNone) return {};
@@ -968,19 +1021,20 @@ fs::path resolve_disc(const fs::path& dir, const std::vector<std::string>& comps
             }
             return cur;
         }
-        // a host folder: its own listing (as the platform always matched the extracted disc)
-        std::error_code ec;
+        // a host folder: its own listing (as the platform always matched the extracted disc; perf15: kept)
         fs::path match;
-        bool found = false;
-        for (fs::directory_iterator it(cur, ec), end; !ec && it != end; it.increment(ec)) {
-            if (!ieq(it->path().filename().string(), comp)) continue;
+        bool found = false, match_file = false;
+        const std::shared_ptr<const Listing> listing = host_listing(cur);
+        for (const ListEntry& e : listing->entries) {
+            if (!ieq(e.name, comp)) continue;
             if (found) return {};   // ambiguous
-            match = it->path();
+            match = e.path;
+            match_file = e.file;
             found = true;
         }
-        if (ec || !found) return {};
+        if (!listing->ok || !found) return {};
         cur = match;
-        if (c + 1 < comps.size() && fs::is_regular_file(cur, ec)) {   // an image inside the folder
+        if (c + 1 < comps.size() && match_file) {   // an image inside the folder (perf15: the listing's type, no stat)
             img = mount(cur);
             if (!img) return {};
             node = 0;
@@ -989,6 +1043,8 @@ fs::path resolve_disc(const fs::path& dir, const std::vector<std::string>& comps
     return cur;
 }
 }  // namespace
+
+void set_static_folders(bool on) { g_static_folders.store(on, std::memory_order_relaxed); }
 
 void set_overlay(const fs::path& root, const std::vector<std::pair<std::string, fs::path>>& files) {
     static std::mutex m;

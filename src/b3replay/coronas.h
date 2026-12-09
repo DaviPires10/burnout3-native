@@ -38,7 +38,10 @@ struct CoronaArrays {
 // optional): per vehicle, the fade its car is drawn with (view.h traffic_fade); a traffic / crashed vehicle's lights
 // are scaled by it, so they come and go with the car.
 void build_coronas(const CoronaInputs& in, const std::vector<Vehicle>& vehicles, const float cam_point[3], const float cam_pos[3],
-                   CoronaArrays& out, const std::vector<float>* fades = nullptr, const std::int64_t* flame = nullptr);
+                   CoronaArrays& out, const std::vector<float>* fades = nullptr, const std::int64_t* flame = nullptr,
+                   const float (*head)[2] = nullptr);
+// (gh37: `head`, optional, two entries: player 1's and player 2's headlight glows' brightness, {the lamp at object x < 0,
+// the other}, 0..1; null: as the game's)
 // (paint2: `flame`, optional, two entries: player 1's and player 2's boost glow colour, 0xRRGGBB, or -1 the game's; the
 // glow keeps the game's brightness in that colour)
 

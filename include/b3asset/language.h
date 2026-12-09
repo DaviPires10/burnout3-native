@@ -2,9 +2,12 @@
 //
 // The US disc holds its text in DATA/GLOBALUS.BIN and DATA/HEADUS.BIN. A European disc holds one such pair per
 // language, DATA/GLOBAL<code>.BIN and DATA/HEAD<code>.BIN, in the same string-table format with the same ids (0..4005
-// on the US disc; the European tables add id 4006 at the end, which the US game never asks for). So a language is
-// two files taken from the player's own disc and given to the game in place of the US pair: no game data ships with
-// the port, and nothing is copied or written.
+// on the US disc; the European tables have 4007). So a language is two files taken from the player's own disc and given
+// to the game in place of the US pair: no game data ships with the port. i25lang (1.5.0, issue #25): the European
+// GLOBAL tables are not in the US ids from 2871 on -- they have one string more there ("DISCONNECT", an online
+// message), every later one a place further (the US game's 2871 is their 2872): a language's later text showed the
+// string before it (Crash Nav's B "STEER INTO RIVALS ...", an event's line "Incompatible game ..."). gamelang: the
+// table given to the game is the disc's with its offsets in the US ids' order (us_order), cached in the user's folder.
 //
 // Codes seen on the discs: FR GE IT (Europe, SLES-52585), EN SP DU SW (Europe and Australia, SLES-52584), JA (Japan,
 // and Korea's table). JA is listed but not offered: the US game's fonts have no CJK glyphs.
@@ -51,6 +54,37 @@ inline std::string name_of(const std::string& code) {
 
 // Whether the US game can show a language's text (its fonts cover the European tables' letters, not CJK).
 inline bool supported(const std::string& code) { return code != "JA"; }
+
+// i25lang: a European GLOBAL table (DATA/GLOBAL<code>.BIN) in the US game's ids. The table: u32 count at +0x08, the u32
+// offsets of the UTF-16 strings from +0x0C's position. Every European table seen (FR GE IT SP DU SW and the UK English,
+// SLES-52584 / 52585) has the US table's 4006 strings and one more, kPalInserted ("DISCONNECT"), before the US game's
+// 2871: the US id k is their k below it, k + 1 from it. `out`: the same file with its count the US one and its offsets
+// in the US order (the strings where they are). False (out untouched): another layout -- a table of the US count is
+// already in the US ids (out = it), any other is left as it is
+constexpr std::uint32_t kUsGlobalCount = 4006, kPalInserted = 2871;
+inline bool us_order(const std::vector<std::uint8_t>& pal, std::uint32_t us_count, std::vector<std::uint8_t>& out) {
+    auto u32 = [&](std::size_t o) {
+        return std::uint32_t(pal[o]) | std::uint32_t(pal[o + 1]) << 8 | std::uint32_t(pal[o + 2]) << 16 | std::uint32_t(pal[o + 3]) << 24;
+    };
+    if (pal.size() < 0x10) return false;
+    const std::uint32_t n = u32(8), table = u32(12);
+    if (table < 0x10 || std::uint64_t(table) + 4ull * n > pal.size()) return false;
+    if (n == us_count) { out = pal; return true; }
+    if (us_count != kUsGlobalCount || n != us_count + 1) return false;
+    {   // (the inserted string is the untranslated "DISCONNECT" in every one: else another layout, left as it is)
+        const std::size_t at = u32(table + 4 * std::size_t(kPalInserted));
+        static const char kWord[] = "DISCONNECT";
+        if (at + 2 * sizeof kWord > pal.size()) return false;
+        for (std::size_t i = 0; i < sizeof kWord; ++i)   // (its UTF-16 and the terminator)
+            if (pal[at + 2 * i] != std::uint8_t(kWord[i]) || pal[at + 2 * i + 1] != 0) return false;
+    }
+    out = pal;
+    auto put = [&](std::size_t o, std::uint32_t v) { for (int k = 0; k < 4; ++k) out[o + std::size_t(k)] = std::uint8_t(v >> (8 * k)); };
+    put(8, us_count);
+    for (std::uint32_t k = 0; k < us_count; ++k) put(table + 4 * std::size_t(k), u32(table + 4 * std::size_t(k < kPalInserted ? k : k + 1)));
+    put(table + 4 * std::size_t(us_count), 0);   // (the table's last slot, past the count: unused)
+    return true;
+}
 
 // A two-letter code, upper-cased; empty when `s` is not one.
 inline std::string normalise(const std::string& s) {

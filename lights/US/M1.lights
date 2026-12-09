@@ -1,0 +1,74 @@
+# b3lights 1
+# US/M1.lights: night lights made with the night lights editor (b3view --lights)
+generated off
+texture GL_SHOPTOP1b = windows rects=0.2176,0.3297,0.8088,0.7060
+texture GL_SHOPTOP2b = windows rects=0.1555,0.2987,0.8615,0.6796
+texture GL_housewalton = windows
+texture GL_SHOPTOP4 = windows seed=1
+texture GL_SHOPTOP4b = windows seed=1 rects=0.3200,0.4275,0.6940,0.7688
+texture GL_cabinwind = windows tint=neutral
+texture WF_office1 = windows tint=neutral
+texture CST_hotelnaut = windows
+texture WF_build3 = windows tint=neutral
+texture HotelM1 = windows
+texture WF_apartment1 = windows rects=0.1356,0.3869,0.3332,0.5115;0.6867,0.3869,0.8814,0.5130;0.1346,0.6396,0.3322,0.7658;0.6887,0.6411,0.8814,0.7658
+texture WF_hotel4a = windows tint=neutral rects=0.1385,0.1202,0.8833,0.2894;0.1090,0.4267,0.3774,0.5392;0.6319,0.4306,0.8972,0.5392;0.1152,0.6881,0.9003,0.9093
+texture WF_hotel1b = windows rects=0.1098,0.0892,0.2564,0.3010;0.2915,0.0938,0.4395,0.3018;0.7355,0.0915,0.8835,0.2994;0.5566,0.0923,0.7004,0.2994;0.1136,0.4104,0.2558,0.6222;0.2905,0.4088,0.4389,0.6230;0.5543,0.4104,0.7021,0.6222;0.7320,0.4096,0.8829,0.6191;0.1074,0.7378,0.2579,0.9543;0.2890,0.7362,0.4387,0.9550;0.5559,0.7362,0.7025,0.9558;0.7304,0.7355,0.8825,0.9566
+texture WF_gaslamp2b = windows rects=0.0873,0.0838,0.4348,0.4081;0.5683,0.0853,0.9283,0.4026;0.5636,0.6261,0.9205,0.9442;0.0873,0.6245,0.4410,0.9418
+texture WF_hotel1 = windows rects=0.1121,0.2319,0.2564,0.3227;0.2897,0.2296,0.4387,0.3235;0.1152,0.3856,0.2572,0.4849;0.2928,0.3848,0.4449,0.4880;0.5597,0.3863,0.7040,0.4919;0.7359,0.3879,0.8871,0.4880;0.7304,0.2319,0.8809,0.3250;0.5535,0.2343,0.7040,0.3250;0.7467,0.7254,0.9360,0.8937;0.0741,0.7502,0.4372,0.9969 signs=none
+texture WF_hotel4b = windows rects=0.0547,0.1101,0.4232,0.4360;0.5605,0.1117,0.6940,0.3685;0.8204,0.1109,0.9539,0.3576;0.5644,0.6315,0.6901,0.8860;0.8173,0.6276,0.9531,0.8844;0.0601,0.6261,0.4247,0.9512
+texture WF_gaslamp2 = windows
+texture WF_gaslamp4 = windows tint=neutral
+texture WF_gaslampOLD1 = windows rects=0.1307,0.2405,0.2572,0.4205;0.4379,0.2343,0.5667,0.3949;0.7506,0.2350,0.8825,0.4205;0.1346,0.6137,0.2572,0.8340;0.4364,0.6129,0.5636,0.8387;0.7537,0.6152,0.8771,0.8394
+texture WF_gaslamp1 = windows
+texture WF_gaslamp3 = windows
+texture WF_ApartM1 = windows tint=neutral
+texture WF_Glamp1b = windows
+texture WF_build1 = windows tint=neutral
+texture Chgo_City_Bck_03 = windows tint=neutral
+remove lamp @5734.46,166.87,2495.07
+texture GL_streetlight2 = reflect heads=0.4023,0.6404,0.9992,0.7168
+texture Chgo_TunLght = default
+change lamp @5557.90,155.19,2375.13 dir=0.2874,-0.4974,-0.8185
+remove lamp @3589.55,164.74,1378.62
+remove lamp @3584.02,164.74,1377.87
+texture WF_illumnated1 = default signs=0.0229,0.7763,0.9862,0.9755 heads=0.0275,0.0084,0.4740,0.1016
+texture ATB_Signs_Elec = default signs=0.0000,0.0000,1.0000,1.0000
+remove lamp @2311.12,185.39,1557.05
+texture CTY_Post = default heads=0.0061,0.8962,0.2695,0.9801
+remove flood @2025.63,162.13,1511.45
+remove flood @2031.85,162.13,1514.72
+remove flood @2038.07,162.13,1517.99
+remove flood @2029.93,162.13,1517.09
+remove flood @2044.30,162.13,1521.26
+remove flood @2050.52,162.13,1524.53
+remove flood @2048.66,162.13,1528.07
+remove flood @2042.44,162.13,1524.80
+remove flood @2036.21,162.13,1521.53
+remove flood @2029.99,162.13,1518.26
+remove flood @2033.63,162.13,1515.55
+remove flood @2023.77,162.13,1514.99
+remove flood @2019.40,162.13,1508.18
+remove lamp @987.35,125.67,960.80
+remove lamp @991.65,126.12,968.88
+texture WF_OrnateLamp1 = none
+remove lamp @816.26,129.01,1635.09
+texture WF_LAMP_Post = reflect heads=0.0046,0.8923,0.2664,0.9694
+texture WF_Cparklight2 = default heads=0.2176,0.2397,0.8099,0.3367;0.2183,0.7427,0.8229,0.8664
+texture Chgo_BigAdverts = default signs=0.0000,0.0000,1.0000,0.6199
+cells GL_SHOPTOP1b block=206,6,83 face=E at=0,-1 size=1,1 bits=02
+cells GL_SHOPTOP2b block=205,6,82 face=E at=64,0 size=1,1 bits=02
+texture GL_petrol1 = windows tint=warm
+texture GL_garagedoor = windows tint=neutral
+texture GL_road_signs = reflect
+cells GL_cabinwind block=162,6,50 face=E at=1,0 size=1,1 bits=01
+cells GL_cabinwind block=163,6,49 face=E at=1,0 size=1,1 bits=02
+cells GL_cabinwind block=163,6,49 face=W at=0,0 size=1,1 bits=02
+texture WF_conv1 = windows rects=0.0549,0.0272,0.4839,0.1051;0.5273,0.0272,1.0000,0.1043;0.0545,0.1212,0.4835,0.1991;0.0573,0.2216,0.4863,0.2996;0.0569,0.3180,0.4823,0.3871;0.0549,0.4024,0.4855,0.4851;0.5249,0.1236,1.0000,0.2007;0.5241,0.4048,1.0000,0.4859;0.5241,0.3188,1.0000,0.3847;0.5209,0.2240,0.9997,0.2996
+texture Arrows = windows tint=mixed signs=0.0000,0.0000,1.0000,1.0000
+texture WF_BD_gaslamp = windows tint=neutral
+texture WF_Glamp1 = windows rects=0.0000,0.2265,0.4333,0.4220;0.5466,0.2281,1.0000,0.4228;0.0000,0.7277,0.4410,0.9923;0.5497,0.7277,0.9981,0.9930
+texture WF_ParkFence = windows tint=warm
+texture WF_Roadworks1 = reflect
+# -- kept as written (comments, and lines this version did not take in) --
+# the windows textures' panes found from their pictures (b3view --auto-windows): review in the editor's TEXTURE view

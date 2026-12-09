@@ -252,7 +252,8 @@ const PadBindings& pad_default(const PlayerControls& p, PadStyle family);
 bool right_stick_bound(const PadBindings& b, KeyCtx ctx, const PortControls* port = nullptr);
 // A gamepad's report with these bindings in the context `now` (Menu / Drive: the bindings of that context and of both;
 // Any: all of them). With the 1.x defaults (the Custom layout's, every binding of both contexts): gamepad_sample(g, t),
-// byte for byte, in either context.
+// byte for byte, in either context at the default zone; with another STICK DEAD ZONE in the Drive context (deadzone:
+// the zone is driving's -- the steering and the pedals -- and the menus keep kFixedStickZone).
 std::array<std::uint8_t, 32> gamepad_sample(const GamepadState& g, const PadBindings& b, const GamepadTuning& t = {},
                                             KeyCtx now = KeyCtx::Drive);
 // The player's pad of this family (pad_bindings)

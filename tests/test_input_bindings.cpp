@@ -1332,4 +1332,29 @@ TEST(right_stick_bound_by_layout) {
     CHECK(right_stick_bound(x, KeyCtx::Drive, &port));
 }
 
+// deadzone (Fable): STICK DEAD ZONE acts on driving only -- a stick a little off centre at 0 % steers while driving, but
+// in the menus, and on the inputs that are not driving (the left stick's vertical, the right stick's horizontal), the
+// fixed 24 % holds it at rest: nothing scrolls a menu or turns a camera by itself
+TEST(dead_zone_driving_only) {
+    GamepadTuning zero;
+    zero.stick_dead_zone = 0.0f;
+    for (const PlayerControls& p : {classic_player(0), PlayerControls{}}) {
+        GamepadState g;
+        g.left_x = 3277;  g.left_y = 3277;   // 0.1 off centre on both axes of both sticks
+        g.right_x = 3277; g.right_y = 3277;
+        const auto drive = gamepad_sample(g, p, zero, KeyCtx::Drive);
+        const auto menu = gamepad_sample(g, p, zero, KeyCtx::Menu);
+        CHECK(drive[4] > 0x80);                                                   // steering: the setting's zone
+        CHECK(menu[4] == 0x80 && menu[5] == 0x7F && menu[2] == 0x80 && menu[3] == 0x7F);   // menus: at rest
+        CHECK(drive[5] == 0x7F && drive[2] == 0x80);                              // not driving: at rest while driving too
+        CHECK(gamepad_sample(g, p, GamepadTuning{}, KeyCtx::Drive)[4] == 0x80);   // (24 %: the offset ignored, as before)
+        g.left_x = 0;
+        g.right_y = -3277;                                                        // the right stick up: the analog throttle
+        const auto thr = gamepad_sample(g, p, zero, KeyCtx::Drive);
+        const auto thr_menu = gamepad_sample(g, p, zero, KeyCtx::Menu);
+        CHECK(thr_menu[3] == 0x7F);
+        (void)thr;
+    }
+}
+
 TEST_MAIN("test_input_bindings: control remapping (src/native/input_bindings.h)")

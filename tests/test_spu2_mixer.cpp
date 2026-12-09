@@ -580,6 +580,121 @@ TEST(irq_ring_fetch_transfer) {
     CHECK(w.run(100, &c) == 10 && c == 1);
 }
 
+// spu2opt: everything the mixer gives out, hashed (FNV-1a 64), for a fixed busy workload: 40 voices of random ADPCM with
+// random pitches, envelopes, volume sweeps, loops, a PMON pair, a noise voice, key-ons and key-offs spread over 4 s, both
+// cores' reverb (with libsd's presets: their coefficients; without them its address walk alone), an IRQA moved around
+// the voice data; read back every 997 samples: NAX, ENVX, VOLX of every voice, ENDX, and the IRQ samples. The
+// in-place optimisations rearrange integer arithmetic only: the fingerprint must not move.
+std::uint64_t mixer_fingerprint() {
+    std::uint64_t h = 1469598103934665603ull;
+    auto mix = [&](std::uint64_t v) { for (int k = 0; k < 8; ++k) { h ^= (v >> (8 * k)) & 0xFF; h *= 1099511628211ull; } };
+    std::uint32_t r = 12345;
+    auto rnd = [&]() { r = r * 1664525u + 1013904223u; return r >> 8; };
+    Spu2MixerImpl m(1u << 20);
+    graph(m);
+    // 64 KB of random ADPCM from 0x10000: blocks with random shift / filter, loop flags now and then
+    std::vector<uint8_t> data(0x10000);
+    for (std::size_t b = 0; b < data.size(); b += 16) {
+        // (each rnd() in its own statement: the order of two calls in one expression, or of a call's arguments, is
+        // unspecified -- gcc and clang differ, and the workload with it; this order is gcc's, the recorded one)
+        const uint32_t lo = rnd() % 12;
+        data[b] = static_cast<uint8_t>(lo | (rnd() % 5) << 4);
+        const uint32_t f = rnd() % 16;
+        data[b + 1] = static_cast<uint8_t>(f == 0 ? 3 : f == 1 ? 1 : f == 2 ? 4 : 0);   // loop+repeat, end, loop start
+        for (int k = 2; k < 16; ++k) data[b + k] = static_cast<uint8_t>(rnd());
+    }
+    m.voice_trans(0, 1, 0x10000, data.data(), static_cast<uint32_t>(data.size()));
+    // both cores' reverb
+    for (int c = 0; c < 2; ++c) {
+        m.set_addr(0, static_cast<uint16_t>(sd::A_EEA | c), c ? 0x1FFFFF : 0x0FFFFF);
+        b3audio::Spu2EffectAttr a;
+        a.core = c;
+        a.mode = c ? 5 : 2;
+        a.depth_l = 0x3000;
+        a.depth_r = 0x2800;
+        m.set_effect_attr(0, c, a);
+        m.set_core_attr(0, static_cast<uint16_t>(sd::C_EFFECT_ENABLE | c), 1);
+        m.set_param(0, static_cast<uint16_t>(sd::P_EVOLL | c), 0x3000);
+        m.set_param(0, static_cast<uint16_t>(sd::P_EVOLR | c), 0x2800);
+    }
+    m.set_switch(0, sd::S_PMON | 0, 1u << 5);   // voice 5 pitch-modulated by voice 4
+    m.set_switch(0, sd::S_NON | 1, 1u << 7);    // core 1 voice 7 noise
+    m.set_core_attr(0, sd::C_NOISE_CLK | 1, 0x15);
+    const uint64_t kEnd = 4 * 48000;
+    uint64_t next_key = 0, next_read = 0, next_irq = 0;
+    uint32_t c = 0;
+    while (m.time() < kEnd) {
+        const uint64_t t = m.time();
+        if (t >= next_key) {   // a few voices keyed on / off with new settings
+            for (int n = 0; n < 4; ++n) {
+                const int hw = static_cast<int>(rnd() % 40);
+                const uint32_t ssa = 0x10000 + (rnd() % 0x1000) * 16;
+                const auto vol = static_cast<uint16_t>(rnd() % 0x3FFF);   // (gcc's order, last argument first: see above)
+                const auto adsr2 = static_cast<uint16_t>(rnd());
+                const auto adsr1 = static_cast<uint16_t>(rnd());
+                const auto pitch = static_cast<uint16_t>(0x400 + rnd() % 0x3000);
+                key_on(m, hw, ssa, pitch, adsr1, adsr2, vol);
+                if (rnd() % 3 == 0)   // a volume sweep
+                    m.set_param(t, entry(sd::VP_VOLL, hw), static_cast<uint16_t>(0x8000 | (rnd() % 0x7F)));
+            }
+            const int off = static_cast<int>(rnd() % 40);
+            m.set_switch(t, static_cast<uint16_t>(sd::S_KOFF | (off >= 24)), 1u << (off % 24));
+            next_key = t + 2000 + rnd() % 6000;
+        }
+        if (t >= next_irq) {   // IRQA somewhere in the voice data, armed
+            m.set_addr(t, sd::A_IRQA | 0, 0x10000 + (rnd() % 0x1000) * 16);
+            m.set_core_attr(t, sd::C_IRQ_ENABLE | 0, 0);
+            m.set_core_attr(t, sd::C_IRQ_ENABLE | 0, 1);
+            next_irq = t + 5000 + rnd() % 5000;
+        }
+        const uint64_t to = std::min({next_key, next_read, next_irq, kEnd});
+        const uint64_t ti = m.run(std::max(to, t + 1), &c);
+        if (c) { mix(0x1000000 | ti); mix(c); }
+        if (m.time() >= next_read) {
+            for (int hw = 0; hw < 48; ++hw) {
+                mix(m.get_addr(m.time(), entry(sd::VA_NAX, hw)));
+                mix(m.get_param(m.time(), entry(sd::VP_ENVX, hw)));
+                mix(m.get_param(m.time(), entry(sd::VP_VOLXL, hw)));
+            }
+            mix(m.get_switch(m.time(), sd::S_ENDX | 0));
+            mix(m.get_switch(m.time(), sd::S_ENDX | 1));
+            next_read = m.time() + 997;
+        }
+    }
+    std::vector<int16_t> out(2 * kEnd);
+    const std::size_t n = m.read_output(out.data(), kEnd);
+    for (std::size_t k = 0; k < 2 * n; ++k) mix(static_cast<uint16_t>(out[k]));
+    mix(n);
+    return h;
+}
+
+// spu2opt (Fable): the FIRs sum only kFirTap's taps; every other index of the table is 0 (half-band), and the
+// up-sampler's odd-sample path takes the centre (19) alone: the tap list tied to the table
+TEST(reverb_fir_tap_list) {
+    const int16_t* fir = Spu2MixerImpl::reverb_fir();
+    int n = 0;
+    const int* taps = Spu2MixerImpl::reverb_fir_taps(&n);
+    bool listed[39] = {};
+    for (int k = 0; k < n; ++k) {
+        CHECK(taps[k] >= 0 && taps[k] < 39);
+        if (taps[k] >= 0 && taps[k] < 39) listed[taps[k]] = true;
+    }
+    for (int j = 0; j < 39; ++j) {
+        CHECK(listed[j] || fir[j] == 0);   // not in the list: 0
+        CHECK(!listed[j] || fir[j] != 0);  // in the list: a real tap
+        if (j % 2 == 1 && j != 19) CHECK(fir[j] == 0);   // (the odd taps but the centre: the up-sampler's odd path)
+    }
+    CHECK(listed[19] && fir[19] != 0);
+}
+
+TEST(mixer_output_fingerprint) {
+    const bool rev = presets();
+    const std::uint64_t f = mixer_fingerprint();
+    std::printf("  mixer fingerprint %016llx (%s)\n", static_cast<unsigned long long>(f), rev ? "with libsd's reverb presets" : "without them");
+    // (recorded from the mixer before the in-place optimisations, spu2opt)
+    CHECK(f == (rev ? 0x04098ab57766766dull : 0xb5101755005d7d95ull) || std::getenv("B3_SPU2_FINGERPRINT_RECORD"));
+}
+
 }  // namespace
 
 TEST_MAIN("spu2_mixer (SPU2-equivalent mixer)")

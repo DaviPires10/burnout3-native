@@ -123,8 +123,13 @@ struct GamepadState {
     std::uint8_t gyro_use = 0;
     float gyro_steer = 0;
 };
+// deadzone (1.4.1): the stick zone the menus and the non-driving inputs always have (the port's own since 1.0)
+constexpr float kFixedStickZone = 0.24f;
 struct GamepadTuning {   // user-visible settings (docs/specs/input.md §3)
-    float stick_dead_zone = 0.24f;     // fraction of the stick's travel ignored around centre (clamped to 0..0.95)
+    // fraction of the stick's travel ignored around centre (clamped to 0..0.95). The bindings path (input_bindings.h)
+    // applies it to driving only (the steering and the pedals while driving: STICK DEAD ZONE); menus and other inputs
+    // keep kFixedStickZone
+    float stick_dead_zone = kFixedStickZone;
     float trigger_threshold = 0.25f;   // trigger travel from which Cross / Square count as pressed (clamped to 0.01..1)
     // 1.0.1: ANALOG PEDALS. An analog input (a trigger) on Cross (accelerate) or Square (brake) drives the right stick's
     // vertical axis instead of the button: the game's analog throttle and brake (CB3ControllerMapping::GetAccelerator

@@ -1,0 +1,161 @@
+# b3lights 1
+# US/C3.lights: night lights made with the night lights editor (b3view --lights)
+texture GL_SHOPTOP1b = windows tint=neutral
+texture GL_housewalton = windows tint=neutral
+texture GL_SHOPTOP4 = windows
+texture GL_SHOPTOP4b = windows tint=neutral
+texture GL_cabinwind = windows
+remove lamp @5215.64,166.20,2120.62
+texture GL_streetlight2 = reflect tint=neutral
+remove flood @5229.96,153.89,2216.86
+remove flood @5223.04,153.89,2217.83
+remove flood @5216.12,153.89,2218.80
+texture Chgo_BigAdverts_02 = default signs=0.0000,0.0000,1.0000,1.0000
+remove flood @5230.52,153.89,2220.82
+remove flood @5223.60,153.89,2221.79
+remove flood @5216.68,153.89,2222.76
+texture AXE_AD_PHOENIX = default signs=0.0000,0.0000,1.0000,1.0000
+remove glow @5383.79,161.36,2300.06
+texture Chgo_AccidentSign_Words = default signs=0.0000,0.0000,1.0000,1.0000
+remove lamp @5484.27,155.19,2317.91
+texture Chgo_TunLght = default
+texture Barrier = default signs=0.0000,0.0000,1.0000,1.0000
+texture GL_SHOP3b = windows tint=neutral rects=0.0420,0.1947,0.3260,0.9534;0.3756,0.1557,0.9717,0.8664;0.3725,0.0222,0.9763,0.1390;0.0199,0.0214,0.3298,0.1390
+cells GL_SHOP3b block=206,5,83 face=E at=0,0 size=1,1 bits=02
+cells GL_SHOP3b block=206,5,84 face=E at=-64,0 size=1,1 bits=01
+cells GL_SHOP3b block=206,6,83 face=E at=0,0 size=4,1 bits=82
+cells GL_SHOP3b block=206,6,84 face=E at=-64,0 size=4,1 bits=41
+texture GL_SHOP2b = windows tint=neutral rects=0.0489,0.1672,0.9412,0.8717
+texture GL_SHOP1 = windows tint=neutral rects=0.0336,0.2809,0.9595,0.9786
+texture GL_SHOP1b = windows tint=neutral rects=0.2222,0.6389,0.4107,0.7916;0.0115,0.0077,0.9847,0.1718 signs=0.4657,0.4038,0.6580,0.4962
+texture GL_shopsign1 = default signs=0.0000,0.0000,1.0000,1.0000
+texture GL_SHOP2 = windows tint=neutral rects=0.0435,0.1649,0.3389,0.8725;0.3672,0.1649,0.5954,0.4069;0.6229,0.1664,0.9557,0.8725;0.3893,0.4443,0.5748,0.9389
+cells GL_SHOP2b block=206,5,83 face=E at=-64,0 size=1,1 bits=02
+cells GL_SHOP2b block=206,6,82 face=E at=0,0 size=1,1 bits=02
+cells GL_SHOP2b block=206,6,83 face=E at=-64,0 size=1,1 bits=02
+texture GL_SHOP4 = windows tint=neutral rects=0.0030,0.3695,0.3665,0.9773;0.6031,0.3781,0.9800,0.9754;0.3961,0.3762,0.5926,0.9467
+cells GL_SHOP4 block=206,5,84 face=N at=1,0 size=1,1 bits=01
+cells GL_SHOP4 block=206,6,84 face=N at=1,0 size=1,1 bits=01
+texture GL_garagedoor = windows tint=mixed rects=0.1565,0.2878,0.9351,0.6824 signs=none
+texture GL_SHOPTOP2b = windows tint=neutral
+texture GL_SHOPTOP1 = windows tint=neutral
+texture GL_SHOP4b = windows rects=0.0909,0.2901,0.3550,0.8290;0.6679,0.2832,0.9359,0.8267
+texture GL_SHOP3 = windows tint=neutral rects=0.0588,0.2954,0.3725,0.6595;0.5924,0.3031,0.9404,0.6511;0.4160,0.3389,0.5542,0.8801
+texture GL_petrol1 = windows tint=mixed rects=0.0458,0.4453,0.3321,0.9674;0.5803,0.6231,0.6166,0.6564;0.6406,0.6231,0.6790,0.6547;0.7132,0.6248,0.7525,0.6572 signs=0.4645,0.2847,0.5538,0.4991;0.0014,0.1496,0.4466,0.4128
+cells GL_garagedoor block=202,6,75 face=E at=0,0 size=1,1 bits=02
+cells GL_SHOP3 block=205,6,77 face=W at=-127,0 size=1,1 bits=02
+cells GL_SHOP2 block=205,5,76 face=W at=0,0 size=4,1 bits=a2
+cells GL_SHOP2 block=205,6,76 face=W at=0,0 size=4,1 bits=aa
+cells GL_petrol1 block=202,5,76 face=E at=0,0 size=1,1 bits=02
+cells GL_petrol1 block=202,6,75 face=E at=3,0 size=1,1 bits=02
+cells GL_petrol1 block=202,6,76 face=E at=0,0 size=3,1 bits=2a
+cells GL_petrol1 block=203,5,76 face=E at=0,0 size=1,1 bits=02
+cells GL_petrol1 block=203,6,76 face=E at=0,0 size=1,1 bits=02
+cells GL_petrol1 block=203,6,78 face=E at=2,0 size=1,1 bits=02
+texture GL_SHOPTOP2 = windows tint=cool
+texture GL_tlightPost = default heads=0.0100,0.8939,0.2664,0.9649
+remove glow @4804.88,158.95,1570.53
+texture GL_OverheadSigns = reflect signs=none
+remove flood @4795.85,169.18,1513.30
+remove flood @4795.14,169.18,1507.49
+remove flood @4794.43,169.18,1501.67
+remove flood @4793.72,169.18,1495.85
+remove flood @4799.82,169.18,1512.82
+remove flood @4799.11,169.18,1507.00
+remove flood @4798.40,169.18,1501.18
+remove flood @4797.69,169.18,1495.37
+remove flood @4730.43,168.77,1463.79
+remove flood @4736.14,168.77,1460.94
+remove flood @4728.64,168.77,1460.21
+remove flood @4734.36,168.77,1457.36
+texture Arrows = default
+remove flood @4464.46,161.24,1364.78
+remove flood @4461.05,161.24,1370.93
+remove flood @4457.56,161.24,1368.99
+remove flood @4460.97,161.24,1362.84
+texture GL_RdClosed = default signs=none
+texture GL_DangBarr = reflect signs=none
+texture Chgo_RdWorkLight = default heads=0.0512,0.0321,0.9488,0.3878
+remove flood @4248.81,162.81,1915.78
+texture GL_resort_advert = default signs=0.0000,0.0000,1.0000,1.0000
+remove flood @4247.57,162.81,1919.59
+texture GL_marina_billboard = default signs=0.0000,0.0000,1.0000,1.0000
+remove flood @4233.32,208.09,2215.75
+remove flood @4227.74,208.09,2214.26
+remove flood @4222.17,208.09,2212.76
+remove flood @4216.59,208.09,2211.27
+remove flood @4232.29,208.09,2219.62
+remove flood @4226.71,208.09,2218.12
+remove flood @4221.13,208.09,2216.63
+remove flood @4215.55,208.09,2215.13
+remove flood @4274.11,219.84,2306.51
+remove flood @4268.33,219.84,2306.00
+remove flood @4262.56,219.84,2305.49
+remove flood @4256.78,219.84,2304.98
+remove flood @4273.76,219.84,2310.49
+remove flood @4267.98,219.84,2309.99
+remove flood @4262.21,219.84,2309.48
+remove flood @4256.43,219.84,2308.97
+remove glow @4561.68,222.08,2657.36
+remove flood @4764.21,175.68,2963.50
+remove flood @4757.03,175.68,2964.76
+remove flood @4764.90,175.68,2967.44
+remove flood @4757.72,175.68,2968.70
+cells GL_cabinwind block=169,7,78 face=S at=1,0 size=1,1 bits=01
+cells GL_cabinwind block=169,7,80 face=E at=1,0 size=1,1 bits=01
+cells GL_cabinwind block=192,7,121 face=S at=1,0 size=1,1 bits=01
+remove flood @5146.31,178.20,3043.31
+remove flood @5145.89,178.20,3049.26
+remove flood @5145.47,178.20,3055.20
+remove flood @5145.05,178.20,3061.15
+remove flood @5150.30,178.20,3043.59
+remove flood @5149.88,178.20,3049.54
+remove flood @5149.46,178.20,3055.48
+remove flood @5149.04,178.20,3061.43
+remove flood @5142.23,158.15,2847.56
+remove flood @5149.07,158.15,2848.04
+remove flood @5142.51,158.15,2843.57
+remove flood @5149.35,158.15,2844.05
+remove flood @4990.17,155.59,2771.11
+remove flood @4988.88,155.59,2765.51
+remove flood @4987.58,155.59,2759.90
+remove flood @4984.98,155.59,2766.40
+remove flood @4983.68,155.59,2760.80
+remove flood @5105.41,147.14,2662.53
+remove flood @5103.83,147.14,2657.92
+remove flood @5109.19,147.14,2661.23
+remove flood @5107.61,147.14,2656.62
+remove flood @5618.56,165.12,2997.30
+remove flood @5622.40,165.12,3001.72
+remove flood @5626.24,165.12,3006.15
+remove flood @5630.08,165.12,3010.57
+remove flood @5618.69,165.12,2984.38
+remove flood @5622.84,165.12,2980.24
+remove flood @5626.98,165.12,2976.09
+remove flood @5631.13,165.12,2971.95
+remove flood @5633.96,165.12,2974.78
+remove flood @5629.81,165.12,2978.92
+remove flood @5625.66,165.12,2983.07
+remove flood @5621.52,165.12,2987.21
+remove flood @5621.58,165.12,2994.67
+remove flood @5625.42,165.12,2999.10
+remove flood @5629.26,165.12,3003.52
+remove flood @5633.10,165.12,3007.95
+remove flood @5631.72,144.37,2795.39
+remove flood @5637.17,144.37,2798.79
+remove flood @5633.84,144.37,2791.99
+remove flood @5639.29,144.37,2795.40
+remove flood @5644.75,144.37,2798.81
+remove flood @5642.63,144.37,2802.20
+texture GL_Mountain_Green = none seed=1
+texture GL_road_signs = reflect signs=none
+texture GL_Barmco = reflect
+texture GL_armcoT = reflect
+texture GL_armco3_YB = reflect
+texture GL_post1 = reflect
+texture GL_tunnel_hazards = reflect
+texture GL_armco_RW = reflect
+texture GL_Cone = reflect
+texture GL_pave1 = reflect
+# -- kept as written (comments, and lines this version did not take in) --
+# the windows textures' panes found from their pictures (b3view --auto-windows): review in the editor's TEXTURE view

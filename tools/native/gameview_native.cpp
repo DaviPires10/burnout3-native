@@ -6,6 +6,7 @@
 #include "b3gameview/gameview.h"
 #include "b3host/native_backend.h"
 #include "b3live/menu_input.h"
+#include "b3live/extra_vehicles.h"   // customvanilla
 #include "b3live/sched_stamp.h"   // stutter: the stamp's late mark
 #include "b3mod/codemod.h"   // sdk2b: the code mods' overlay record
 
@@ -13,6 +14,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -203,6 +205,18 @@ void publish_replay() {
     const std::uint32_t r[4] = {0x31565248u, ++g_replay_serial, g_replay_state, 0};   // 'HRV1'
     b3scene_grab_host(0x41112800u, reinterpret_cast<const std::uint8_t*>(r), 16);
 }
+// gh37 (set_health): the players' health ('HHL1')
+float g_health[2] = {1.0f, 1.0f};
+std::uint32_t g_health_serial = 0;
+bool g_health_dirty = false;
+void publish_health() {
+    if (!g_health_dirty) return;
+    g_health_dirty = false;
+    std::uint32_t r[4] = {0x314C4848u, ++g_health_serial, 0, 0};   // 'HHL1'
+    std::memcpy(&r[2], &g_health[0], 4);
+    std::memcpy(&r[3], &g_health[1], 4);
+    b3scene_grab_host(0x41112700u, reinterpret_cast<const std::uint8_t*>(r), 16);
+}
 void publish_paint_sel() {
     if (!g_paint_dirty) return;
     g_paint_dirty = false;
@@ -220,6 +234,15 @@ void publish_carousel() {
     std::vector<std::uint8_t> b = g_carousel;
     b.resize((b.size() + 15) & ~std::size_t(15), 0);   // (16-byte rows)
     b3scene_grab_host(kHostCarouselBase, b.data(), std::uint32_t(b.size()));
+}
+
+// customvanilla (include/b3live/extra_vehicles.h): the race's extra cars by their vehicle data
+std::vector<std::uint8_t> g_extra_vehicles;
+bool g_extra_vehicles_dirty = false;
+void publish_extra_vehicles() {
+    if (!g_extra_vehicles_dirty || g_extra_vehicles.size() < 16 || g_extra_vehicles.size() > b3live::kHostExtraCarsBytes) return;
+    g_extra_vehicles_dirty = false;
+    b3scene_grab_host(b3live::kHostExtraCarsBase, g_extra_vehicles.data(), std::uint32_t(g_extra_vehicles.size()));
 }
 
 // mac5: the menus on screen for the renderer's mouse (include/b3live/menu_input.h 'HMN1' at kHostMenuBase), set by
@@ -262,8 +285,10 @@ void publish_host() {   // the poll's host records (b3gv::Host::extra_publish)
     publish_race_time();
     publish_paint_sel();   // paintsel
     publish_carousel();    // paint3
+    publish_extra_vehicles();   // customvanilla
     publish_elim_timer();  // elim1
     publish_gear();        // gearbox
+    publish_health();      // gh37
     publish_replay();      // replayview
     publish_hold();
     publish_menu();
@@ -413,6 +438,13 @@ void b3gv_native::set_gear(int gear, const std::uint32_t colours[8]) {   // gear
     for (int i = 0; i < 8 && colours; ++i) g_gear_colours[i] = colours[i];
     g_gear_dirty = true;
 }
+void b3gv_native::set_health(float p1, float p2) {   // gh37
+    const float q[2] = {std::round(p1 * 1000.0f) / 1000.0f, std::round(p2 * 1000.0f) / 1000.0f};   // (thousandths: no churn)
+    if (q[0] == g_health[0] && q[1] == g_health[1] && g_health_serial) return;
+    g_health[0] = q[0];
+    g_health[1] = q[1];
+    g_health_dirty = true;
+}
 void b3gv_native::set_elim_timer(int seconds, const std::uint32_t colours[8]) {   // elim1
     const std::uint32_t v = seconds < 0 ? 0xFFFFFFFFu : std::uint32_t(seconds);
     bool same = v == g_elim_seconds;
@@ -421,6 +453,11 @@ void b3gv_native::set_elim_timer(int seconds, const std::uint32_t colours[8]) { 
     g_elim_seconds = v;
     for (int i = 0; i < 8 && colours; ++i) g_elim_colours[i] = colours[i];
     g_elim_dirty = true;
+}
+void b3gv_native::set_extra_vehicles(const std::vector<std::uint8_t>& record) {   // customvanilla
+    if (record.size() < 16 || record == g_extra_vehicles) return;
+    g_extra_vehicles = record;
+    g_extra_vehicles_dirty = true;
 }
 void b3gv_native::set_carousel_models(const std::vector<std::uint8_t>& record) {   // paint3
     if (record.size() < 16 || record == g_carousel) return;

@@ -53,6 +53,10 @@ struct Clock {
     std::function<void()> extra_due;
     std::vector<Alarm> alarms;                // in the order they were set
     bool in_time_check = false;
+    // extreme5: the work's rate (set_work_scale): from cost counter work_cost0 (work work0 then) on, each k guest
+    // instructions are one EE cycle; k = 1 from the start (work = the cost counter, as before)
+    unsigned work_scale = 1;
+    std::uint64_t work_cost0 = 0, work0 = 0;
 };
 Clock g;
 
@@ -70,7 +74,10 @@ b3host::NativeBackend& nb() {
     return *g_native;
 }
 
-std::uint64_t now() { return nb().cost() + g.skipped; }
+// The guest's work in EE cycles: the cost counter at the work's rate (extreme5, set_work_scale)
+std::uint64_t work_at(std::uint64_t cost) { return g.work0 + (cost - g.work_cost0) / g.work_scale; }
+std::uint64_t work() { return work_at(nb().cost()); }
+std::uint64_t now() { return work() + g.skipped; }
 bool interrupts_on() { return nb().interrupts_enabled(); }
 // The clock moves forward to t (never back). The backend's time event is not moved with it: it stays where the last
 // arming put it, relative to the cost counter (later in virtual time by the jump).
@@ -114,7 +121,13 @@ void arm() {
     t = std::min(t, g.gate);
     t = std::min(t, sif::sif_next_ready());
     t = std::min(t, hw_model().next_completion_ready());
-    b->time_event_ = t == kNever ? kNever : (t > g.skipped ? t - g.skipped : 0);
+    if (t == kNever) {
+        b->time_event_ = kNever;
+        return;
+    }
+    // (the event's work in EE cycles, then on the cost counter: the first count whose work reaches it)
+    const std::uint64_t w = t > g.skipped ? t - g.skipped : 0;
+    b->time_event_ = w > g.work0 ? g.work_cost0 + (w - g.work0) * g.work_scale : 0;
 }
 
 // Interrupt context for platform-delivered handlers: interrupts off and isr depth + 1 while `call` runs; the state is
@@ -199,6 +212,16 @@ bool due_completion_step(bool& tried) {
 }  // namespace
 
 std::uint64_t virtual_cycles() { return now(); }
+std::uint64_t work_cycles(std::uint64_t cost) { return work_at(cost); }
+unsigned work_scale() { return g.work_scale; }
+void set_work_scale(unsigned k) {
+    if (k == 0 || k == g.work_scale) return;
+    const std::uint64_t w = work();   // (the clock goes on from where it is: no jump, at the new rate)
+    g.work_cost0 = nb().cost();
+    g.work0 = w;
+    g.work_scale = k;
+    arm();
+}
 
 std::uint64_t next_vblank_start(std::uint64_t t) {
     const std::uint64_t nv = g.next_vblank;

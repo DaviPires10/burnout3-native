@@ -277,6 +277,8 @@ std::string ui_language(const Settings& s, const Env& env);
 std::vector<std::string> untranslated(Content c, const std::string& language);
 // One text in `language` (a label, a value, or a description: sentence by sentence); itself when untranslated.
 std::string translate_text(const std::string& text, const std::string& language);
+// textfit (1.4.1): the codes of the languages our own words are translated into (i18n.h's tables), in their order
+std::vector<std::string> translation_codes();
 // A `{}` entry's text: `pattern` (the table's key as it is, "(NOT SAVED: {})") translated, then `arg` put in its `{}`.
 // The argument never takes part in the lookup (a reason or a number that happens to read as other text).
 std::string translate_format(const std::string& pattern, const std::string& arg, const std::string& language);

@@ -265,6 +265,30 @@ TEST(gamepad_stick_dead_zone) {
     CHECK(gamepad_sample(g)[4] == static_cast<std::uint8_t>((15970 * 127 + 16383) / 32767 + 128));
 }
 
+// deadzone (1.4.1): STICK DEAD ZONE moves the zone; past it the travel is rescaled to full lock as at 24 %
+TEST(gamepad_dead_zone_setting) {
+    GamepadTuning none, half;
+    none.stick_dead_zone = 0.0f;
+    half.stick_dead_zone = 0.5f;
+    GamepadState g;
+    g.left_x = 3277;   // 0.1: steers with no zone, nothing at 24 % or 50 %
+    CHECK(gamepad_sample(g, none)[4] > 0x80 && gamepad_sample(g)[4] == 0x80 && gamepad_sample(g, half)[4] == 0x80);
+    g.left_x = 13107;  // 0.4: inside 50 %, past 24 %
+    CHECK(gamepad_sample(g, half)[4] == 0x80 && gamepad_sample(g)[4] > 0x80);
+    for (const GamepadTuning& t : {none, half, GamepadTuning{}}) {   // full lock reaches the end of the range at every zone
+        g.left_x = 32767;
+        CHECK(gamepad_sample(g, t)[4] == 0xFF);
+        g.left_x = -32768;
+        CHECK(gamepad_sample(g, t)[4] == 0x00);
+    }
+    g.left_x = 24576;  // 0.75 at 50 %: (0.75 - 0.5) / 0.5 = 0.5 of the axis, as the 24 % zone rescales
+    const int b = gamepad_sample(g, half)[4];
+    CHECK(b >= 0xBF && b <= 0xC1);
+    g.left_x = 0;
+    g.left_y = -24576; // the vertical keeps the fixed 24 % (not a driving input): the same at every setting
+    CHECK(gamepad_sample(g, half)[5] == gamepad_sample(g)[5] && gamepad_sample(g, none)[5] == gamepad_sample(g)[5]);
+}
+
 TEST(keys_and_gamepad_together) {
     const GamepadTuning legacy{0.24f, 0.25f, false};
     GamepadState g;
@@ -652,6 +676,8 @@ TEST(gamepad_stick_table) {
         {16384, 0.95f, 128, 127}, {20000, 0.95f, 128, 127}, {31456, 0.95f, 153, 153}, {32000, 0.95f, 196, 195},
         {32767, 0.95f, 255, 255},
     };
+    // deadzone (1.4.1): the zone is the steering's (x); the vertical keeps the fixed 24 % (the 0.24 rows' y)
+    const auto y_at_24 = [&](std::int16_t raw) { for (const Row& q : rows) if (q.z == 0.24f && q.raw == raw) return q.y; return -1; };
     for (const Row& r : rows) {
         std::vector<float> zs{r.z};
         if (r.z == 0.95f) zs.push_back(3.0f);
@@ -665,23 +691,24 @@ TEST(gamepad_stick_table) {
             g = {};
             g.left_y = r.raw;   // SDL's y: down positive, as the report's
             s = gamepad_sample(g, t);
-            CHECK(s[5] == r.y && s[4] == 0x80 && s[2] == 0x80 && s[3] == 0x7F);
+            CHECK(s[5] == y_at_24(r.raw) && s[4] == 0x80 && s[2] == 0x80 && s[3] == 0x7F);
             g.left_x = r.raw;   // both axes at once: independent
             s = gamepad_sample(g, t);
-            CHECK(s[4] == r.x && s[5] == r.y);
+            CHECK(s[4] == r.x && s[5] == y_at_24(r.raw));
         }
     }
     // the default tuning is 0.24 / 0.25 (user-visible settings)
     const GamepadTuning d;
     CHECK(d.stick_dead_zone == 0.24f && d.trigger_threshold == 0.25f);
-    // with no dead zone the stick passes straight through: every raw value gives the §2 bytes of its own axis value
+    // with no dead zone the steering passes straight through: every raw value gives the §2 byte of its own axis value
+    // (deadzone: the zone is the steering's; the vertical keeps the fixed 24 %)
     long bad = 0;
     for (int raw = -32768; raw <= 32767; ++raw) {
         GamepadState g;
         g.left_x = g.left_y = static_cast<std::int16_t>(raw);
         const float v = raw < 0 ? float(raw) / 32768.0f : float(raw) / 32767.0f;
         const auto s = gamepad_sample(g, GamepadTuning{0.0f, 0.25f});
-        bad += s[4] != stick_x_byte(v) || s[5] != stick_y_byte(v);
+        bad += s[4] != stick_x_byte(v) || s[5] != gamepad_sample(g)[5];
     }
     CHECK(bad == 0);
 }

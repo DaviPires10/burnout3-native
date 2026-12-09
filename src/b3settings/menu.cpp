@@ -792,10 +792,18 @@ std::vector<Item> Menu::items(const std::string& fonts, const std::string& art, 
         b.rect(kFrameX0, y, 4, kDescH, kAccent);
         if (rows && focus_known_ && focus_ < n) {
             const std::string& d = (*rows)[focus_].description;
-            const float lh = 13, w = kFrameX1 - kFrameX0 - 28;
-            const std::vector<std::string> lines = b.wrap(d, w, lh, kTextSmall, 3);
+            float lh = 13, step = 16;
+            const float w = kFrameX1 - kFrameX0 - 28;
+            std::vector<std::string> lines = b.wrap(d, w, lh, kTextSmall, 3);
+            // textfit (1.4.1): a description that does not fit three lines (its last line wider than the box: a long
+            // translation) takes four lines of a smaller size in the same box; one that fits is drawn as before
+            if (!lines.empty() && b.width(lines.back(), lh, kTextSmall) > w) {
+                lh = 11;
+                step = 12;
+                lines = b.wrap(d, w, lh, kTextSmall, 4);
+            }
             for (std::size_t k = 0; k < lines.size(); ++k)
-                b.text(lines[k], kFrameX0 + 14, y + 4 + 16.0f * float(k), w, lh, kTextSoft, kTextSmall);
+                b.text(lines[k], kFrameX0 + 14, y + 4 + step * float(k), w, lh, kTextSoft, kTextSmall);
         }
     }
 

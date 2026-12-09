@@ -246,6 +246,11 @@ radio DJ, the crash sounds, the movies' sound), cut into **segments** (one song,
 crash files have two: normal speed and slow motion), and **wave banks** (`.AWD`, the cars' `.HWD` / `.LWD`) of short
 **waves**. Everything is PS-ADPCM, the PS2's 4-bit format.
 
+A car's engine sound names its waves in the car's `.BGV` (by id); every one of them must be in the same car's `.HWD`
+(the player's car) and `.LWD` (the others). A `.BGV` from one car with another car's banks does not match: the game
+itself would crash at the race's start, so the port uses a wave the bank does hold instead and says so in the log
+(`sound_guard: car ...: engine wave ... is not in its high bank`).
+
 `list` shows each item; `export` writes one WAV per item (16-bit PCM at the item's rate: 32 kHz stereo for the
 streams, the wave's own rate and mono for banks) and `audio.txt`:
 

@@ -1,3 +1,4 @@
+#include "b3port/spawn.h"   // spawnsafe
 #include "b3asset/hdpack.h"
 
 #include <algorithm>
@@ -238,6 +239,28 @@ bool hd_texture_bytes(const GsMemory& gs, int psm, int tw_log2, int th_log2, std
     return true;
 }
 
+namespace {
+// The palette a paletted raster's draw reads (16 / 256 u32 colours in index order, raw GS alpha), as hd_key hashes it.
+bool read_clut(const GsMemory& gs, const RasterHeader& h, std::uint32_t cbp_add, std::uint32_t (&clut)[256]) {
+    const PsmShape s = shape(h.psm());
+    if (!s.pal) return false;
+    const int cpsm = h.cpsm();
+    if (cpsm != PSMCT32 && cpsm != PSMCT24) return false;   // CT16 palettes (Expand16 with TEXA): not seen yet
+    if ((h.tex0 >> 55) & 1) return false;                   // CSM2: not seen yet
+    const std::uint32_t csa = (h.tex0 >> 56) & 0x1F, cbp = h.pal_offset + cbp_add;
+    for (int i = 0; i < s.pal; ++i) {
+        // CLD loads the palette from CBP into the CLUT buffer (CSM1: 16x16 / 8x2, index bits 3 and 4 swapped);
+        // CSA offsets the read inside the buffer (T8: clamped to the last group [PCSX2 ReadCLUT_T32_I8]).
+        std::uint32_t e;
+        if (s.pal == 16) e = std::uint32_t(i);
+        else e = std::min<std::uint32_t>((std::uint32_t(i) & 0xF0) + ((csa & 15) << 4), 240) + (std::uint32_t(i) & 15);
+        const std::uint32_t j = (e & 0xE7) | ((e & 0x08) << 1) | ((e & 0x10) >> 1);
+        clut[i] = gs.read(PSMCT32, cbp, 1, j & 15, j >> 4);
+    }
+    return true;
+}
+}  // namespace
+
 bool hd_key(const GsMemory& gs, const RasterHeader& h, std::uint32_t cbp_add, int levels, HdKey& out, int first) {
     const int psm = h.psm();
     const PsmShape s = shape(psm);
@@ -264,20 +287,8 @@ bool hd_key(const GsMemory& gs, const RasterHeader& h, std::uint32_t cbp_add, in
     if (psm == PSMCT24 || psm == PSMCT16 || psm == PSMCT16S)
         out.bits |= 0x80u << 24;   // TEXA TA1 = 0x80, TA0 = 0, AEM = 0 [G: RW sky2 defaults]
     if (s.pal) {
-        const int cpsm = h.cpsm();
-        if (cpsm != PSMCT32 && cpsm != PSMCT24) return false;   // CT16 palettes (Expand16 with TEXA): not seen yet
-        if ((h.tex0 >> 55) & 1) return false;                   // CSM2: not seen yet
-        const std::uint32_t csa = (h.tex0 >> 56) & 0x1F, cbp = h.pal_offset + cbp_add;
         std::uint32_t clut[256];
-        for (int i = 0; i < s.pal; ++i) {
-            // CLD loads the palette from CBP into the CLUT buffer (CSM1: 16x16 / 8x2, index bits 3 and 4 swapped);
-            // CSA offsets the read inside the buffer (T8: clamped to the last group [PCSX2 ReadCLUT_T32_I8]).
-            std::uint32_t e;
-            if (s.pal == 16) e = std::uint32_t(i);
-            else e = std::min<std::uint32_t>((std::uint32_t(i) & 0xF0) + ((csa & 15) << 4), 240) + (std::uint32_t(i) & 15);
-            const std::uint32_t j = (e & 0xE7) | ((e & 0x08) << 1) | ((e & 0x10) >> 1);
-            clut[i] = gs.read(PSMCT32, cbp, 1, j & 15, j >> 4);
-        }
+        if (!read_clut(gs, h, cbp_add, clut)) return false;
         out.clut = xxh3_64(clut, sizeof(std::uint32_t) * std::size_t(s.pal));
     }
     return true;
@@ -610,7 +621,16 @@ void disk_queue(DiskCache::Job j) {
         d.q.push_back(std::move(j));
         if (!d.started) {
             d.started = true;
-            std::thread(disk_worker).detach();
+            try {   // spawnsafe: refused, nothing is kept on disk this time (converted again next time); the next queue retries
+                if (b3port::spawn_refused()) throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+                std::thread(disk_worker).detach();
+            } catch (const std::system_error&) {
+                b3port::spawn_note("the HD cache's disk writer");
+                d.started = false;
+                d.q.clear();
+                d.pending = 0;
+                return;
+            }
         }
     }
     d.cv.notify_one();
@@ -910,8 +930,11 @@ template <class Fn>
 void hd_rows(int n, Fn fn) {
     const int k = std::clamp(n / 64, 1, t_rows);
     std::vector<std::thread> pool;
-    for (int i = 1; i < k; ++i) pool.emplace_back([&fn, n, k, i] { fn(n * i / k, n * (i + 1) / k); });
+    std::vector<int> mine;   // spawnsafe: the strips of the threads the system refused, done here
+    for (int i = 1; i < k; ++i)
+        if (!b3port::try_thread(pool, [&fn, n, k, i] { fn(n * i / k, n * (i + 1) / k); })) mine.push_back(i);
     fn(0, n / k);
+    for (const int i : mine) fn(n * i / k, n * (i + 1) / k);
     for (auto& t : pool) t.join();
 }
 }  // namespace
@@ -1024,8 +1047,11 @@ std::shared_ptr<const std::vector<Image>> HdTextures::bc_rule_chain(const std::v
         };
         const int n = std::clamp(threads, 1, std::max(1, bh / 8));
         std::vector<std::thread> pool;
-        for (int k = 1; k < n; ++k) pool.emplace_back(rows, bh * k / n, bh * (k + 1) / n);
+        std::vector<int> mine;   // spawnsafe: the strips of the threads the system refused, done here
+        for (int k = 1; k < n; ++k)
+            if (!b3port::try_thread(pool, [&rows, bh, n, k] { rows(bh * k / n, bh * (k + 1) / n); })) mine.push_back(k);
         rows(0, bh / n);
+        for (const int k : mine) rows(bh * k / n, bh * (k + 1) / n);
         for (auto& t : pool) t.join();
         Image l;
         l.w = w;
@@ -1505,6 +1531,69 @@ bool HdTextures::replace_(const std::string& path_, const std::shared_ptr<const 
     return true;
 }
 
+bool HdTextures::apply_index_ramp(const GsMemory& gs, DecodedRaster& r, std::uint32_t cbp_add) {
+    const std::lock_guard<Lock> lk(mu_);
+    const RasterHeader& h = r.hdr;
+    const int psm = h.psm(), n = psm == PSMT4 ? 16 : psm == PSMT8 ? 256 : 0;
+    if (!n || r.levels.empty() || r.hd || pack.files.empty() || h.cpsm() != PSMCT32) return false;
+    std::uint32_t clut[256];
+    HdKey k;
+    if (!read_clut(gs, h, cbp_add, clut) || !hd_key(gs, h, cbp_add, 1, k)) return false;
+    std::uint32_t ramp[256];   // the copy's palette: index i as alpha (T4: i | i << 4), colour 0
+    for (int i = 0; i < n; ++i) ramp[i] = std::uint32_t(n == 16 ? i * 0x11 : i) << 24;
+    k.clut = xxh3_64(ramp, sizeof(std::uint32_t) * std::size_t(n));
+    ++lookups;
+    const std::string* path = pack.find(k);
+    if (!path) return false;
+    const std::shared_ptr<const Source> file = source(*path);
+    if (!file) { ++failures; return false; }
+    // the file's raw alpha (decoded() maps it as GS alpha, which loses the upper half of the index range)
+    int w = 0, hh = 0;
+    std::vector<std::uint8_t> px;
+    if (file->png) {
+        bool has_alpha = false;
+        if (!decode_png(file->data.data(), file->data.size(), w, hh, px, nullptr, &has_alpha) || !has_alpha) { ++failures; return false; }
+    } else {
+        w = file->info.w;
+        hh = file->info.h;
+        const std::size_t at = file->raw_blocks ? 0 : file->info.at;
+        px.resize(std::size_t(w) * std::size_t(hh) * 4);
+        if (file->info.fmt == kDdsRGBA || file->info.fmt == kDdsBGRA) {
+            if (file->data.size() - at < px.size()) { ++failures; return false; }
+            std::memcpy(px.data(), file->data.data() + at, px.size());
+        } else {
+            bc_decode(file->info.fmt, file->data.data() + at, w, hh, px.data());
+        }
+    }
+    int cw, ch;
+    if (!crop(job_of(h), w, hh, r.levels[0].w, r.levels[0].h, cw, ch)) { ++failures; return false; }
+    Image out;
+    out.w = cw;
+    out.h = ch;
+    out.rgba.resize(std::size_t(cw) * std::size_t(ch) * 4);
+    for (int y = 0; y < ch; ++y)
+        for (int x = 0; x < cw; ++x) {
+            const std::uint32_t a = px[(std::size_t(y) * std::size_t(w) + std::size_t(x)) * 4 + 3];
+            // the nearest index: palettes need not be ramps (SmashedGlass alternates glass and hole entries); the
+            // filter then works on the looked-up colours, as the GS's does
+            const std::uint32_t c = clut[n == 16 ? (a + 8) / 17 : a];
+            std::uint8_t* o = &out.rgba[(std::size_t(y) * std::size_t(cw) + std::size_t(x)) * 4];
+            o[0] = std::uint8_t(c);
+            o[1] = std::uint8_t(c >> 8);
+            o[2] = std::uint8_t(c >> 16);
+            o[3] = !h.tcc() ? 0xFF : (c >> 24) >= 0x80 ? 0xFF : std::uint8_t((c >> 24) * 2);   // as the decode maps it
+        }
+    if (keeps_original(*path)) {   // hdkey
+        r.original = std::move(r.levels);
+        ++originals;
+    }
+    r.levels.clear();
+    r.levels.push_back(std::move(out));
+    r.hd = true;
+    ++hits;
+    return true;
+}
+
 HdNoHookScope::HdNoHookScope() : saved(t_no_hook) { t_no_hook = true; }
 HdNoHookScope::~HdNoHookScope() { t_no_hook = saved; }
 
@@ -1678,7 +1767,8 @@ std::size_t HdTextures::prefetch_data(const std::vector<std::pair<std::string, B
     };
     std::vector<std::thread> pool;
     const int n = std::clamp(threads, 1, 16);
-    for (int k = 1; k < n; ++k) pool.emplace_back(work);
+    for (int k = 1; k < n; ++k)   // spawnsafe: a refused thread is no worker (the shared queue: this one does the rest)
+        if (!b3port::try_thread(pool, work)) break;
     work();
     for (auto& t : pool) t.join();
     const std::lock_guard<Lock> lk(mu_);

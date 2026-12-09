@@ -2,7 +2,7 @@
 # package_linux.sh -- the Linux test build for testers, as one tarball:
 #   build/release/burnout3-native-<version>-linux-x86_64.tar.gz ($REL, default build/release) holding
 #     burnout3-native-<version>-linux-x86_64/
-#       b3launcher  native_play  libb3render.so  libSDL3.so.0  b3-icon.png  icons/hicolor/  b3modtool
+#       b3launcher  native_play  libb3render.so  libSDL3.so.0  b3-icon.png  mod-catalogue.ini  icons/hicolor/  b3modtool
 #       b3_car_tools.zip  (the Blender add-on for car mods, a front end on b3modtool: tools/blender/make_addon_zip.py)
 #       burnout3-native.desktop  add-to-menu.sh  README-TESTERS.txt  KNOWN-ISSUES.txt  VERSION.txt
 #       LICENSES/  (THIRD-PARTY-NOTICES.txt and the license texts: SDL3, stb_truetype, dr_libs, minimp3, stb_vorbis, Lua,
@@ -132,11 +132,14 @@ chmod 755 "$ST/b3launcher" "$ST/native_play" "$ST/b3modtool"
 chmod 644 "$ST/libb3render.so"
 cp -L "$SDLLIB" "$ST/libSDL3.so.0"; chmod 644 "$ST/libSDL3.so.0"
 cp "$PORT/assets/b3-icon.png" "$ST/"
+cp "$PORT/mods/catalogue.ini" "$ST/mod-catalogue.ini"; chmod 644 "$ST/mod-catalogue.ini"   # getmods: the GET MODS list shipped with the release
 python3 -I "$PORT/tools/release/make_icons.py" --check > /dev/null || die "the icon files are out of date: run tools/release/make_icons.py"
 mkdir -p "$ST/icons" && cp -r "$PORT/assets/icon/hicolor" "$ST/icons/"   # the hicolor tree; add-to-menu.sh installs it
 find "$ST/icons" -type d -exec chmod 755 {} + && find "$ST/icons" -type f -exec chmod 644 {} +
 python3 -I "$PORT/tools/blender/make_addon_zip.py" "$ST/b3_car_tools.zip" > /dev/null || die "make_addon_zip failed"   # blender1
 chmod 644 "$ST/b3_car_tools.zip"
+cp -r "$PORT/lights" "$ST/lights"   # nightlights2: the port's night lights files (<region>/<place>.lights, docs/modding/night-lights.md)
+find "$ST/lights" -type d -exec chmod 755 {} + && find "$ST/lights" -type f -exec chmod 644 {} +
 install -m 644 "$HERE/linux/burnout3-native.desktop" "$ST/burnout3-native.desktop"
 chmod 755 "$ST/burnout3-native.desktop"   # a launcher file managers may start (after "Allow Launching")
 install -m 755 "$HERE/linux/add-to-menu.sh" "$ST/add-to-menu.sh"

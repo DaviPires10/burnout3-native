@@ -879,4 +879,53 @@ TEST(training_videos_redirect_and_import) {
     fs::remove_all(root, ec);
 }
 
+// i25lang (issue #25): a European GLOBAL table in the US ids -- one string more ("DISCONNECT") before the US 2871
+namespace i25 {
+std::vector<std::uint8_t> table(const std::vector<std::string>& strs) {
+    std::vector<std::uint8_t> b(0x10 + 4 * strs.size(), 0);
+    auto put = [&](std::size_t o, std::uint32_t v) { for (int k = 0; k < 4; ++k) b[o + std::size_t(k)] = std::uint8_t(v >> (8 * k)); };
+    put(0, 0x69F60308u), put(4, 0xB93622FAu), put(8, std::uint32_t(strs.size())), put(12, 0x10);
+    for (std::size_t k = 0; k < strs.size(); ++k) {
+        put(0x10 + 4 * k, std::uint32_t(b.size()));
+        for (char c : strs[k]) b.push_back(std::uint8_t(c)), b.push_back(0);
+        b.push_back(0), b.push_back(0);
+    }
+    return b;
+}
+std::string at(const std::vector<std::uint8_t>& b, std::uint32_t id) {
+    auto u32 = [&](std::size_t o) { return std::uint32_t(b[o]) | std::uint32_t(b[o + 1]) << 8 | std::uint32_t(b[o + 2]) << 16 | std::uint32_t(b[o + 3]) << 24; };
+    std::string s;
+    for (std::size_t o = u32(u32(12) + 4 * std::size_t(id)); b[o]; o += 2) s += char(b[o]);
+    return s;
+}
+}  // namespace i25
+
+TEST(language_table_in_us_ids) {
+    namespace L = b3asset::language;
+    std::vector<std::string> us, pal;
+    for (std::uint32_t k = 0; k < L::kUsGlobalCount; ++k) us.push_back("s" + std::to_string(k));
+    pal = us;
+    pal.insert(pal.begin() + L::kPalInserted, "DISCONNECT");
+    std::vector<std::uint8_t> out;
+    CHECK(L::us_order(i25::table(pal), L::kUsGlobalCount, out));
+    bool all = true;
+    for (std::uint32_t k = 0; k < L::kUsGlobalCount; ++k) all = all && i25::at(out, k) == us[k];
+    CHECK(all && out[8] == (L::kUsGlobalCount & 0xFF) && out.size() == i25::table(pal).size());
+    CHECK(i25::at(out, 2870) == "s2870" && i25::at(out, 2871) == "s2871" && i25::at(out, 4005) == "s4005");
+    // a table already in the US ids: as it is
+    const std::vector<std::uint8_t> same = i25::table(us);
+    CHECK(L::us_order(same, L::kUsGlobalCount, out) && out == same);
+    // another string where DISCONNECT belongs, another count, a cut file: another layout (false, out untouched)
+    std::vector<std::string> other = us;
+    other.insert(other.begin() + L::kPalInserted, "SOMETHING");
+    out.clear();
+    CHECK(!L::us_order(i25::table(other), L::kUsGlobalCount, out) && out.empty());
+    other = pal;
+    other.push_back("more");
+    CHECK(!L::us_order(i25::table(other), L::kUsGlobalCount, out));
+    std::vector<std::uint8_t> cut = i25::table(pal);
+    cut.resize(0x40);
+    CHECK(!L::us_order(cut, L::kUsGlobalCount, out));
+}
+
 TEST_MAIN("test_discfs")

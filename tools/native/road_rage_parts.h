@@ -132,7 +132,7 @@ inline void RoadRageParts::damage_pass(const b3host::CallArgs& a, b3host::CallRe
     }
     if (!p->used_) {
         p->used_ = true;
-        std::printf("road_rage_parts: an offline Road Rage with every loose part let go: its records kept apart\n");
+        std::printf("road_rage_parts: an offline Road Rage with every loose part let go: its records kept apart unless EXTRAS COUNT FOR PROGRESS\n");
         std::fflush(stdout);
     }
     p->pass();
@@ -158,7 +158,7 @@ inline void RoadRageParts::refresh() {
 
 inline void RoadRageParts::records(const b3host::CallArgs& a, b3host::CallResult& r) {
     RoadRageParts* p = instance();
-    if (!p->used_) {
+    if (!p->used_ || extras_count()) {   // (extrascount: counted)
         p->records_(a, r);
         return;
     }
@@ -171,7 +171,7 @@ inline void RoadRageParts::records(const b3host::CallArgs& a, b3host::CallResult
 inline void RoadRageParts::profile_counts(const b3host::CallArgs& a, b3host::CallResult& r) {
     RoadRageParts* p = instance();
     p->profile_(a, r);
-    if ((r.v0.w[0] & 0xFFu) != 0 && p->used_) r.v0 = u_long128{};
+    if ((r.v0.w[0] & 0xFFu) != 0 && p->used_ && !extras_count()) r.v0 = u_long128{};   // (extrascount: counted)
 }
 
 inline void RoadRageParts::pass() {

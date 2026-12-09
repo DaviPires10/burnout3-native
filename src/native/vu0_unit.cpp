@@ -1,6 +1,8 @@
 // vu0_unit.cpp -- see vu0_unit.h and platform_vu0.h.
 #include "vu0_unit.h"
 
+#include "vu0_capture.h"
+
 #include "sha256.h"
 #include "b3host/fenv.h"
 #include "b3host/host.h"
@@ -15,6 +17,8 @@
 #endif
 
 #include <algorithm>
+#include <cstdio>
+#include <map>
 #include <cstdlib>
 #include <cstring>
 #include <optional>
@@ -168,6 +172,43 @@ const bool Vu0Unit::kHasInterpreter = false;
 struct Vu0Unit::Interp {};
 #endif
 
+// vu0cap (1.4.1): B3_VU0_CAPTURE=<file> writes sampled launches (state and data memory before and after) for
+// tools/native/vu0_replay: the first 32 launches of each (image, entry), then every 509th launch, at most
+// B3_VU0_CAPTURE_MAX (default 20000). The result is the interpreter's in a check build (B3_VU0_AOT=check: the reference),
+// the generated program's otherwise. The file holds the game's VU0 data: game-derived, keep it under build/.
+struct Vu0Unit::Capture {
+    std::FILE* f = nullptr;
+    std::string path;
+    std::uint64_t max = 20000, written = 0, seen = 0;
+    std::map<std::pair<const vu0aot::Image*, std::uint32_t>, std::uint32_t> per_entry;
+    bool on = false;   // the current launch is being captured
+    vu0cap::Record rec{};
+    ~Capture() {
+        if (f) std::fclose(f);
+    }
+};
+void Vu0Unit::cap_begin(const vu0aot::Image* img, std::uint32_t entry) {
+    Capture& k = *cap_;
+    k.on = false;
+    if (!img || k.written >= k.max) return;
+    const std::uint32_t n = ++k.per_entry[{img, entry}];
+    if (n > 32 && ++k.seen % 509 != 0) return;
+    k.on = true;
+    std::memset(k.rec.image, 0, sizeof k.rec.image);
+    std::strncpy(k.rec.image, img->name, sizeof k.rec.image - 1);
+    k.rec.entry = entry;
+    vu0cap::to_regs(st_, k.rec.pre);
+    std::memcpy(k.rec.pre_data, data_, sizeof data_);
+}
+void Vu0Unit::cap_end() {
+    Capture& k = *cap_;
+    k.on = false;
+    vu0cap::to_regs(st_, k.rec.post);
+    std::memcpy(k.rec.post_data, data_, sizeof data_);
+    if (std::fwrite(&k.rec, sizeof k.rec, 1, k.f) != 1 || std::fflush(k.f) != 0) b3host::fatal("vu0: B3_VU0_CAPTURE: cannot write " + k.path);
+    ++k.written;
+}
+
 Vu0Unit::Vu0Unit() : Vu0Unit(timing_from_env()) {}
 Vu0Unit::Vu0Unit(Timing t) : timing_(t) {
     aot_ = aot_from_env();
@@ -178,6 +219,14 @@ Vu0Unit::Vu0Unit(Timing t) : timing_(t) {
 #else
     if (timing_ != Timing::kPair) b3host::fatal(std::string("vu0: B3_VU0_TIMING=hw / both needs the interpreter: ") + kNoInterp);
 #endif
+    if (const char* p = std::getenv("B3_VU0_CAPTURE"); p && *p) {
+        cap_ = std::make_unique<Capture>();
+        cap_->path = p;
+        if (const char* m = std::getenv("B3_VU0_CAPTURE_MAX"); m && *m) cap_->max = std::strtoull(m, nullptr, 10);
+        cap_->f = std::fopen(p, "wb");
+        if (!cap_->f || std::fwrite(vu0cap::kMagic, sizeof vu0cap::kMagic, 1, cap_->f) != 1)
+            b3host::fatal(std::string("vu0: B3_VU0_CAPTURE: cannot write ") + p);
+    }
 }
 Vu0Unit::~Vu0Unit() = default;
 
@@ -228,6 +277,7 @@ void Vu0Unit::call(b3asm::State& s, std::uint32_t entry, std::uint32_t caller_pc
                          static_cast<unsigned long long>(calls_), e, hex(caller_pc).c_str());
     }
     regs_in(st_, s);
+    if (cap_) cap_begin(img, e);
     // (B3_VU0_STATS: native callers pass no pc; then the image's address stands in it, so the report names the image)
     const std::uint32_t who = caller_pc ? caller_pc : found ? static_cast<std::uint32_t>(std::strtoul(found->name, nullptr, 16)) : 0u;
     EntryStats& es = by_entry_[(std::uint64_t(who) << 16) | (entry & 0xFFFFu)];
@@ -238,6 +288,7 @@ void Vu0Unit::call(b3asm::State& s, std::uint32_t entry, std::uint32_t caller_pc
         run_generated(*img, st_, data_, e);
         es.pairs += st_.stats.pairs - pairs0;
         es.prelaunch_flag_reads += st_.stats.flag_reads_prelaunch - flag0;
+        if (cap_ && cap_->on) cap_end();
         regs_out(st_, s);
         return;
     }
@@ -291,6 +342,7 @@ void Vu0Unit::call(b3asm::State& s, std::uint32_t entry, std::uint32_t caller_pc
             std::fprintf(stderr, "vu0: timing pair vs hw differ: call %llu entry %u from pc %s: %s\n",
                          static_cast<unsigned long long>(calls_), entry, hex(caller_pc).c_str(), d.c_str());
     }
+    if (cap_ && cap_->on) cap_end();
     regs_out(st_, s);
 #else
     b3host::fatal("vu0: unreachable: no generated program and no interpreter");
@@ -375,6 +427,7 @@ void Vu0Unit::summary(std::FILE* out, const char* prefix) const {
     if (aot_ == Aot::kCheck)
         std::fprintf(out, "; %llu checked against the interpreter, %llu differences", static_cast<unsigned long long>(aot_checked_),
                      static_cast<unsigned long long>(aot_diffs_));
+    if (cap_) std::fprintf(out, "; %llu launches captured (B3_VU0_CAPTURE)", static_cast<unsigned long long>(cap_->written));
     std::fprintf(out, "\n");
 }
 

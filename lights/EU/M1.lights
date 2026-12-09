@@ -1,0 +1,20 @@
+# b3lights 1
+# EU/M1.lights: night lights made with the night lights editor (b3view --lights)
+generated off
+texture ATB_Apartements = windows
+texture ATB_BuildsC = windows
+texture ATB_BuildsA = windows
+texture ATB_Tower = windows
+texture ATB_SunHouses = windows
+texture Ads_Set1 = panel signs=none
+texture Ads_Set2 = neon signs=none
+texture sinage = reflect
+texture islandbollard = reflect
+texture light = default seed=1 heads=0.0000,0.2490,1.0000,0.3181 lamps=painted
+texture yellowblack = reflect
+texture ATB_BarrierProps = reflect
+texture ATB_Road_Side_Conc_Red = reflect
+texture ATB_Lamp_Toll = reflect
+texture ATB_TollBooth = reflect
+# -- kept as written (comments, and lines this version did not take in) --
+# the windows textures' panes found from their pictures (b3view --auto-windows): review in the editor's TEXTURE view

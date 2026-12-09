@@ -6,6 +6,7 @@
 #define B3REPLAY_CAPTURE_H
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -24,7 +25,27 @@ struct Mat34 {
     float r[4][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}};
 };
 Mat34 mul(const Mat34& a, const Mat34& b);  // row-vector product: apply a, then b
-Mat34 inverse_affine(const Mat34& m);
+// (inline: the night lights editor, b3view --lights, draws coronas without the capture reader; nightlights3)
+inline Mat34 inverse_affine(const Mat34& m) {
+    // general 3x3 inverse (frames may carry scale), then the translation
+    const auto& r = m.r;
+    const float det = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
+                      r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
+    Mat34 o;
+    if (std::fabs(det) < 1e-12f) return o;
+    const float k = 1.0f / det;
+    o.r[0][0] = (r[1][1] * r[2][2] - r[1][2] * r[2][1]) * k;
+    o.r[0][1] = (r[0][2] * r[2][1] - r[0][1] * r[2][2]) * k;
+    o.r[0][2] = (r[0][1] * r[1][2] - r[0][2] * r[1][1]) * k;
+    o.r[1][0] = (r[1][2] * r[2][0] - r[1][0] * r[2][2]) * k;
+    o.r[1][1] = (r[0][0] * r[2][2] - r[0][2] * r[2][0]) * k;
+    o.r[1][2] = (r[0][2] * r[1][0] - r[0][0] * r[1][2]) * k;
+    o.r[2][0] = (r[1][0] * r[2][1] - r[1][1] * r[2][0]) * k;
+    o.r[2][1] = (r[0][1] * r[2][0] - r[0][0] * r[2][1]) * k;
+    o.r[2][2] = (r[0][0] * r[1][1] - r[0][1] * r[1][0]) * k;
+    for (int j = 0; j < 3; ++j) o.r[3][j] = -(r[3][0] * o.r[0][j] + r[3][1] * o.r[1][j] + r[3][2] * o.r[2][j]);
+    return o;
+}
 void to_colmajor(const Mat34& m, float out[16]);
 
 enum class VehicleKind : std::uint8_t { kRaceCar, kTraffic, kCrashed };
@@ -51,6 +72,8 @@ struct CoronaTables {
 struct Vehicle {
     std::uint32_t id = 0;        // guest address of the object: identity across ticks
     std::uint32_t data = 0;      // guest address of its CB3VehicleData (model identity, see Capture::models)
+    std::string extra;           // customvanilla: an extra car's name ("XCUSCAR1": include/b3live/extra_vehicles.h), drawn
+                                 // from its own file whatever its header matches; "" for every other vehicle
     VehicleKind kind = VehicleKind::kRaceCar;
     std::uint8_t paint = 0;      // EssentialParams +0x59 (palette index)
     std::int8_t player = -1;     // carpaint: a local player's race car (CB3PlayerCar::Construct: +0x1914 = 0, +0x27C0 = the
@@ -628,6 +651,7 @@ struct Tick {
     std::uint8_t replay = 0;                             // replayview: the race replay's state (hud.h host_replay_decode)
     HostElimTimer elim_timer;                            // elim1: TIMED ELIMINATION's countdown (hud.h)
     HostGear gear;                                       // gearbox: the manual gearbox's gear (hud.h)
+    HostHealth health;                                   // gh37: the players' health (hud.h; HEADLIGHT DAMAGE)
     std::shared_ptr<const b3live::MenuRecord> menu;      // mac5: the game's menus on screen, for the mouse (null: none captured)
     std::shared_ptr<const b3mod::OverlayList> mod_overlay;   // sdk2b: the code mods' 2D (codemod.h 'HMO1'; null: none captured)
     // menu1 (§22): the front end's car (CB3World::RenderFrontEnd's, FECAR events): its guest address, 0 none; the

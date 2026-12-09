@@ -101,6 +101,15 @@ public:
     void set_setting_rain(std::function<bool()> f) { setting_rain_ = std::move(f); }
     // options3: TRAFFIC PATTERN Varied's seed from this (native_play: the VBlank count, the same in a replay)
     void set_clock(std::function<std::uint64_t()> f) { clock_ = std::move(f); }
+    // wttraffic: TRAFFIC IN WORLD TOUR for the World Tour race on now (a stored traffic value, race_choice.h: 2 Normal, the
+    // game's, when none); its valves scaled as SINGLE EVENT's TRAFFIC row does
+    void set_world_tour_traffic(std::function<int()> f) { wt_traffic_ = std::move(f); }
+    // mixedfix: RIVALS' CARS Mixed as 1.4.0 drew it (false: a replay recorded before mixedfix, native_play from its header;
+    // the classes with an unlocked car, one draw per slot) or as now (true, the default)
+    void set_mixed_v2(bool on) { mixed_v2_ = on; }
+    // extreme5: TRAFFIC Extreme's multiplier in this run (race_traffic_scale's 5; native_play: a replay recorded before
+    // extreme5 plays it as 3)
+    void set_extreme_scale(float s) { extreme_scale_ = s; }
     // The game's text language (race_choice.h race_words' code; native_play: platform_disc.h language_text())
     void set_language(std::function<std::string()> f) { language_ = std::move(f); }
     // A track's own lap count in a SINGLE EVENT race (0: unknown): native_play reads the track's GAMEDATA.BGD
@@ -117,6 +126,12 @@ public:
     }
     // The game's current mode is the Single Event stage of the page's mode (guest RAM)
     bool race_active() const;
+    // The traffic the race on now has (a stored value, race_choice.h; 2 Normal, the game's): SINGLE EVENT's row in its
+    // race, else TRAFFIC IN WORLD TOUR's for a World Tour race (wttraffic), else 2 -- what the valves are scaled by
+    int effective_traffic() const {
+        if (race_active()) return choice_.traffic;
+        return wt_traffic_ ? wt_traffic_() : 2;
+    }
     // The record word of the race on now (race_choice.h record_word; 0: the game's own race)
     std::uint64_t race_record_word() const { return race_active() ? choice_.record_word() : 0; }
     // VBlank side: whether the choice changed since the last call (the log, the replay)
@@ -164,7 +179,8 @@ private:
     static void traffic_reset(const b3host::CallArgs& a, b3host::CallResult& r);
     void pick_rival_cars();   // options3: RIVALS' CARS (from stage_cars)
     static std::uint32_t game_random();             // mixedrivals: the game's CGtRandom (D_00518680), one step
-    static std::vector<int> mixed_rival_classes();  // mixedrivals: the classes with an unlocked car
+    static std::vector<int> mixed_rival_classes();  // mixedrivals / mixedfix: Mixed's classes (race_choice.h mixed_rival_pool)
+    static std::vector<int> mixed_rival_classes_v1();   // 1.4.0's: the classes with an unlocked car (old replays)
 public:
     // options3: true while RIVALS' CARS makes its own pick (its call to func_0030B9D0 goes through dispatch): another
     // wrapper on 0x30B9D0 that changes the class (trafficseries: a traffic vehicle's donor class) passes this call through
@@ -189,7 +205,10 @@ private:
     std::uint32_t seed_a_ = 0, seed_b_ = 0;   // replayview: the race's TRAFFIC PATTERN Varied seed (its replay takes it again)
     bool seed_set_ = false;
     bool told_start_ = false, told_style_ = false, told_points_ = false, told_hud_ = false;   // (one log line each)
-    int test_finish_ = 0, test_ticks_ = 0;
+    int test_finish_ = 0, test_ticks_[2] = {};   // (gh40: [1] split screen's player 2, B3_TEST_FINISH_P2)
+    std::function<int()> wt_traffic_;
+    bool mixed_v2_ = true;   // mixedfix
+    float extreme_scale_ = race_traffic_scale(5);
     std::function<bool()> setting_night_, time_row_query_, eliminator_query_, weather_row_query_, setting_rain_;
     std::function<int()> rivals_max_;
     std::function<std::uint32_t()> rows_query_;
@@ -272,13 +291,17 @@ constexpr b3host::gaddr kReplayRequested = 0x00665E52u;   // replayview: the rep
 //   The explicit choice wins over another wrapper on 0x30B9D0 (RaceOptions::explicit_rival_pick).
 constexpr b3host::gaddr kPickRivals = 0x0030B9D0u;
 // mixedrivals: RIVALS' CARS Mixed -- each rival slot its own class, drawn from the game's random numbers (D_00518680, the
-// CGtRandom func_0030B6E0 / func_0030B9D0 draw from: mnHigh, mnLow; Random() is inlined in retail, so the same step here)
-// among the classes that have an unlocked car in the race vehicle list (the same test as func_0030B6E0's first pass:
-// GetRaceVehicleGtID over its 0x43 entries, DoesVehicleExist on D_005186A0, GetClassFromID, IsCarUnlocked on the profile
-// D_0051BF9C): Compact .. Super, Heavyweights only once one is unlocked; never class 5 (its two special cars). Then the
-// game's own pick for that class, for that slot alone (+0x30 the slot, +0x18 1: unlocked cars first, each at most 3
-// times counting the slots before it, a colour not already taken with that car). Guest state and the game's own random
-// numbers only: a replay re-runs the same draws.
+// CGtRandom func_0030B6E0 / func_0030B9D0 draw from: mnHigh, mnLow; Random() is inlined in retail, so the same step here).
+// mixedfix (1.4.1, a player's report: "mostly the car you select"): the classes were only those with an unlocked car,
+// and a new profile has three Compacts alone, so every rival was one of them (the player's own car up to twice: the
+// game's picker takes a car at most 3 times counting the player's slot); and each slot drew its class on its own, so
+// classes repeated. Now (the owner's choice) each rival takes a different class, drawn without replacement from Compact
+// .. Super and Heavyweights once one is unlocked (race_choice.h mixed_rival_pool / mixed_rival_draw; the unlock test as
+// func_0030B6E0's first pass: GetRaceVehicleGtID over its 0x43 entries, DoesVehicleExist on D_005186A0, GetClassFromID,
+// IsCarUnlocked on the profile D_0051BF9C); never class 5 (its two special cars). Then the game's own pick for that
+// class, for that slot alone (+0x30 the slot, +0x18 1: unlocked cars first, each at most 3 times counting the slots before
+// it, a colour not already taken with that car; a class with none unlocked: its locked cars, the picker's second pass).
+// Guest state and the game's own random numbers only: a replay re-runs the same draws.
 constexpr b3host::gaddr kGameRandom = 0x00518680u;   // CGtRandom {mnHigh, mnLow}
 constexpr b3host::gaddr kRaceVehicleId = 0x003EB020u, kVehicleExists = 0x00252000u, kVehicleClass = 0x00251CB0u,
                         kCarUnlocked = 0x0013A660u, kVehicleList = 0x005186A0u, kProfilePtr = 0x0051BF9Cu;
@@ -721,7 +744,8 @@ inline void RaceOptions::stage_laps(const b3host::CallArgs& a, b3host::CallResul
 inline void RaceOptions::valve_rates(const b3host::CallArgs& a, b3host::CallResult& r, Entry next) {
     using namespace race_options_detail;
     RaceOptions* p = instance();
-    if (p->choice_.traffic == 2 || !p->race_active()) {
+    const int traffic = p->effective_traffic();   // (wttraffic: a World Tour event's when no SINGLE EVENT race is on)
+    if (traffic == 2) {
         next(a, r);
         return;
     }
@@ -739,7 +763,7 @@ inline void RaceOptions::valve_rates(const b3host::CallArgs& a, b3host::CallResu
                 for (unsigned k = 0; k < kRates; ++k) b3host::store<std::uint32_t>(rates[j] + 4u * k, saved[j][k]);
         }
     } s;
-    const float scale = race_traffic_scale(p->choice_.traffic);
+    const float scale = traffic == 5 ? p->extreme_scale_ : race_traffic_scale(traffic);
     const b3host::gaddr valve = a0(a), info = b3host::load<std::uint32_t>(valve + 0x40u) & 0x01FFFFFFu;
     const std::int32_t lanes = info ? b3host::load<std::int32_t>(info + 8u) : 0;
     for (std::int32_t i = 0; i < lanes && i < std::int32_t(kValveLanes); ++i) {
@@ -765,7 +789,7 @@ inline void RaceOptions::valve_rates(const b3host::CallArgs& a, b3host::CallResu
 // tables and show none (kinds 0 return before setting them: the tags would read a stale track)
 inline void RaceOptions::records(const b3host::CallArgs& a, b3host::CallResult& r) {
     RaceOptions* p = instance();
-    if (p->choice_.gameplay_default() || !p->race_active()) {
+    if (p->choice_.gameplay_default() || !p->race_active() || extras_count()) {   // (extrascount: counted)
         p->records_(a, r);
         return;
     }
@@ -892,11 +916,16 @@ inline void RaceOptions::pick_rival_cars() {
     b3host::store<std::int32_t>(kMenuChoices + 0x18u, kRoadRageMaxRivals);
     std::string classes;   // mixedrivals: each slot's class, for the log
     if (cls == kRivalClassMixed) {
-        const std::vector<int> pool = mixed_rival_classes();
+        const std::vector<int> pool = mixed_v2_ ? mixed_rival_classes() : mixed_rival_classes_v1();
+        // (mixedfix: the classes drawn first, all different; 1.4.0's -- a replay recorded before -- one per slot, each just
+        // before its slot's pick, so the game's random numbers are taken in the same order as then)
+        const std::vector<int> drawn = mixed_v2_ ? mixed_rival_draw(pool, unsigned(kRoadRageMaxRivals), [] { return game_random(); })
+                                                 : std::vector<int>{};
         picking_rivals() = true;
         for (unsigned i = 1; i <= unsigned(kRoadRageMaxRivals); ++i) {
-            // (none unlocked anywhere cannot happen -- the player's own car is -- but then the player's class, as the game)
-            const int c = pool.empty() ? -1 : pool[game_random() % unsigned(pool.size())];
+            // (1.4.0: none unlocked anywhere cannot happen -- the player's own car is -- but then the player's class, as the game)
+            const int c = mixed_v2_ ? (i <= drawn.size() ? drawn[i - 1] : -1)
+                                    : (pool.empty() ? -1 : pool[game_random() % unsigned(pool.size())]);
             b3host::store<std::int32_t>(kMenuChoices + 0x30u, std::int32_t(i));
             b3host::store<std::int32_t>(kMenuChoices + 0x18u, 1);
             if (c >= 0) b3host::call_guest<void>(kPickRivals, kMenuChoices, c);
@@ -944,8 +973,23 @@ inline std::uint32_t RaceOptions::game_random() {
     return hi;
 }
 
-// mixedrivals: the classes with an unlocked car in the race vehicle list (func_0030B6E0's first pass), in class order
+// mixedrivals / mixedfix: Mixed's classes (race_choice.h mixed_rival_pool): Compact .. Super, and Heavyweights once one is
+// unlocked (a Heavyweight in the race vehicle list unlocked: func_0030B6E0's first-pass test), in class order
 inline std::vector<int> RaceOptions::mixed_rival_classes() {
+    using namespace race_options_detail;
+    bool heavy = false;
+    const b3host::gaddr profile = b3host::load<std::uint32_t>(kProfilePtr) & 0x01FFFFFFu;
+    for (int i = 0; i < kRaceVehicles && !heavy; ++i) {
+        const std::uint64_t id = b3host::call_guest<std::uint64_t>(kRaceVehicleId, i);
+        if (!b3host::call_guest<bool>(kVehicleExists, kVehicleList, id) || b3host::call_guest<int>(kVehicleClass, id) != 6) continue;
+        heavy = b3host::call_guest<bool>(kCarUnlocked, profile, id);
+    }
+    return mixed_rival_pool(heavy);
+}
+
+// 1.4.0's Mixed classes (a replay recorded before mixedfix): those with an unlocked car in the race vehicle list
+// (func_0030B6E0's first pass), in class order
+inline std::vector<int> RaceOptions::mixed_rival_classes_v1() {
     using namespace race_options_detail;
     static constexpr int kClasses[] = {0, 1, 2, 3, 4, 6};   // Compact, Muscle, Coupe, Sports, Super, Heavyweights (EB3MenuCarClasses)
     bool have[7] = {};
@@ -998,18 +1042,21 @@ inline void RaceOptions::score_update(const b3host::CallArgs& a, b3host::CallRes
     p->score_update_(a, r);
     const b3host::gaddr s = a0(a);
     static const bool any_race = std::getenv("B3_TEST_FINISH_ANY") != nullptr;   // replayview checks: any race (World Tour too)
-    if (s != kPlayerScore || (!p->race_active() && !any_race)) return;
+    // gh40 checks: B3_TEST_FINISH_P2=1 finishes split screen's player 2 too (its score one race car further, 0x27D0)
+    static const bool p2 = std::getenv("B3_TEST_FINISH_P2") != nullptr;
+    const bool second = p2 && s == kPlayerScore + kPlayerCarStride;
+    if ((s != kPlayerScore && !second) || (!p->race_active() && !any_race)) return;
     if (b3host::load<std::int32_t>(s + 0x27Cu) != 2 || b3host::load<std::int32_t>(s + 0x8u) != 0) return;
     if (p->mode_ != 2 && b3host::load<std::int32_t>(s + 0x14u) < 0) return;
-    if (++p->test_ticks_ % p->test_finish_ != 0) return;
+    if (++p->test_ticks_[second ? 1 : 0] % p->test_finish_ != 0) return;
     if (p->mode_ == 2) {   // ROAD RAGE ends on the player's wreck: its SetFinished(car, 4) [C RaceCarKilled 0x38C120]
         b3host::call_guest<void>(kSetFinished, b3host::load<std::uint32_t>(s + 0xC8u), 4);
         std::printf("race_options: TEST: ROAD RAGE finished by the test (SetFinished 4; finish state %d)\n", b3host::load<std::int32_t>(s + 0x8u));
         std::fflush(stdout);
         return;
     }
-    b3host::call_guest<void>(kIncrementLap, kPlayerScore);
-    std::printf("race_options: TEST: the player's lap %d completed by the test (laps %d, finish state %d)\n",
+    b3host::call_guest<void>(kIncrementLap, s);
+    std::printf("race_options: TEST: %s lap %d completed by the test (laps %d, finish state %d)\n", second ? "player 2's" : "the player's",
                 b3host::load<std::int32_t>(s + 0x14u), b3host::load<std::int32_t>(s + 0x2C4u), b3host::load<std::int32_t>(s + 0x8u));
     std::fflush(stdout);
 }
@@ -1018,7 +1065,7 @@ inline void RaceOptions::score_update(const b3host::CallArgs& a, b3host::CallRes
 inline void RaceOptions::profile_counts(const b3host::CallArgs& a, b3host::CallResult& r) {
     RaceOptions* p = instance();
     p->profile_counts_(a, r);
-    if (p->choice_.gameplay_default() || !p->race_active() || (r.v0.w[0] & 0xFFu) == 0) return;
+    if (p->choice_.gameplay_default() || !p->race_active() || (r.v0.w[0] & 0xFFu) == 0 || extras_count()) return;   // (extrascount)
     if (p->counts_.profile_skipped++ == 0) {
         std::printf("race_options: the race's options (%s): the profile's totals and unlocks left as they were\n", p->choice_.code().c_str());
         std::fflush(stdout);

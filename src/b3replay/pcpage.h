@@ -190,6 +190,11 @@ private:
     std::shared_ptr<const HostUi> built_;
     std::uint32_t built_fonts_ = 0;
     bool warned_ = false;
+    // textfit (1.4.1, a check): $B3_TEXT_AUDIT=<file> lays every tab, row, value and description of the page (and the
+    // paint panel) out once in every language, with the game's fonts, and writes each text wider than its box there
+    b3settings::Env audit_env_;
+    bool audit_env_ready_ = false, audit_done_ = false;
+    void text_audit(const char* path, const b3settings::Measure& measure);
     PromptDevice prompt_device_ = PromptDevice::kPlayStation;
     PromptKeys prompt_keys_{};
     // settingsui: the prompt bar's and the tab bar's button glyphs (prompts.h paint_prompt_glyph, and the D-pad / arrow

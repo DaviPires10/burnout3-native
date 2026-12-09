@@ -268,6 +268,65 @@ TEST(hook_replaces_with_the_raster_extent_of_the_pack_image) {
     fs::remove_all(dir);
 }
 
+// hdglass: the car underside and damaged glass are named in a pack by the game's copy of them through a ramp palette
+// (index i as alpha), with the indices in the replacement's alpha; they map back through the raster's own palette
+TEST(index_ramp_replacements_map_through_the_raster_palette) {
+    namespace fs = std::filesystem;
+    for (const int psm : {PSMT4, PSMT8}) {
+        const int n = psm == PSMT4 ? 16 : 256;
+        const fs::path dir = fs::path("build") / "b3_test_hdramp";
+        fs::remove_all(dir);
+        fs::create_directories(dir);
+        GsMemory gs;
+        for (std::uint32_t y = 0; y < 16; ++y)
+            for (std::uint32_t x = 0; x < 32; ++x) gs.write(psm, 0, 1, x, y, (x * 5 + y * 3) % std::uint32_t(n));
+        std::vector<std::uint32_t> pal;   // not a ramp: odd entries nearly transparent (as SmashedGlass's holes)
+        for (int i = 0; i < n; ++i) pal.push_back(std::uint32_t(i * 0x030201 + 0x102030) | std::uint32_t(i & 1 ? 0x02 : 0x60) << 24);
+        write_clut(gs, 64, pal);
+        DecodedRaster r;
+        r.hdr = header(psm, 5, 4, 0, 1, 64, 32, 16);
+        r.levels.push_back(Image{32, 16, std::vector<std::uint8_t>(32 * 16 * 4, 0x11)});
+        r.max_alpha = 0x60;
+        HdKey k;
+        CHECK(hd_key(gs, r.hdr, 0, 1, k));
+        std::uint32_t ramp[256];
+        for (int i = 0; i < n; ++i) ramp[i] = std::uint32_t(n == 16 ? i * 0x11 : i) << 24;
+        k.clut = xxh3_64(ramp, sizeof(std::uint32_t) * std::size_t(n));
+        // 2x: each texel's index as alpha (colour black, as PCSX2 dumps it); T4: an in-between alpha rounds to the nearest
+        auto d = dds_header(64, 32, nullptr);
+        for (std::uint32_t y = 0; y < 32; ++y)
+            for (std::uint32_t x = 0; x < 64; ++x) {
+                std::uint32_t a = (x / 2 * 5 + y / 2 * 3) % std::uint32_t(n) * (n == 16 ? 17 : 1);
+                if (n == 16 && x == 1 && y == 0) a = 3 * 17 - 8;   // 43: index 3 (2.53)
+                if (n == 16 && x == 0 && y == 1) a = 3 * 17 + 8;   // 59: index 3 (3.47)
+                const std::uint8_t p[4] = {0, 0, 0, std::uint8_t(a)};
+                d.insert(d.end(), p, p + 4);
+            }
+        std::ofstream(dir / (hd_key_name(k) + ".dds"), std::ios::binary).write(reinterpret_cast<const char*>(d.data()), std::streamsize(d.size()));
+        HdTextures hd;
+        CHECK(hd.open(dir.string()));
+        hd.originals_from = 0;   // a player's pack: the decode is kept for the HD TEXTURES key
+        DecodedRaster plain = r;
+        CHECK(!hd.apply(gs, plain, 0));   // the raster's own palette: not the pack's key
+        CHECK(hd.apply_index_ramp(gs, r, 0));
+        CHECK(r.hd && r.levels.size() == 1 && r.levels[0].w == 64 && r.levels[0].h == 32);
+        CHECK(r.original.size() == 1 && r.original[0].rgba[0] == 0x11);
+        bool all = true;
+        for (std::uint32_t y = 0; y < 32; ++y)
+            for (std::uint32_t x = 0; x < 64; ++x) {
+                std::uint32_t i = (x / 2 * 5 + y / 2 * 3) % std::uint32_t(n);
+                if (n == 16 && ((x == 1 && y == 0) || (x == 0 && y == 1))) i = 3;
+                const std::uint8_t* o = &r.levels[0].rgba[(y * 64 + x) * 4];
+                const std::uint32_t c = pal[i];
+                all = all && o[0] == std::uint8_t(c) && o[1] == std::uint8_t(c >> 8) && o[2] == std::uint8_t(c >> 16) &&
+                      o[3] == std::uint8_t((c >> 24) * 2);
+            }
+        CHECK(all);
+        CHECK(!hd.apply_index_ramp(gs, r, 0));   // already replaced
+        fs::remove_all(dir);
+    }
+}
+
 // patches3: the mods' [textures] packs and the player's pack as one, in priority order (b3mod Overlay::texture_packs)
 TEST(packs_merge_in_priority_order) {
     namespace fs = std::filesystem;

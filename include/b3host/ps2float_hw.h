@@ -31,6 +31,13 @@
 // caller then runs the launch under Ps2FloatEnv: Vu0Unit), ref when B3_VU0_FLOAT=ref (no environment change).
 #ifndef B3HOST_PS2FLOAT_HW_H
 #define B3HOST_PS2FLOAT_HW_H
+// No fused multiply-add anywhere these operations are inlined: madd / msub round the product first (a fused one is exactly
+// the rounding difference ref forbids). The port's flags say -ffp-contract=off; clang's own default would contract on
+// arm64 (Apple clang included), so the header says it too for any build that includes it (the replay tool's, a Mac's).
+// GCC has no STDC FP_CONTRACT (it warns) and is held by the flag.
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#endif
 
 #include "b3host/fenv.h"
 #include "b3host/ps2float.h"
@@ -38,6 +45,8 @@
 #include <cstdint>
 #if defined(__SSE2__) || defined(_M_X64)
 #include <emmintrin.h>   // vu0lanes (vufast4)
+#elif defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>   // vu0neon (vufast4 on AArch64: Apple Silicon, Linux arm64)
 #endif
 #include <cstdlib>
 #include <cstring>
@@ -145,13 +154,14 @@ using ref::vu_sqrt;
 // x86 (SSE2) under Ps2FloatEnv: a packed lane is the scalar operation on that lane -- the same rounding (RZ), the same
 // flush (FTZ / DAZ), the same inputs -- so the four lanes run as one mulps / addps / subps after the four clamp255s (a
 // compare and a blend); a dest lane whose exponents are more than 28 apart (hw's far_apart) is done again by hw::add /
-// sub, which run ref there. madd / msub: the product rounded first, then the add, as hw::madd / msub. Elsewhere (no SSE2,
-// or vufast running ref: B3_VU0_FLOAT=ref) lane by lane through vufast, as before.
+// sub, which run ref there. madd / msub: the product rounded first, then the add, as hw::madd / msub. AArch64 the same on
+// NEON (vu0neon, below). Elsewhere (neither, or vufast running ref: B3_VU0_FLOAT=ref) lane by lane through vufast.
 namespace vufast4 {
 #if defined(B3HOST_HAVE_PS2_FLOAT_ENV) && (defined(__SSE2__) || defined(_M_X64))
 namespace detail {
 [[gnu::always_inline]] inline __m128i load(const std::uint32_t* p) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(p)); }
 [[gnu::always_inline]] inline __m128i splat(std::uint32_t v) { return _mm_set1_epi32(static_cast<int>(v)); }
+[[gnu::always_inline]] inline void store(std::uint32_t* p, __m128i v) { _mm_storeu_si128(reinterpret_cast<__m128i*>(p), v); }
 [[gnu::always_inline]] inline __m128i clamp255(__m128i b) {   // hw::clamp255 on each lane
     const __m128i e = _mm_set1_epi32(static_cast<int>(kExp));
     const __m128i is = _mm_cmpeq_epi32(_mm_and_si128(b, e), e);
@@ -179,6 +189,49 @@ template <bool Sub>
         alignas(16) std::uint32_t la[4], lb[4];
         _mm_store_si128(reinterpret_cast<__m128i*>(la), a);
         _mm_store_si128(reinterpret_cast<__m128i*>(lb), b);
+        for (unsigned l = 0; l < 4; ++l)
+            if ((f >> l) & 1) out[l] = Sub ? hw::sub(la[l], lb[l]) : hw::add(la[l], lb[l]);
+    }
+}
+}  // namespace detail
+#define B3FP_VUFAST4_SIMD 1
+#elif defined(B3HOST_HAVE_PS2_FLOAT_ENV) && defined(__aarch64__) && defined(__ARM_NEON)
+// vu0neon (1.4.1): the same on AArch64 NEON under Ps2FloatEnv (FPCR RMode RZ + FZ, fenv.h). AArch64's Advanced SIMD
+// arithmetic rounds and flushes by FPCR exactly as the scalar unit does (unlike AArch32 NEON's fixed "standard" mode), so
+// a lane of fmul / fadd / fsub (.4s) is hw's scalar operation on that lane. fmul and fadd stay separate instructions
+// (-ffp-contract=off; vmlaq / vfmaq are not used).
+namespace detail {
+[[gnu::always_inline]] inline uint32x4_t load(const std::uint32_t* p) { return vld1q_u32(p); }
+[[gnu::always_inline]] inline uint32x4_t splat(std::uint32_t v) { return vdupq_n_u32(v); }
+[[gnu::always_inline]] inline void store(std::uint32_t* p, uint32x4_t v) { vst1q_u32(p, v); }
+[[gnu::always_inline]] inline uint32x4_t clamp255(uint32x4_t b) {   // hw::clamp255 on each lane
+    const uint32x4_t e = vdupq_n_u32(kExp);
+    const uint32x4_t is = vceqq_u32(vandq_u32(b, e), e);
+    return vbslq_u32(is, vorrq_u32(vandq_u32(b, vdupq_n_u32(kSign)), vdupq_n_u32(kFmax)), b);
+}
+[[gnu::always_inline]] inline int far_lanes(uint32x4_t a, uint32x4_t b) {   // hw::far_apart on each lane, as a 4-bit mask
+    const uint32x4_t ff = vdupq_n_u32(0xFF);
+    const uint32x4_t ea = vandq_u32(vshrq_n_u32(a, 23), ff), eb = vandq_u32(vshrq_n_u32(b, 23), ff);
+    const uint32x4_t far = vcgtq_u32(vabdq_u32(ea, eb), vdupq_n_u32(28));
+    const uint32x4_t either_zero = vorrq_u32(vceqzq_u32(ea), vceqzq_u32(eb));
+    const uint32x4_t m = vbicq_u32(far, either_zero);
+    if (vmaxvq_u32(m) == 0) return 0;   // (the common case: no lane)
+    const uint32x4_t bit = {1u, 2u, 4u, 8u};
+    return static_cast<int>(vaddvq_u32(vandq_u32(m, bit)));
+}
+[[gnu::always_inline]] inline uint32x4_t mul(uint32x4_t a, uint32x4_t b) {
+    return vreinterpretq_u32_f32(vmulq_f32(vreinterpretq_f32_u32(clamp255(a)), vreinterpretq_f32_u32(clamp255(b))));
+}
+template <bool Sub>
+[[gnu::always_inline]] inline void addsub(std::uint32_t* out, uint32x4_t a, uint32x4_t b, unsigned mask) {
+    a = clamp255(a);
+    b = clamp255(b);
+    const float32x4_t fa = vreinterpretq_f32_u32(a), fb = vreinterpretq_f32_u32(b);
+    vst1q_u32(out, vreinterpretq_u32_f32(Sub ? vsubq_f32(fa, fb) : vaddq_f32(fa, fb)));
+    if (const int f = far_lanes(a, b) & static_cast<int>(mask)) [[unlikely]] {   // (rare: a tiny value added to a large one)
+        std::uint32_t la[4], lb[4];
+        vst1q_u32(la, a);
+        vst1q_u32(lb, b);
         for (unsigned l = 0; l < 4; ++l)
             if ((f >> l) & 1) out[l] = Sub ? hw::sub(la[l], lb[l]) : hw::add(la[l], lb[l]);
     }
@@ -221,13 +274,13 @@ template <bool Sub>
 }
 [[gnu::always_inline]] inline void mul_vv(std::uint32_t* out, const std::uint32_t* a, const std::uint32_t* b, unsigned mask) {
 #if defined(B3FP_VUFAST4_SIMD)
-    if (simd()) { _mm_storeu_si128(reinterpret_cast<__m128i*>(out), detail::mul(detail::load(a), detail::load(b))); return; }
+    if (simd()) { detail::store(out, detail::mul(detail::load(a), detail::load(b))); return; }
 #endif
     for (unsigned l = 0; l < 4; ++l) if ((mask >> l) & 1) out[l] = vufast::mul(a[l], b[l]);
 }
 [[gnu::always_inline]] inline void mul_vs(std::uint32_t* out, const std::uint32_t* a, std::uint32_t s, unsigned mask) {
 #if defined(B3FP_VUFAST4_SIMD)
-    if (simd()) { _mm_storeu_si128(reinterpret_cast<__m128i*>(out), detail::mul(detail::load(a), detail::splat(s))); return; }
+    if (simd()) { detail::store(out, detail::mul(detail::load(a), detail::splat(s))); return; }
 #endif
     for (unsigned l = 0; l < 4; ++l) if ((mask >> l) & 1) out[l] = vufast::mul(a[l], s);
 }

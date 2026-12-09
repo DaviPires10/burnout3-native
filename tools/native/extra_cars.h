@@ -10,11 +10,20 @@
 //   the carousel's own last); its name and the cars' names: string ids the game's lookup func_00271A00 never has
 //   (kExtraStringBase), answered here; the small pictures and the race's pictures: the donor's;
 // - the disc (platform_disc.h set_alias): PVEH/XCUS/CARn.BGV the car's file (with its donor's engine sound models added
-//   when it has none, cached under the user's data folder), .HWD / .LWD its own banks or its donor's;
+//   when it has none, or appended in place of its own when it has no banks of its own and its models name waves its
+//   donor's do not -- carsound, issue #38 --, cached under the user's data folder), .HWD / .LWD its own banks or its donor's;
 // - AddEntry: a racing extra car's per-vehicle files register as its donor's (its handling); the rivals of an extra car
 //   are race cars of its donor's class (RIVALS' CARS' own pick untouched: "Same as yours" gives them the extra car);
 // - a race with an extra car as the player's car keeps no records and does not count for the profile; any request that
 //   is not SINGLE EVENT's has an extra car of a choice slot replaced by its donor (they race in SINGLE EVENT only).
+// - wtextra (1.4.1): EXTRAS > EXTRA CARS IN WORLD TOUR (set_world_tour_query): in World Tour's SELECT CAR (game type 0;
+//   the page's Prepare with the event's class, func_00318F50 -> func_0042CFA0) each extra car is listed after the cars
+//   of its donor's class (GetCarCount / GetCarID; GetClassFromID gives the donor's class in World Tour), always
+//   available (a car the list has is unlocked); the vehicle list joins the class's extra cars (the first in folder order
+//   when more than its room, the rest logged); the race's request (RequestNewGameMode) keeps the player's extra car
+//   (the AI slots' are their donors) and prepares it as SINGLE EVENT's request does; World Tour's progress counts (the
+//   profile's update, 0x136F30, untouched: its per-car slots take the race index, -1 for an extra car, so nothing of it
+//   is stored) while its records are kept apart (records_guard, the apart folders) as in SINGLE EVENT.
 // B3_EXTRA_CARS ("player=XCUS/CAR1,rivals=XCUS/CAR1"): the race's cars set (tests).
 #ifndef B3NATIVE_EXTRA_CARS_H
 #define B3NATIVE_EXTRA_CARS_H
@@ -63,10 +72,13 @@ public:
     // "XCUS/CAR1=<hash16>;..." (the replay's entry): which file each slot is
     std::string entry() const;
     void set_series_query(std::function<bool()> f) { series_on_ = std::move(f); }
+    // wtextra: EXTRA CARS IN WORLD TOUR on now (native_play: the EXTRAS word's bit, a replay's)
+    void set_world_tour_query(std::function<bool()> f) { wt_on_ = std::move(f); }
     bool configure(const std::string& spec);   // B3_EXTRA_CARS (tests): player=, rivals=, seed=
     bool install(HookTable& hooks);
     void tick();                               // once a VBlank: whether the game has its vehicle list yet
-    static bool racing();                      // a SINGLE EVENT stage on now with an extra car as the player's car
+    static bool racing();                      // a SINGLE EVENT or (wtextra) World Tour stage on now with an extra car as the player's car
+    static bool racing_single();               // a SINGLE EVENT one
     // Fable's review: each race request's extra cars, hashed from their files' bytes as the race takes them (not the
     // scan's cache): "XCUS/CAR43=<fnv>;..." ("" none). native_play records it with the replay and compares on playback.
     unsigned race_serial() const { return race_serial_; }
@@ -104,6 +116,14 @@ private:
     static void records(const b3host::CallArgs& a, b3host::CallResult& r);
     static void profile_counts(const b3host::CallArgs& a, b3host::CallResult& r);
     bool offered() const;
+    // wtextra: World Tour's SELECT CAR listing the extra cars in their donors' classes (the option on, game type 0, the
+    // page up or being prepared)
+    bool wt_on() const { return ready_ && wt_on_ && wt_on_(); }
+    bool wt_listing() const;
+    int donor_class(int k) const { return traffic_class_of(cars_[std::size_t(k)].donor_cls.c_str()); }
+    std::vector<int> wt_pool(int cls);         // the extra cars of class `cls` (9: every class) to join, in folder order
+    std::vector<int> wt_joined(int cls) const; // the joined extra cars of class `cls`, in the list's order
+    void wt_race();                            // the World Tour race's extra car (after its request)
     int end_series() const;                    // the last series to the CUSTOM series' left
     int next_series(int c) const { return extra_next_series(c, end_series(), order_); }
     int prev_series(int c) const { return extra_prev_series(c, end_series(), order_); }
@@ -121,7 +141,10 @@ private:
     Entry row_image_ = nullptr, class_string_ = nullptr, can_right_ = nullptr, step_right_ = nullptr, step_left_ = nullptr;
     Entry arrows_ = nullptr, page_prepare_ = nullptr, carousel_prepare_ = nullptr, race_index_ = nullptr, car_name_ = nullptr;
     Entry lookup_ = nullptr, rivals_ = nullptr, records_ = nullptr, profile_counts_ = nullptr;
-    std::function<bool()> series_on_;
+    std::function<bool()> series_on_, wt_on_;
+    bool wt_select_ = false;                   // wtextra: World Tour's SELECT CAR prepared with the option on
+    bool wt_counted_ = false;                  // said once: an extra car's race counted for the profile (World Tour, SINGLE EVENT)
+    std::int32_t game_count_[9] = {};          // wtextra: the game's own count of each class (the last GetCarCount)
     std::string force_player_, force_rivals_;
     std::vector<int> racing_;
     // The vehicle list's extra entries are there only while needed (SELECT CAR on CUSTOM / BETA, a race with an extra
@@ -172,6 +195,8 @@ constexpr b3host::gaddr kSelectCarChosen = 0x01E94EF8u;  // [C] SELECT CAR's cho
 constexpr b3host::gaddr kRemembered[] = {kSelectCarChosen, kChoices + 0x80u, kChoices + 0x88u};
 constexpr b3host::gaddr kListLoaded = 0x004EE040u + 0x2C660u;   // [C] func_00133190: pveh/vlist.bin's load done
 constexpr b3host::gaddr kOnePlayerStage = 0x0051AD00u, kSingleEventTag = 0x0051B920u, kCurrentMode = 0x0051BA88u;
+constexpr b3host::gaddr kWorldTourTag = 0x0051B928u;      // wtextra: the one-player stage record's +0x1B8 in World Tour
+constexpr b3host::gaddr kMenuPage = 0x01E90430u;         // the menu's current page (fast_load.h kMenuCurrentPage)
 constexpr b3host::gaddr kStrings = 0x0051BA44u;          // the game's string table (func_00271A00's a0)
 constexpr b3host::gaddr kRaceIndex = 0x003EB060u, kRaceName = 0x003EAE40u, kLookup = 0x00271A00u;
 inline std::uint64_t u64_of(const u_long128& q) { return q.w[0] | std::uint64_t(q.w[1]) << 32; }
@@ -215,6 +240,11 @@ inline std::uint64_t ExtraCars::donor_of(std::uint64_t id) {
     return k < 0 ? 0 : p->cars_[std::size_t(k)].donor_id();
 }
 inline std::string ExtraCars::thumb_model(int c, int i) const {
+    if (c >= 0 && c < 9 && wt_listing()) {   // wtextra: past the class's own cars
+        const std::vector<int> mine = wt_joined(c);
+        const int j = i - game_count_[c];
+        return j >= 0 && std::size_t(j) < mine.size() ? cars_[std::size_t(mine[std::size_t(j)])].gtid_name() : std::string();
+    }
     if (!extra_series(c) || !offered()) return {};
     const std::vector<int> cars = extra_series_cars(cars_, c);
     if (i < 0 || std::size_t(i) >= cars.size()) return {};
@@ -281,7 +311,7 @@ inline bool ExtraCars::configure(const std::string& spec) {
     return true;
 }
 
-inline bool ExtraCars::racing() {
+inline bool ExtraCars::racing_single() {
     using namespace extra_cars_detail;
     ExtraCars* p = instance();
     if (!p) return false;
@@ -289,6 +319,17 @@ inline bool ExtraCars::racing() {
     if ((b3host::load<std::uint32_t>(kOnePlayerStage + 0x1B8u) & 0x01FFFFFFu) != kSingleEventTag) return false;
     if (b3host::load<std::int32_t>(kChoices + 4u) != 1) return false;
     return extra_index(p->cars_, b3host::load<std::uint64_t>(kChoices + 0x80u)) >= 0;
+}
+inline bool ExtraCars::racing() {
+    using namespace extra_cars_detail;
+    if (racing_single()) return true;
+    ExtraCars* p = instance();   // wtextra: a World Tour event's stage with the player's extra car
+    if (!p) return false;
+    if ((b3host::load<std::uint32_t>(kCurrentMode) & 0x01FFFFFFu) != kOnePlayerStage) return false;
+    if ((b3host::load<std::uint32_t>(kOnePlayerStage + 0x1B8u) & 0x01FFFFFFu) != kWorldTourTag) return false;
+    if (b3host::load<std::int32_t>(kChoices + 4u) != 0) return false;
+    // (the stage's car, +8: a Crash junction's is its own, not SELECT CAR's remembered one -- wt_race)
+    return extra_index(p->cars_, b3host::load<std::uint64_t>(kOnePlayerStage + 8u)) >= 0;
 }
 
 inline bool ExtraCars::install(HookTable& hooks) {
@@ -522,14 +563,26 @@ inline std::string ExtraCars::model_file(int k) {
         std::printf("extra_cars: %s: cannot be read now: not driveable\n", c.source.c_str());
         return {};
     }
-    if (extra_car_has_sound(b)) return models_[std::size_t(k)] = c.model;
+    // carsound (1.4.1, issue #38): its own engine sound models are kept with banks of its own, or when they name only
+    // waves its donor's models name (its donor's banks then hold them: extra_sound_fits_donor); else the donor's models
+    // replace them, so the car sounds as its donor (the scan's "engine sound") instead of starting voices without a wave
+    const bool own_sound = extra_car_has_sound(b);
+    if (own_sound && (!c.hwd.empty() || !c.lwd.empty())) return models_[std::size_t(k)] = c.model;
     std::vector<std::uint8_t> donor;
     const std::string hd = platform::disc::resolve("PVEH/" + c.donor_cls + "/" + c.donor_car + ".BGV");
     if (hd.empty() || !b3asset::disc::read_file(b3io::u8path(hd), donor) || donor.empty()) {   // (discread: a disc image too)
+        if (own_sound) return models_[std::size_t(k)] = c.model;
         std::printf("extra_cars: %s: %s's .BGV cannot be read: not driveable\n", c.source.c_str(), c.donor_name().c_str());
         return {};
     }
-    const std::vector<std::uint8_t> m = traffic_model(b, donor);
+    if (own_sound && extra_sound_fits_donor(b, donor)) return models_[std::size_t(k)] = c.model;
+    const std::vector<std::uint8_t> m = own_sound ? extra_donor_sound(b, donor) : traffic_model(b, donor);
+    if (m.empty() && own_sound) {
+        std::printf("extra_cars: %s: its engine sound models name waves %s's banks lack, and the file has no room for %s's: kept "
+                    "as they are (the waves the banks lack replaced as the race starts: sound_guard)\n",
+                    c.source.c_str(), c.donor_name().c_str(), c.donor_name().c_str());
+        return models_[std::size_t(k)] = c.model;
+    }
     if (m.empty()) {
         std::printf("extra_cars: %s: no engine sound models of its own and its model reaches past %s's: not driveable\n", c.source.c_str(),
                     c.donor_name().c_str());
@@ -540,7 +593,9 @@ inline std::string ExtraCars::model_file(int k) {
     const std::filesystem::path dir = u / "cache" / "extra";
     char hex[17];
     std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(extra_hash(b) ^ extra_hash(donor)));
-    const std::filesystem::path f = dir / (c.gtid_name() + "_" + c.donor_name() + "_" + hex + ".bgv");
+    // (the name: the inputs' hash and the way the file is made -- kExtraModelFormat, raised with any change to it, so a
+    // cached file of another build's making is never taken for this one's)
+    const std::filesystem::path f = dir / (c.gtid_name() + "_" + c.donor_name() + "_f" + std::to_string(kExtraModelFormat) + "_" + hex + ".bgv");
     std::error_code ec;
     if (std::filesystem::file_size(f, ec) != m.size() || ec) {
         std::filesystem::create_directories(dir, ec);
@@ -553,7 +608,9 @@ inline std::string ExtraCars::model_file(int k) {
         std::filesystem::rename(tmp, f, ec);
         if (ec) { std::filesystem::remove(tmp, ec); return {}; }
     }
-    note(c.source + ": " + c.donor_name() + "'s engine sound models added (" + b3io::u8string(f) + ")");
+    note(c.source + ": " + c.donor_name() +
+         (own_sound ? "'s engine sound models in place of its own, which name waves " + c.donor_name() + "'s banks lack ("
+                    : std::string("'s engine sound models added (")) + b3io::u8string(f) + ")");
     return models_[std::size_t(k)] = b3io::u8string(f);
 }
 
@@ -567,6 +624,10 @@ inline void ExtraCars::class_of(const b3host::CallArgs& a, b3host::CallResult& r
         p->class_of_(a, r);
         return;
     }
+    // wtextra: on World Tour's SELECT CAR an extra car is of its donor's class, so the game's own walks of the list
+    // (GetCarCount / GetCarID by class: the list's order, the joined cars after the disc's) put it after its class's cars
+    // and the carousel's class checks take it; anywhere else (the race's AI picks) its own series, never a rival's
+    if (p->wt_listing()) { ret(r, std::uint32_t(p->donor_class(k))); return; }
     ret(r, std::uint32_t(p->cars_[std::size_t(k)].series));
 }
 // RequestNewGameMode (every mode's request): an extra car in a slot of any request but SINGLE EVENT's one-player one
@@ -575,8 +636,44 @@ inline void ExtraCars::new_mode(const b3host::CallArgs& a, b3host::CallResult& r
     using namespace extra_cars_detail;
     ExtraCars* p = instance();
     p->racing_.clear();
-    if (b3host::load<std::int32_t>(kChoices + 4u) != 1) p->demote();
+    const std::int32_t type = b3host::load<std::int32_t>(kChoices + 4u);
+    const bool world_tour = type == 0 && p->wt_on();   // wtextra: World Tour keeps the player's extra car
+    if (type != 1 && !world_tour) p->demote();
+    if (world_tour)   // (the AI slots: their donors; the event fills them with its own cars anyway)
+        for (unsigned i = 1; i < 8; ++i)
+            if (const int k = extra_index(p->cars_, b3host::load<std::uint64_t>(kChoices + 0x80u + 8u * i)); k >= 0)
+                b3host::store<std::uint64_t>(kChoices + 0x80u + 8u * i, p->cars_[std::size_t(k)].donor_id());
     p->new_mode_(a, r);
+    if (world_tour && (b3host::load<std::uint32_t>(kOnePlayerStage + 0x1B8u) & 0x01FFFFFFu) == kWorldTourTag) p->wt_race();
+}
+// wtextra: a World Tour event's request with the player's extra car: it joins the list and races with its donor's
+// handling, sound and files (as SINGLE EVENT's request); the replay's check of its bytes (race_entry). The car is the
+// one the request gave the stage (+8): RequestChampionshipGameMode 0x30C560 takes CB3MenuChoices +0x80 (SELECT CAR's)
+// except for a Crash junction (its kind 6), which never opens SELECT CAR and gets its car from GetDriverCarID 0x30CA10
+// (the disc's 67 race cars only) -- so an extra car remembered from an earlier event is not that junction's car
+inline void ExtraCars::wt_race() {
+    using namespace extra_cars_detail;
+    const int k = extra_index(cars_, b3host::load<std::uint64_t>(kOnePlayerStage + 8u));
+    if (k < 0 || model_file(k).empty()) {
+        if (k >= 0) {   // (not driveable now: its donor, the stage's and SELECT CAR's)
+            b3host::store<std::uint64_t>(kOnePlayerStage + 8u, cars_[std::size_t(k)].donor_id());
+            b3host::store<std::uint64_t>(kChoices + 0x80u, cars_[std::size_t(k)].donor_id());
+            note("World Tour: " + cars_[std::size_t(k)].source + " not driveable: its donor " + cars_[std::size_t(k)].donor_name());
+        }
+        list_base({});
+        return;
+    }
+    racing_ = {k};
+    const ExtraCar& c = cars_[std::size_t(k)];
+    std::printf("extra_cars: World Tour: car 0 of the race: %s/%s, %s (%s's handling and engine sound; class %d)\n", c.cls().c_str(),
+                c.car().c_str(), c.source.c_str(), c.donor_name().c_str(), donor_class(k));
+    list_base(racing_);
+    std::vector<std::uint8_t> b;
+    char hex[17];
+    std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(extra_read_file(b3io::u8path(c.model), b) ? extra_hash(b) : 0));
+    race_entry_ = c.cls() + "/" + c.car() + "=" + hex;
+    ++race_serial_;
+    std::fflush(stdout);
 }
 // Outside SINGLE EVENT every slot's extra car races as its donor, and SELECT CAR's own is the donor too (the race's list
 // stays the disc's). Fable's review: the player's own extra car (SELECT CAR's, else player 1's) is kept here and is
@@ -710,11 +807,16 @@ inline void ExtraCars::rivals(const b3host::CallArgs& a, b3host::CallResult& r) 
         p->rivals_(a, r);
         return;
     }
-    const int k = extra_index(p->cars_, player_car());
+    // extrarivals (1.4.1; a player's report on 1.4.0: "the rivals always Compacts"): SELECT CAR's Confirm (0x310200 action
+    // 5, SINGLE EVENT) sets CB3MenuChoices +0x30 to 1 before this call, so player_car() read slot 1, missed, and every
+    // extra car got class 0's rivals. The car is the one the game passes the class of: SELECT CAR's chosen (D_01E94EF8)
+    int k = extra_index(p->cars_, b3host::load<std::uint64_t>(kSelectCarChosen));
+    if (k < 0) k = extra_index(p->cars_, player_car());
     const int cls = k >= 0 ? traffic_class_of(p->cars_[std::size_t(k)].donor_cls.c_str()) : 0;
     b3host::CallArgs b = a;
     b.gpr[1] = reg(std::uint32_t(cls));
-    p->note("the rivals of an extra car: race cars of class " + std::to_string(cls));
+    p->note("the rivals of an extra car: race cars of class " + std::to_string(cls) +
+            (k >= 0 ? " (" + p->cars_[std::size_t(k)].cls() + "/" + p->cars_[std::size_t(k)].car() + ", donor " + p->cars_[std::size_t(k)].donor_name() + ")" : ""));
     p->rivals_(b, r);
 }
 inline void ExtraCars::records(const b3host::CallArgs& a, b3host::CallResult& r) {
@@ -728,21 +830,49 @@ inline void ExtraCars::records(const b3host::CallArgs& a, b3host::CallResult& r)
     std::printf("extra_cars: an extra car's race: no records kept (the kinds %llx not written)\n", static_cast<unsigned long long>(kinds));
     std::fflush(stdout);
 }
+// 0x136F30 (the race counts for the profile: totals, unlocks, medals) is the game's for an extra car's race: World Tour's
+// (wtextra) and, the owner's (2026-11-24, 1.4.1), SINGLE EVENT's too -- 1.4.0 answered no there. The per-car slots of the
+// profile update (IncrementVehicleUsage, 0x13AF40, 0x13B260, 0x13B0E0) store the car's race index (func_003EB060), -1
+// for an extra car, so they skip it and nothing of the car reaches the save; its records stay apart (records)
 inline void ExtraCars::profile_counts(const b3host::CallArgs& a, b3host::CallResult& r) {
     ExtraCars* p = instance();
     p->profile_counts_(a, r);
-    if ((r.v0.w[0] & 0xFFu) == 0 || !racing()) return;
-    if (p->counts_.profile_skipped++ == 0) {
-        std::printf("extra_cars: an extra car's race: the profile's totals and unlocks left as they were\n");
+    if ((r.v0.w[0] & 0xFFu) != 0 && racing() && !p->wt_counted_) {
+        p->wt_counted_ = true;
+        std::printf(racing_single() ? "extra_cars: SINGLE EVENT: an extra car's race counts for the profile (its totals, unlocks)\n"
+                                    : "extra_cars: World Tour: an extra car's event counts for the profile (its medals, unlocks, totals)\n");
         std::fflush(stdout);
     }
-    r.v0 = u_long128{};
 }
 
 // ---- SELECT CAR
 inline bool ExtraCars::offered() const {
     using namespace extra_cars_detail;
     return ready_ && car_select_ && traffic_series_event(series_on_ && series_on_(), b3host::load<std::int32_t>(kChoices + 4u));
+}
+inline bool ExtraCars::wt_listing() const {
+    using namespace extra_cars_detail;
+    return wt_select_ && wt_on() && b3host::load<std::int32_t>(kChoices + 4u) == 0 &&
+           (in_page_prepare_ || (b3host::load<std::uint32_t>(kMenuPage) & 0x01FFFFFFu) == kCarSelectPage);
+}
+inline std::vector<int> ExtraCars::wt_pool(int cls) {
+    std::vector<int> v;
+    for (std::size_t k = 0; k < cars_.size(); ++k)
+        if (cls == 9 || donor_class(int(k)) == cls) v.push_back(int(k));
+    const std::size_t room = std::size_t(kExtraListRoom) - std::min<std::size_t>(remembered().size(), 2);
+    if (v.size() > room) {
+        note("World Tour: " + std::to_string(v.size() - room) + " of the " + std::to_string(v.size()) + " extra cars of class " +
+             std::to_string(cls) + " left out (the vehicle list's room: the first " + std::to_string(room) + " in folder order)");
+        v.resize(room);
+    }
+    return v;
+}
+inline std::vector<int> ExtraCars::wt_joined(int cls) const {
+    std::vector<int> v;
+    if (!listed_) return v;
+    for (int k : joined_)
+        if (donor_class(k) == cls) v.push_back(k);
+    return v;
 }
 inline int ExtraCars::end_series() const {
     if (TrafficCars* t = TrafficCars::active()) return t->series_end();
@@ -760,6 +890,26 @@ inline void ExtraCars::carousel_prepare(const b3host::CallArgs& a, b3host::CallR
     using namespace extra_cars_detail;
     ExtraCars* p = instance();
     p->car_select_ = p->in_page_prepare_;
+    p->wt_select_ = false;
+    if (p->in_page_prepare_ && b3host::load<std::int32_t>(kChoices + 4u) == 0) {   // wtextra: World Tour's SELECT CAR
+        const int cls = int(a.gpr[1].w[0]);   // (the event's class; 9: any)
+        if (p->wt_on()) {   // the class's extra cars joined; the game opens it (on a remembered extra car of the class too)
+            p->wt_select_ = true;
+            p->list_base(p->wt_pool(cls));
+            p->carousel_prepare_(a, r);
+            return;
+        }
+        if (extra_index(p->cars_, player_car()) >= 0) {   // (an extra car remembered, the option off: the class's first car)
+            b3host::CallArgs b = a;
+            b.gpr[3] = extra_cars_detail::reg(std::uint32_t(cls == 9 ? 0 : cls));
+            b.gpr[4] = u_long128{};
+            p->note("World Tour's SELECT CAR opens on its class's first car (an extra car remembered)");
+            p->carousel_prepare_(b, r);
+            return;
+        }
+        p->carousel_prepare_(a, r);
+        return;
+    }
     const bool ours = extra_series(int(a.gpr[3].w[0])) || extra_index(p->cars_, player_car()) >= 0;
     if (ours && (!p->offered() || (a.gpr[1].w[0] == 9u && std::int32_t(a.gpr[2].w[0]) == -1))) {
         b3host::CallArgs b = a;
@@ -781,6 +931,11 @@ inline void ExtraCars::car_count(const b3host::CallArgs& a, b3host::CallResult& 
     ExtraCars* p = instance();
     const int c = int(a.gpr[1].w[0]);
     if (c == 9 && p->listed_) { extra_cars_detail::ret(r, 0); return; }   // (none, as the disc's list has)
+    if (c >= 0 && c < 9 && p->wt_listing()) {   // wtextra: the game's count (its joined extra cars in it: class_of)
+        p->car_count_(a, r);
+        p->game_count_[c] = std::int32_t(r.v0.w[0]) - std::int32_t(p->wt_joined(c).size());
+        return;
+    }
     if (!extra_series(c)) { p->car_count_(a, r); return; }
     extra_cars_detail::ret(r, p->offered() ? extra_series_cars(p->cars_, c).size() : 0u);
 }
@@ -789,6 +944,20 @@ inline void ExtraCars::car_id(const b3host::CallArgs& a, b3host::CallResult& r) 
     ExtraCars* p = instance();
     const int c = int(a.gpr[1].w[0]);
     if (c == 9 && p->listed_) { extra_cars_detail::ret(r, 0); return; }
+    if (c >= 0 && c < 9 && p->wt_listing()) {
+        // wtextra: GetCarCount's walk counts the joined extra cars in their donors' classes (class_of), GetCarID's does not
+        // find them (it reads the class another way): past the class's own cars, the joined ones in the list's order (a
+        // picture's lookup: the donor's)
+        const std::vector<int> mine = p->wt_joined(c);
+        b3host::CallResult n{};
+        p->car_count_(a, n);
+        const std::int32_t own = std::int32_t(n.v0.w[0]) - std::int32_t(mine.size()), i = std::int32_t(a.gpr[2].w[0]);
+        p->game_count_[c] = own;
+        if (i < own || std::size_t(i - own) >= mine.size()) { p->car_id_(a, r); return; }
+        const ExtraCar& x = p->cars_[std::size_t(mine[std::size_t(i - own)])];
+        extra_cars_detail::ret(r, p->in_thumbnail_ ? x.donor_id() : x.id());
+        return;
+    }
     if (!extra_series(c)) { p->car_id_(a, r); return; }
     const std::vector<int> cars = extra_series_cars(p->cars_, c);
     const std::int32_t i = std::int32_t(a.gpr[2].w[0]);
@@ -798,14 +967,14 @@ inline void ExtraCars::car_id(const b3host::CallArgs& a, b3host::CallResult& r) 
 }
 inline void ExtraCars::car_thumbnail(const b3host::CallArgs& a, b3host::CallResult& r) {
     ExtraCars* p = instance();
-    if (!extra_series(int(a.gpr[0].w[0]))) { p->car_thumbnail_(a, r); return; }
+    if (!extra_series(int(a.gpr[0].w[0])) && !p->wt_listing()) { p->car_thumbnail_(a, r); return; }   // (wtextra: World Tour's rows)
     p->in_thumbnail_ = true;
     p->car_thumbnail_(a, r);
     p->in_thumbnail_ = false;
 }
 inline void ExtraCars::row_image(const b3host::CallArgs& a, b3host::CallResult& r) {
     ExtraCars* p = instance();
-    if (!extra_series(int(a.gpr[5].w[0]))) { p->row_image_(a, r); return; }
+    if (!extra_series(int(a.gpr[5].w[0])) && !p->wt_listing()) { p->row_image_(a, r); return; }
     p->in_thumbnail_ = true;
     p->row_image_(a, r);
     p->in_thumbnail_ = false;

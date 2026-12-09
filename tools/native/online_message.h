@@ -147,9 +147,13 @@ inline bool OnlineMessage::write_text() {
 inline void OnlineMessage::lookup(const b3host::CallArgs& a, b3host::CallResult& r) {
     OnlineMessage* p = instance();
     p->lookup_(a, r);   // the layers below first (the game's table, or a mod's)
+    // gh40 (issue #40): only the no-adapter string is read. 1.4.0 hashed every string the game looked up, before the id
+    // test, so any lookup of a bad id stopped the game here, before the game's own use of it (the split-screen results'
+    // car name: the draft's id, results_name_fix.h)
+    if (!is_message(a.gpr[1].w[0])) return;
     // the disc's own words, or (1.1) a language pack's (any text: its words differ per language)
     const bool ours = is_retail(r.v0.w[0]) || (r.v0.w[0] != 0 && !p->language_.empty());
-    if (!is_message(a.gpr[1].w[0]) || !ours || !p->write_text()) return;
+    if (!ours || !p->write_text()) return;
     if (!p->logged_) {
         p->logged_ = true;
         std::printf("online_message: string %u (no network adapter) answered with the port's text\n", a.gpr[1].w[0]);

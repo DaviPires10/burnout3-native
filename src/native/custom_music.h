@@ -92,6 +92,14 @@ private:
 
 // ---- decoding (src/native/music_decoders.cpp) ----
 std::FILE* open_file(const std::string& utf8_path);   // "rb", UTF-8 path on every system
+// gh34: an MP3's seek index (music_decoders.cpp Mp3IndexService), made on a worker; a seek in that file decodes from
+// the index point before it instead of from the start. Other formats: nothing (they seek without decoding the start).
+void mp3_index_request(const std::string& path);
+bool mp3_index_wait(const std::string& path, int ms);   // (tests) true once made
+void mp3_index_set_max_bytes(std::uint64_t bytes);      // (tests) the largest file indexed (default 64 MB)
+std::size_t mp3_index_points(const std::string& path);  // its points, 0 none (yet)
+struct Mp3SeekCounts { std::uint64_t indexed = 0, scanned = 0; };   // MP3 seeks past frame 0: with the index / from the start
+Mp3SeekCounts mp3_seek_counts();
 bool read_ogg_comments(const std::string& path, Tags& t);
 class Decoder {
 public:

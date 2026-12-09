@@ -89,14 +89,19 @@ and `seconds` since the previous poll (the caller's deterministic clock: the mod
 ## 4. FOV correction (`View::apply_fov`, view.cpp)
 Drawn only; the game's camera stays retail. With `fov_scale` = `fov_tangent_scale(Settings::fov)`:
 - `fov_scale == 1` (the default: the game's 90°) or an invalid camera → nothing changes (so every golden run is
-  unaffected).
+  unaffected), but for one guard at every field of view (fovtraffic, 1.5.0): a chase camera's eye is kept 1 m from the
+  driven vehicle's box (vehicle data +0xE80 / +0xE90, the whole body; src/b3replay/chase_box.h), moved back along its
+  view. A traffic vehicle drives with its donor's camera, and a larger one (the motorhome, 12 m, with the Delivery
+  Truck's) had the eye at its rear face, the rear clipped away; a race car's chase eye is metres behind its box, never
+  moved (golden and FOV 120 shots byte-equal).
 - Otherwise the view's half-width and half-height tangents are multiplied by `fov_scale`.
 - With `fov_correction` on and `fov_scale > 0`, the eye is moved along the view direction so that the car being
   chased keeps its on-screen size: an object at distance d keeps its size when the eye moves forward by
   d · (1 − 1/fov_scale) (similar triangles; negative = backwards, for a field of view narrower than the game's).
   The car chased is a race car in front of the eye, near the view axis, within a chase-camera distance; d is
   measured to it (e.g. to the car's rear), and a forward move is limited so the eye never reaches the car (a
-  clearance is kept). Views with no such car in front (in-car,
+  clearance is kept). The car's rear is its box's where that is nearer than kRearFraction of its bounding radius (a long
+  vehicle's: a bus, a motorhome). Views with no such car in front (in-car,
   bumper, replays' trackside cameras): no move.
 
 ## 5. FPS counter (fpspanel.cpp)

@@ -17,7 +17,8 @@
 // TRAFFIC CHECK (trafficcheck, traffic_check_rules.h) in RACE, TIME ATTACK, ROAD RAGE and ELIMINATOR (not CRASH): Off (the
 // game's) / Revenge / Extreme (RACE's and ROAD RAGE's second page).
 // TRAFFIC: Off / Light / Normal (the game's) / Busy / Heavy / Extreme, a scale of the track's own spawn rates (0, 0.5, 1,
-// 1.5, 2, 3; stored 0, 1, 2, 4, 3, 5: Heavy keeps its value).
+// 1.5, 2, 5; stored 0, 1, 2, 4, 3, 5: Heavy keeps its value). Extreme's race has the frame budget's headroom
+// (extreme5: native_play, platform.h set_work_scale).
 // LAPS: 1..8 for a lap race, the track's own count tagged "(Default)" (the game counts laps 0..7 [C IncrementLapCount
 // 0x15A1F0 wraps the index after 8; the lap time arrays are 8 long]: 9 or more would never finish). A point-to-point
 // race (1 lap) or an unknown track: the row disabled, the track's value.
@@ -45,12 +46,33 @@ constexpr int kRaceTrafficValues = 6;   // options3: Off, Light, Normal, Heavy, 
 constexpr int kRaceTimeLimits = 5;      // options3: Off, 1:00, 2:00, 3:00, 5:00
 inline int race_time_limit_seconds(int i) { static const int kS[kRaceTimeLimits] = {0, 60, 120, 180, 300}; return i >= 0 && i < kRaceTimeLimits ? kS[i] : 0; }
 constexpr int kRaceRivalCars = 9;       // options3: RIVALS' CARS: your class (the game's), Compact, Muscle, Coupe, Sports, Super, Heavyweights, Same as yours;
-                                         // mixedrivals: Mixed (each rival a class of its own, race_options.h pick_rival_cars)
+                                         // mixedrivals: Mixed (each rival a different class, race_options.h pick_rival_cars)
 // RIVALS' CARS -> the car class the game's picker takes (EB3MenuCarClasses; -1: the player's, the game's own; -2: the
 // player's car for every rival)
 // (-1 the game's pick, -2 the player's car, -3 Mixed: a class per rival)
 constexpr int kRivalClassMixed = -3, kRaceRivalCarsMixed = 8;
 inline int race_rival_class(int cars) { static const int kC[kRaceRivalCars] = {-1, 0, 1, 2, 3, 4, 6, -2, kRivalClassMixed}; return cars >= 0 && cars < kRaceRivalCars ? kC[cars] : -1; }
+// mixedfix (1.4.1, the owner's): Mixed's classes -- Compact .. Super always (a class with no unlocked car too: the game's
+// picker then takes its locked cars, func_0030B6E0's second pass, as World Tour races cars you do not own yet), and
+// Heavyweights once one is unlocked (EB3MenuCarClasses; never class 5's two special cars)
+inline std::vector<int> mixed_rival_pool(bool heavyweight_unlocked) {
+    std::vector<int> p{0, 1, 2, 3, 4};
+    if (heavyweight_unlocked) p.push_back(6);
+    return p;
+}
+// mixedfix: `slots` rivals' classes drawn from `pool` without replacement (each rival a different class while classes
+// remain; past that the pool again), `random` the game's next random number
+template <class Random>
+std::vector<int> mixed_rival_draw(std::vector<int> pool, unsigned slots, Random&& random) {
+    std::vector<int> out, left;
+    for (unsigned i = 0; i < slots && !pool.empty(); ++i) {
+        if (left.empty()) left = pool;
+        const std::size_t k = std::size_t(random() % std::uint32_t(left.size()));
+        out.push_back(left[k]);
+        left.erase(left.begin() + std::ptrdiff_t(k));
+    }
+    return out;
+}
 
 // The records word's bits each field takes (the race's options as one word: src/b3replay/records.h options_folder; every
 // owner of the word: tests/test_bit_owners.cpp, which checks these masks against its table)
@@ -64,7 +86,7 @@ constexpr std::uint64_t kRaceWordMask = kRaceWordTraffic | kRaceWordLaps | kRace
                                         kRaceWordSeed | kRaceWordCars | kRaceWordCarsMixed;
 
 struct RaceChoice {
-    std::uint8_t traffic = 2;   // 0 Off, 1 Light, 2 Normal (the game's), 3 Heavy (x2), 4 Busy (x1.5), 5 Extreme (x3)
+    std::uint8_t traffic = 2;   // 0 Off, 1 Light, 2 Normal (the game's), 3 Heavy (x2), 4 Busy (x1.5), 5 Extreme (x5)
     std::uint8_t laps = 0;      // 0: the track's own; else 1..kRaceMaxLaps (RACE)
     std::uint8_t rivals = 0;    // ROAD RAGE: 0 the game's (3); else 1, 2, 4, 5
     std::uint8_t time = 0;      // race_time.h kRaceTimeDefault / Day / Night (held back with night mode)
@@ -153,9 +175,10 @@ inline const char* race_traffic_name(int t) {   // (the log's)
     return t >= 0 && t < kRaceTrafficValues ? kN[t] : "Normal";
 }
 // The scale of the track's spawn rates (vehicles a minute per valve lane and category; the busy values: the game's 60 s
-// spawn interval as 40 / 30 / 20 s)
+// spawn interval as 40 / 30 / 12 s). extreme5 (2026-11-25): Extreme x5, was x3 -- x3 drew ~70 cars, little more than
+// Heavy; x5 ~110-120 (up to the game's 254 live vehicles), with the frame budget's headroom so it runs at full speed
 inline float race_traffic_scale(int t) {
-    static const float kS[kRaceTrafficValues] = {0.0f, 0.5f, 1.0f, 2.0f, 1.5f, 3.0f};
+    static const float kS[kRaceTrafficValues] = {0.0f, 0.5f, 1.0f, 2.0f, 1.5f, 5.0f};
     return t >= 0 && t < kRaceTrafficValues ? kS[t] : 1.0f;
 }
 // TRAFFIC's row order (the page's: lightest to heaviest) as stored values

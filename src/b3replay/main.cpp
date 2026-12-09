@@ -357,6 +357,7 @@ struct Replay {
         view.movie_fill = args.movie_fill;
         view.whole_track = args.whole_track;
         view.hud_sharp = args.hud_sharp;
+        view.hud_sharp_arg = args.hud_sharp;   // issue #24
         view.hud_reproject = args.hud_reproject;
         view.deform = args.deform;
         view.crash_objects = args.crash;
@@ -418,7 +419,7 @@ struct Replay {
         const double x = std::clamp(t * 60.0 + 1e-6, 0.0, n);
         const std::size_t i = std::size_t(std::floor(x));
         auto f = b3replay::frame_at(timeline, s.first + i, x - double(i), interpolate);
-        if (!fe) view.apply_fov(f.cam, f.vehicles);   // settings1 (drawn-only FOV)
+        if (!fe) view.apply_fov(f.cam, f.vehicles, b3replay::kPlayerRaceCar, &cap.heads, f.race_options);   // settings1 (drawn-only FOV; tallcam: the heads)
         if (!fe) view.frame_lights(timeline, s.first + i, f.alpha, f);   // taillights
         return f;
     }
@@ -1917,7 +1918,7 @@ int run_offscreen(Replay& r) {
     if (sweep && (long(r.cap.ticks[i].poll) != poll)) continue;   // outside the segment
     const std::string out_png = sweep ? r.args.offscreen + "/native_" + std::to_string(poll) + ".png" : r.args.offscreen;
     auto f = b3replay::frame_at(r.timeline, i, r.args.alpha, true);
-    if (!r.fe) r.view.apply_fov(f.cam, f.vehicles);   // settings1
+    if (!r.fe) r.view.apply_fov(f.cam, f.vehicles, b3replay::kPlayerRaceCar, &r.cap.heads, f.race_options);   // settings1 (tallcam: the heads)
     if (!r.fe) r.view.frame_lights(r.timeline, i, f.alpha, f);   // taillights
     const auto& c = f.cam;
     int w = r.args.w, h = r.args.h;
@@ -1970,7 +1971,7 @@ int run_offscreen(Replay& r) {
         for (std::size_t k = i > s.first + std::size_t(r.args.bloom_warmup) ? i - std::size_t(r.args.bloom_warmup) : s.first; k < i; ++k) {
             auto wf = b3replay::frame_at(r.timeline, k, 0.0, true);
             if (!wf.cam.valid) continue;
-            if (!r.fe) r.view.apply_fov(wf.cam, wf.vehicles);   // settings1
+            if (!r.fe) r.view.apply_fov(wf.cam, wf.vehicles, b3replay::kPlayerRaceCar, &r.cap.heads, wf.race_options);   // settings1 (tallcam)
             b3gfx::FrameParams wp;
             b3view::frame_params(r.view.sky, wf.cam.m.r[3], wf.cam.m.r[2], r.args.fog, r.args.specular, wp);
             b3replay::game_view_proj(wf.cam, r.args.size_set ? float(w) / float(h) : wf.cam.half_w / wf.cam.half_h, wp.view_proj);
@@ -2179,7 +2180,7 @@ int run_profile(Replay& r) {
             r.view.frame_lights(r.timeline, i, f.alpha, f);   // taillights
             const std::uint64_t ta = b3live::now_ns();
             r.view.prof_ns.fill(0);
-            r.view.apply_fov(f.cam, f.vehicles);
+            r.view.apply_fov(f.cam, f.vehicles, b3replay::kPlayerRaceCar, &r.cap.heads, f.race_options);   // (tallcam: the heads)
             b3gfx::FrameParams fp;
             b3view::frame_params(r.view.sky, f.cam.m.r[3], f.cam.m.r[2], r.args.fog, r.args.specular, fp);
             b3replay::game_view_proj(f.cam, aspect, fp.view_proj);
@@ -2589,6 +2590,11 @@ void build_mod_overlay(const std::string& ids, const std::string& hash) {
     // patches3: the mods' [textures] packs, above the player's own HD pack (hd_enable in b3replay_main). The HD pack is
     // opened once: a narrowing (b3r_mods_set) that comes after that leaves the packs as they were for this run (they
     // change only the picture; the game, the disc files and the set hash follow the narrowed set).
+    {   // nightlights2: the mods' [lights] folders, searched after the user's own for each place's lights file
+        std::vector<std::string> lights;
+        for (const fs::path& l : o->lights_folders()) lights.push_back(b3mod::path_utf8(l));
+        b3night::set_mod_lights_folders(std::move(lights));
+    }
     std::vector<std::string> textures;
     for (const fs::path& t : o->texture_packs()) textures.push_back(b3mod::path_utf8(t));
     if (!g_mods_hd_done) g_mods_textures = std::move(textures);
@@ -2712,7 +2718,9 @@ int b3replay_main(int argc, char** argv) {
         a.msaa = s.msaa;
         a.vsync = a.vsync || s.vsync;
         a.fullscreen = a.fullscreen || s.fullscreen;
-        if (const int cap = b3settings::effective_frame_cap(s.frame_cap, int(std::thread::hardware_concurrency())); cap > 0) a.max_fps = cap;   // slowcpu: Auto
+        const char* act = std::getenv("B3_AUTO_CAP_THREADS");   // (evencap, dev only: as live.cpp's)
+        const int threads = act && *act ? std::atoi(act) : int(std::thread::hardware_concurrency());
+        if (const int cap = b3settings::effective_frame_cap(s.frame_cap, threads); cap > 0) a.max_fps = cap;   // slowcpu: Auto
         {   // fifauto (diagnostics, nothing saved): $B3_MSAA=1|2|4|8 (another number: the next lower of them), $B3_VSYNC=0|1, $B3_FRAME_CAP=<fps> win over the settings for
             // this run, so one Terminal line can compare them (B3_PERF_BISECT)
             if (const char* e = std::getenv("B3_MSAA"); e && *e) { const int n = std::atoi(e); a.msaa = n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 1; std::printf("[b3settings] MSAA %d for this run ($B3_MSAA)\n", a.msaa); }

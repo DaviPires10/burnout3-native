@@ -10,6 +10,7 @@
 #ifndef B3NATIVE_REPLAY_STREAM_H
 #define B3NATIVE_REPLAY_STREAM_H
 
+#include "b3port/spawn.h"   // spawnsafe
 #include "replay_file.h"
 
 #include <condition_variable>
@@ -55,7 +56,14 @@ public:
     // `rotate_dir` (automatic recordings): rotate() there after the first write, so a session that never ends cleanly
     // still keeps the folder at the newest kKeepRecorded
     explicit StreamWriter(fs::path file, fs::path rotate_dir = {}) : file_(std::move(file)), rotate_dir_(std::move(rotate_dir)) {
-        thread_ = std::thread([this] { run(); });
+        try {   // spawnsafe: refused, no copy on disk as the session goes (its own write at the end stays); nothing queued
+            if (b3port::spawn_refused()) throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+            thread_ = std::thread([this] { run(); });
+        } catch (const std::system_error&) {
+            b3port::spawn_note("the replay's stream writer");
+            nothread_ = true;
+            error_ = "no thread for the stream writer: no copy as the session went (the replay itself is written at the end)";   // (the log only)
+        }
     }
     ~StreamWriter() { stop(); }
     StreamWriter(const StreamWriter&) = delete;
@@ -64,6 +72,7 @@ public:
     // Game thread, at a checkpoint (VBlank v, every op of v taken): the entries `r` gained since the last call. `r`'s
     // lists only ever grow (Recorder); one that shrank is sent whole again.
     void checkpoint(const Replay& r, std::uint64_t v) {
+        if (nothread_) return;
         StreamPart p;
         p.vblank = v;
         Replay& h = p.head;
@@ -110,6 +119,7 @@ public:
     std::string error() const { std::lock_guard<std::mutex> lock(m_); return error_; }
 
 private:
+    bool nothread_ = false;   // spawnsafe: the writer's thread refused
     void apply(StreamPart& p) {
         Replay& c = copy_;
         Replay& h = p.head;

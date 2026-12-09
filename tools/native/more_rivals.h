@@ -472,7 +472,7 @@ inline void MoreRivals::difficulty(const b3host::CallArgs& c, b3host::CallResult
 // race that set no record leaves it (race_options.h)
 inline void MoreRivals::records(const b3host::CallArgs& c, b3host::CallResult& r) {
     MoreRivals& m = *instance();
-    if (!m.active_) { m.records_next_(c, r); return; }
+    if (!m.active_ || extras_count()) { m.records_next_(c, r); return; }   // (extrascount: counted)
     const std::uint64_t kinds = records_without_kinds(m.records_next_, c, r);   // records_guard.h
     std::printf("more_rivals: the race had %d cars: the record kinds %llu not written\n", more_rivals_detail::kGameCars + m.extra_,
                 static_cast<unsigned long long>(kinds));
@@ -483,7 +483,7 @@ inline void MoreRivals::records(const b3host::CallArgs& c, b3host::CallResult& r
 inline void MoreRivals::profile_counts(const b3host::CallArgs& c, b3host::CallResult& r) {
     MoreRivals& m = *instance();
     m.profile_next_(c, r);
-    if (m.active_) r.v0 = u_long128{};
+    if (m.active_ && !extras_count()) r.v0 = u_long128{};   // (extrascount: counted)
 }
 
 // TEST (B3NATIVE_MORE_RIVALS_TEST_SHADOW=n): at the player's n-th score update after each prepare, the shadow's non-zero

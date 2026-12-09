@@ -30,7 +30,10 @@
 #include "b3asset/crash.h"
 #include "b3gfx/b3gfx.h"
 #include "capture.h"
+#include "lampdamage.h"   // gh37
 #include "coronas.h"
+#include "night_lights.h"   // nightlights1
+#include "lights_file.h"    // nightlights2
 #include "rain.h"     // weather: the falling rain
 #include "effects.h"
 #include "menumouse.h"
@@ -94,6 +97,10 @@ struct Frame {
     float alpha = 0;
     std::uint8_t race_time = 0;  // todrace (Tick::race_time.race): 0 the TIME OF DAY row's, 1 day, 2 night; weather: 3 rain, 4 night rain (drawn only)
     bool mirror = false;         // gameopts (Tick::race_time.game_options bit 0): MIRROR MODE's race, the 3D drawn mirrored
+    bool health_valid = false;   // gh37 (Tick::health): the players' race car health, while HEADLIGHT DAMAGE is on
+    float health[2] = {1.0f, 1.0f};
+    std::uint64_t race_options = 0;   // tallcam (Tick::race_time.options): the race's records word (heavyseries bit 13,
+                                      // trafficseries bit 28, customseries bit 29: the player's car on a borrowed camera)
     Camera cam;
     std::vector<Vehicle> vehicles;
     int slot_unit[17], slot_kind[17];
@@ -207,7 +214,8 @@ void traffic_probe(const Timeline& tl, std::size_t i, TrafficProbeStats* stats =
 // camfixes: the chased car of camera `c` among `vehicles` as View::apply_fov takes it: `car_id` (0: any race car, the
 // choice before camfixes); its id (0: none), `best` its distance along the view less a share of its radius, `best_rear`
 // its rear's distance (view.cpp)
-std::uint32_t chase_target(const Camera& c, const std::vector<Vehicle>& vehicles, std::uint32_t car_id, float& best, float& best_rear);
+std::uint32_t chase_target(const Camera& c, const std::vector<Vehicle>& vehicles, std::uint32_t car_id, float& best, float& best_rear,
+                           std::uint32_t box_reach_id = 0);   // tallcam: that vehicle in front enough by its box
 
 struct HudProjection {
     float view_proj[16] = {};                   // the 3D pass's view-projection (b3gfx column-major, clip y up)
@@ -284,59 +292,7 @@ struct CarPaint {
 // custom colour, `game` the game's; $B3_PAINT_SECOND = RRGGBB the second colour; $B3_DECALS = 0 decals off, 1 on;
 // $B3_PAINT_FINISH = gloss / metallic / pearl (both players).
 CarPaint car_paint_env(int p, CarPaint base = {});
-// Night mode (remaster-features §17; drawn only, off by default): GRAPHICS > TIME OF DAY: Night (pcsettings apply_view),
-// or $B3_NIGHT=1 (wins over the setting; 0 forces day). The race's frame is graded after the fog (desaturated, a cool
-// tint, a curve; b3gfx's night.frag), the sky replaced by a night sky (a gradient, the original sky dimmed, moonlit
-// clouds, stars, the moon with its halo at the ENVIRO sun's bearing), each car throws a headlight beam, the race cars'
-// and traffic's head and tail lights (their coronas) are lit and stay bright, so the bloom makes them glow. The moon
-// (MOON, $B3_MOON=0/1) lights the scene: the cars' key light and gloss, the track's faces and relief turned to it.
-// Tuning (each "r,g,b" or numbers): $B3_NIGHT_WORLD (the world's multiplier), $B3_NIGHT_SKY (the original sky's),
-// $B3_NIGHT_LAMP (the headlights' colour), $B3_NIGHT_BEAM = "tan of the half angle, range m, pool gain, throw gain",
-// $B3_NIGHT_GRADE = "saturation, gamma", $B3_NIGHT_MOON = "r,g,b" (the moonlight), $B3_NIGHT_STARS. Nothing runs while off.
-struct NightLook {
-    bool on = false;
-    bool moon = true;                                // MOON: the disc, its halo and its light
-    float world[3] = {0.31f, 0.36f, 0.55f};          // the world's multiplier (after the desaturation)
-    float sat = 0.42f, gamma = 1.18f, pivot = 0.5f;  // the grade: the saturation kept, the curve pow(c / pivot, gamma) x pivot
-    float sky[3] = {0.035f, 0.045f, 0.09f};          // the original sky's share in the night sky
-    float zenith[3] = {0.004f, 0.007f, 0.022f};      // the night sky's gradient (frame units)
-    float horizon[3] = {0.026f, 0.036f, 0.066f};
-    float stars = 0.5f;
-    float moon_disc[3] = {0.72f, 0.73f, 0.76f};       // the disc (frame units: bright enough for the bloom)
-    float moon_size = 0.021f;                        // its angular radius (rad)
-    float halo = 0.24f;
-    float cloud = 0.6f;                              // the clouds lit by the moon
-    float moonlight[3] = {0.55f, 0.66f, 0.88f};      // the moon's light: silver-blue (frame units)
-    float car[3] = {0.95f, 0.45f, 0.8f};             // cars: SH scale, env scale, moon key gain
-    float facing = 0.55f;                            // track: moonlit faces
-    float flat = 0.5f;                               // track: the baked daylight's contrast flattened (nightfix; $B3_NIGHT_FLAT)
-    // the street lamps' coronas (nightfix, View::night_lamp_coronas): colour gain (GS units on the lamp's tint), half
-    // size (m), the least half size as a share of the view's half width ($B3_NIGHT_LAMP_CORONA; gain 0: none)
-    float lamp_corona[3] = {230.0f, 2.2f, 0.012f};
-    float relief = 1.6f;                             // the track's relief by the moon when SURFACE DETAIL is off
-    float lamp[3] = {1.0f, 0.93f, 0.80f};
-    float shape[4] = {0.26f, 80.0f, 2.0f, 1.6f};     // light.frag: tan of the half angle, range, pool gain, throw gain
-    // nightlights (§17.2): the projected beam (beam.frag): the spill's inner / outer half angle (deg), falloff d0 (m),
-    // the spill's gain, fade start / end (m), dip (deg), lamp height above the ground (m), the hot core's inner / outer
-    // half angle (deg) and gain; $B3_NIGHT_SPOT sets them in this order
-    float spot[11] = {12.0f, 34.0f, 16.0f, 2.2f, 45.0f, 75.0f, 2.0f, 0.6f, 3.0f, 9.0f, 5.0f};   // 1.3.0: spill to 34 deg (owner: more spread)
-    // how many cars get a projected beam: 8 (HIGH, ULTRA), 4 (MEDIUM), 0 = the ground quads (LOW, PS2 ORIGINAL);
-    // pcsettings from the preset, $B3_NIGHT_LIGHTS wins
-    int lights = 8;
-    // tunnels: enclosed = smoothstep(0.6, 0.9, the roof rays' cover) x smoothstep(0.75, 0.95, the 60-degree ring's), the
-    // rays cast while sky_open < 0.6 (nightfix, §35.1: sky_open jumps 0..0.37 inside a tunnel, so it only gates; lo and
-    // hi are kept for the variable's layout and unused), smoothed over `tau` s; the grade loses fade x enclosed of its
-    // strength within near m, full again at far m ($B3_NIGHT_TUNNEL = "lo, hi, tau, fade, near, far"; fade 0: off)
-    float tunnel[6] = {0.15f, 0.35f, 0.5f, 0.8f, 60.0f, 140.0f};
-    // the tunnels' light fixtures (DrawItem::night_emissive): gain over the pre-grade colour, texel luminance ramp
-    // ($B3_NIGHT_FIXTURE; $B3_NIGHT_FIXTURES = "name,name,..." replaces the route's name list, to find the names)
-    float fixture[3] = {1.0f, 0.6f, 0.8f};
-    // street lights (§17.2): how many lamps light the road (32 HIGH / ULTRA, 8 MEDIUM, 0 LOW / PS2: from `lights`);
-    // $B3_NIGHT_STREET = the count, $B3_NIGHT_STREET_SHAPE = "inner deg, outer deg, d0 m, gain, fade start m, fade end m, reference height m" (nightfix: d0
-    // and the fade scale with the lamp's height over the reference, 0.75..2)
-    int street = -1;                                  // -1: from `lights`
-    float street_shape[7] = {45.0f, 72.0f, 7.0f, 4.0f, 14.0f, 24.0f, 12.0f};   // (gain 2.2 -> 4.0: round 3, the pools were too faint)
-};
+using b3night::NightLook;   // nightlights3: night_lights.h (shared with the editor)
 // weather (remaster-features §38): the rain's look. By day the night grade's pass with day values (b3gfx Night::lit
 // false): the world greyer and a little darker, its baked sun stripes softened, the sky an overcast grey over a ghost of
 // the original (its clouds and backdrop), no sun, sun shadows or lens flare, a nearer grey fog, the cars' env map dimmer.
@@ -353,55 +309,22 @@ struct WeatherLook {
     float sky_grey = 0.75f;                          // by day: the sky dome and backdrops this far to their own grey (DrawItem::overcast)
     float wet = 1.0f;                                // the wet road (FrameParams::Surface::wet)
     float reflect[3] = {0.28f, 0.29f, 0.31f};        // by day: the wet road's sky (the full-screen specular's colour)
-    float night_reflect[3] = {0.05f, 0.05f, 0.055f}; // at night: the town's light on the clouds, mirrored
+    // rainhaze (the owner's: an orange haze over the whole map at night in the rain): the night rain's sky, horizon (the
+    // fog's colour: the thicker fog spread it over the distance) and wet-road mirror were a warm grey, twice the dry
+    // night's brightness; now a darker, cool grey near the dry night's (horizon 0.026, 0.036, 0.066)
+    float night_reflect[3] = {0.035f, 0.040f, 0.050f}; // at night: the clouds' faint light, mirrored
     float fog_near = 1.8f;                           // the fog as at this times the distance
     float fog_max = 0.8f;                            // at least this much fog far away
-    float night_sky[3] = {0.040f, 0.038f, 0.042f};   // night rain: the clouds lit by the town
-    float night_horizon[3] = {0.060f, 0.055f, 0.055f};
+    float night_sky[3] = {0.022f, 0.026f, 0.036f};   // night rain: the clouds, faintly lit
+    float night_horizon[3] = {0.030f, 0.036f, 0.052f};
     float night_moonlight = 0.35f;                   // the moonlight's share
 };
-inline bool night_env_set() { const char* e = std::getenv("B3_NIGHT"); return e && *e; }
+using b3night::night_env_set;
 // weather (remaster-features §38): $B3_WEATHER = rain / 1 (on) or dry / 0 (off) wins over the WEATHER row
 inline bool weather_env_set() { const char* e = std::getenv("B3_WEATHER"); return e && *e; }
 inline bool weather_env_rain() { const char* e = std::getenv("B3_WEATHER"); return e && (*e == '1' || *e == 'r'); }
-inline NightLook night_env() {
-    NightLook n;
-    const char* e = std::getenv("B3_NIGHT");
-    n.on = e && *e && std::strcmp(e, "0") != 0;
-    if (const char* m = std::getenv("B3_MOON"); m && *m) n.moon = std::strcmp(m, "0") != 0;
-    const auto read = [](const char* name, float* v, int count) {
-        const char* s = std::getenv(name);
-        for (int k = 0; s && *s && k < count; ++k) {
-            char* end = nullptr;
-            const float x = std::strtof(s, &end);
-            if (end == s) break;
-            v[k] = x;
-            s = *end == ',' ? end + 1 : end;
-        }
-    };
-    read("B3_NIGHT_WORLD", n.world, 3);
-    read("B3_NIGHT_SKY", n.sky, 3);
-    read("B3_NIGHT_LAMP", n.lamp, 3);
-    read("B3_NIGHT_BEAM", n.shape, 4);
-    float g[2] = {n.sat, n.gamma};
-    read("B3_NIGHT_GRADE", g, 2);
-    n.sat = g[0];
-    n.gamma = g[1] >= 0.1f ? g[1] : 0.1f;   // at least 0.1, NaN too (the curve and the fog colour's inverse divide by it)
-    read("B3_NIGHT_MOON", n.moonlight, 3);
-    read("B3_NIGHT_STARS", &n.stars, 1);
-    read("B3_NIGHT_SPOT", n.spot, 11);
-    read("B3_NIGHT_TUNNEL", n.tunnel, 6);
-    read("B3_NIGHT_FIXTURE", n.fixture, 3);
-    if (const char* l = std::getenv("B3_NIGHT_STREET"); l && *l) n.street = std::clamp(std::atoi(l), 0, 32);
-    read("B3_NIGHT_STREET_SHAPE", n.street_shape, 7);
-    read("B3_NIGHT_FLAT", &n.flat, 1);
-    read("B3_NIGHT_LAMP_CORONA", n.lamp_corona, 3);
-    if (const char* l = std::getenv("B3_NIGHT_LIGHTS"); l && *l) n.lights = std::clamp(std::atoi(l), 0, 8);
-    return n;
-}
-// The moon's direction for a route whose ENVIRO sun is `to_sun`: the sun's bearing (the baked shadows then fall away
-// from the moon), its height kept between 10 and 20 degrees so the moon shows in the chase camera's view.
-void moon_direction(const float to_sun[3], float out[3]);
+using b3night::night_env;
+using b3night::moon_direction;
 
 struct View {
     NightLook night = night_env();              // night mode (remaster-features §17), set in post_frame / draw_list
@@ -482,7 +405,17 @@ struct View {
     // camfixes (2026-11-22): the chased car is the view's own player car (`car_id`; view 0: kPlayerRaceCar), never
     // another car that happens to be ahead (a car passing between the camera and the player's, the car behind in a
     // look-back view: the offsets then jumped to it, or pushed the eye into the player's own car)
-    void apply_fov(Camera& c, const std::vector<Vehicle>& vehicles, std::uint32_t car_id = kPlayerRaceCar) const;
+    // tallcam: `heads` (the frame's model headers) lets it find the driven vehicle's file (borrowed_camera)
+    void apply_fov(Camera& c, const std::vector<Vehicle>& vehicles, std::uint32_t car_id = kPlayerRaceCar,
+                   const std::vector<ModelHead>* heads = nullptr, std::uint64_t race_word = 0) const;
+    // tallcam: the vehicle drives with a borrowed or low chase camera: a traffic vehicle (.BTV, its donor's camera) or a
+    // heavyweight (PVEH/HEVY, an extra car of that donor too); a race car of the other classes never
+    // (Fable's review: where the port put the car on such a camera -- the race's records word: a HEAVYWEIGHTS series race,
+    // a TRAFFIC series race, an extra car's race whose car is built on one -- not by the file alone: the game's own
+    // heavyweights in Crash mode keep their camera)
+    bool borrowed_camera(const Vehicle& v, const std::vector<ModelHead>& heads, std::uint64_t race_word) const;
+    mutable std::map<ModelHead, bool> borrowed_cam_;   // (by header: match_car once each)
+    mutable bool tallcam_last_ = false;                 // (the log's: the driven car on a borrowed camera)
     // camfixes2: the game's time of the frame apply_fov is given next, in polls (fractional between ticks; the live
     // view sets it). With it the offsets ease in and out over kChaseEase polls when the player's car starts or stops
     // being chased (a takedown camera's blend, a swinging camera turning off the car, back from a look-back), instead
@@ -520,6 +453,14 @@ struct View {
     // carpaint: the local players' paint ([0] player 1 and the front end's car, [1] player 2), and per car file its paint
     // map and the map's texture (made once, when a player's car first needs it; ok false: the car has one paint)
     CarPaint car_paint[2] = {car_paint_env(0), car_paint_env(1)};
+    // gh35 (rivalpaint.h): RIVAL PAINT Schemes (1; $B3_RIVAL_PAINT=0/1 wins): the other race cars in the list's schemes
+    int rival_paint = 0;
+    const CarPaint* rival_car_paint(const Vehicle& v) const;
+    mutable std::set<std::uint64_t> rival_logged;   // gh35: the cars whose scheme was logged
+    // gh37 (lampdamage.h): HEADLIGHT DAMAGE on (1): the players' headlights by their health (Frame::health)
+    int headlight_damage = 0;
+    LampGains player_lamps(const Frame& f, int player) const;
+    mutable int lamp_stage_logged[2] = {0, 0};   // gh37: the stage last logged per player
     // padpaint: the map is made on a worker (async_paint: the live window; the car is drawn in the game's paint until it
     // is ready, no frame waits ~30 ms for it) or at once (the offline tools); kept across routes, only its texture made again
     struct PaintMap {
@@ -586,6 +527,7 @@ struct View {
     bool show_hud = true;                       // --no-hud / U
     bool hud_wide = true;                       // --hud-layout wide (default) | 43 / Y: edge anchoring at wide aspects (hud2)
     bool hud_sharp = true;                      // --hud-filter sharp (default) | game / J: crisp magnified font edges (hud2)
+    bool hud_sharp_arg = true;                  // issue #24: --hud-filter's choice (apply_view: HUD FILTER Game turns it off)
     // mac5: SmallFont's sharp alpha threshold (B3_SMALLFONT_LEVEL); menu-font: 0.3 -> 0.2 (strokes 1.4 -> 1.6 texels) and
     // a floor in output pixels (view.cpp)
     float small_font_level = 0.2f;
@@ -788,6 +730,7 @@ struct View {
     static TrackPrep prepare_track(const std::string& route_dir, const std::string& game);
     bool load_prepared(b3gfx::Device& dev, TrackPrep&& p, std::string* why);
     int car_file(const ModelHead& head);
+    int vehicle_file(const Vehicle& v, const std::vector<ModelHead>& heads);   // customvanilla: an extra car's own, else car_file
     b3view::CarModel* car_model(b3gfx::Device& dev, int file, int paint, int lod);
     // The paint a vehicle's model is drawn in (vehicle_draws; vpreload the same): the game's v.paint, or a local player's
     // own paint (carpaint: a custom colour over the reference paint's texture, another model in the cache); own / pm the
@@ -863,10 +806,10 @@ struct View {
     // height: above its foot (m); extent: its group's vertical extent (m: a pole alone, or an arm / a head)
     // base: the x / z of its group's lowest point (a pole's foot, or where an arm leaves its pole); arm: the lamp is
     // 1 m or more out from its base (an arm's lens), else on its base's vertical (a pole top, a bend, a head on a post)
-    struct NightStreet { float pos[3], colour[3], height, extent = 0, base[2] = {0, 0}; bool arm = false; std::uint8_t kind = 0; };
+    using NightStreet = b3night::NightStreet;   // (nightlights1: night_lights.h)
     // the pool's size for a lamp this high (m): the shape's d0 and fade x height / the reference height (street_shape[6]),
     // kept within 0.75..2
-    float night_street_scale(float height) const { return std::clamp(height / std::max(night.street_shape[6], 1.0f), 0.75f, 2.0f); }
+    float night_street_scale(float height) const { return b3night::street_scale(height, night.street_shape[6]); }
     // (nightfix: loaded at the route's load only when the race is at night or $B3_NIGHT is set, else on the first night
     // frame: no load time by day)
     mutable std::vector<NightStreet> night_streets;
@@ -877,6 +820,13 @@ struct View {
     // (Glow), 2 as the Xbox draws them (Xbox; xboxglow §35.5: the fittings' alpha glow masks, self-lit). Without
     // settings (the offscreen tools): $B3_TUNNEL_LIGHTS (tunnel_lights_env), else Game
     int tunnel_lights = [] { const char* e = std::getenv("B3_TUNNEL_LIGHTS"); return e && *e ? tunnel_lights_env(e) : 0; }();
+    // ROAD ARROWS AT NIGHT (arrowglow; GRAPHICS > LIGHTING with EXPERIMENTAL NIGHT, pcsettings; $B3_ROAD_ARROWS wins): 1 Glow
+    // (the default, the offscreen tools' too) -- the road-closure boards (STATIC +0x28) self-lit at night
+    // (b3night::road_board_tag); 0 As by day (graded with the frame). Night only: by day nothing of it runs
+    int road_arrows = b3night::road_arrows_env(std::getenv("B3_ROAD_ARROWS"), 1);
+    // WINDOW LIGHT COLOUR (windowtint; pcsettings, $B3_WINDOW_LIGHT wins): 0 As set (the default, the offscreen tools'
+    // too), 1 Warm, 2 Neutral, 3 Cool, 4 Mixed -- FrameParams::Night::win_tint at night (b3night::window_light_tint)
+    int window_light = b3night::window_light_env(std::getenv("B3_WINDOW_LIGHT"), 0);
     // the fittings for the day halos: built on a worker at the route's load when the route has any (whatever the setting:
     // it reaches the view after the load), taken on the first day frame that draws them (waiting if not done: a few ms
     // after the load). day_route: the route has fittings, else no day glow pass runs. (Declared after `hi`, which the
@@ -892,16 +842,46 @@ struct View {
     void night_lamp_coronas(const Camera& cam, std::vector<CoronaQuad>& quads, bool day = false) const;   // nightfix: the lamps' coronas
     // nightfix: the front-lit billboards' floodlights (the '+' boards of the region's fixture table): per board plane
     // 1-4 fixtures along its bottom edge, 1 m out on each side (the camera's side lights it), aimed at the board's middle
-    struct NightBoard { float pos[3], axis[3], normal[3], size; };
+    using NightBoard = b3night::NightBoard;
     mutable std::vector<NightBoard> night_boards;
     void night_board_load() const;
     void night_board_frame(const Frame& f, b3gfx::FrameParams& fp) const;
     static std::array<std::uint8_t, 3> night_window_grid(const b3asset::Texture& tx);   // nightfix: mean, columns, rows
     // round 3b: the neon and LED signs (the region's '!' fixtures) as coronas: one per sign (its triangles in 3 m cells,
     // neighbours joined), at its centre, its size, the colour of its lit texels (loaded with the lamps)
-    struct NightGlow { float pos[3], colour[3], half; };
+    using NightGlow = b3night::NightGlow;
     mutable std::vector<NightGlow> night_glows;
     void night_glow_load() const;
+    // nightlights2: the place's lights files (lights_file.h, found by b3night::find_lights_files), read with the night
+    // lights (never by day); its long lights; whether the fixture tags took its texture lines (else night_retag on the
+    // first night frame)
+    mutable std::vector<b3night::LightsFile> lights_files;   // (layered: the port's, the mods', the player's; find_lights_files)
+    // nightlights4 (windows): the files' windows looks per texture and their cells set by hand (a table, uploaded in
+    // draw_list when it changes: win_tex its two textures, kNone before)
+    // nightlights5: per track unit the share its lights' glows take (0 not drawn, then up to 1 over kGlowFadeIn s; a
+    // light without a unit always 1), from draw_list's units; glows reach kGlowFar m at night
+    static constexpr float kGlowFadeIn = 0.5f, kGlowFar = 1500.0f;
+    std::map<int, float> unit_since;
+    std::vector<float> unit_alpha;
+    bool unit_gate = false;   // (draw_list: the game's units drawn -- not the whole track -- so the glows follow them)
+    // nightlights5: the distant lamps' look (the files' farglow lines; the far tier's ground glows) and the pools' cut
+    mutable b3night::FarGlow night_far;
+    mutable float pool_cut = 0;
+    const b3night::FarGlow& far_glow_now() const;
+    mutable b3night::WindowLooks night_win_looks;
+    mutable b3night::WindowTable night_win_table;
+    mutable bool night_win_dirty = false;
+    b3gfx::TextureId night_win_tex[3] = {b3gfx::kNone, b3gfx::kNone, b3gfx::kNone};   // keys, states, (nightlights6) rects
+    mutable std::vector<std::string> lights_paths;
+    mutable bool lights_read = false;
+    bool fixtures_from_file = false;
+    mutable std::vector<b3night::NightStrip> night_strips;
+    mutable std::vector<b3night::NightRect> night_rects;
+    void lights_file_load() const;
+    // the region's fixture table with the file's texture lines (diagnostics: $B3_NIGHT_FIXTURES' list instead, the tags only)
+    std::vector<std::string> night_fixture_list(bool diagnostics = true) const;
+    std::uint8_t night_tag(b3gfx::DrawItem& it, const b3asset::Texture& tx, const std::string& name, const std::vector<std::string>& list);
+    void night_retag();
     struct NightCover {
         bool built = false;
         std::vector<float> tri;                                      // 9 floats per triangle
@@ -910,8 +890,19 @@ struct View {
         std::vector<std::uint32_t> ids;                              // triangle indices per cell
     };
     mutable NightCover night_cover_grid;
+    // finishfollow: the line-of-sight grid (the units' and the instances' opaque and cut-out triangles: walls, bridges,
+    // trees, rails; not the translucent ones), built on a worker at the first sight_blocked of a route
+    // (the worker reads hi.model's draws, vertices, indices and transforms only, which nothing changes after the load:
+    // night_retag and animate change the scene's items, the HD textures its textures; clear_resources and load_track wait
+    // for it before hi is replaced, and it is declared after hi, so it is waited for before hi goes)
+    mutable NightCover sight_grid;
+    mutable std::future<NightCover> sight_job;
+    static NightCover build_grid(const b3asset::Model& m, bool instances);
     void night_cover_build() const;
     float night_cover(const float pos[3], float* wide = nullptr) const;   // wide: the 60-degree ring's share (nightfix)
+    // finishfollow (1.4.1): whether the segment a -> b crosses the route's own geometry (the cover grid's triangles: the
+    // units' opaque surfaces, not the instances, foliage or fences): the finish camera's line of sight
+    bool sight_blocked(const float a[3], const float b[3]) const;
     void blur_frame(const Frame& f, b3gfx::FrameParams& fp) const;   // the zoom blur part of post_frame
     void bloom_frame(const Frame& f, b3gfx::FrameParams& fp) const;  // the bloom part of post_frame
     // The HUD frame's draws as 2D-stage items (b3gfx DrawItem::overlay) for an output of `aspect` = width / height:
@@ -927,6 +918,7 @@ struct View {
     // hud4: with `proj` (and hud_reproject), each world-anchored marker (HudFrame::markers) is moved from the place the
     // game projected it to with its captured viewport to its point's place in this frame's 3D: the anchor vehicle's
     // interpolated position + the captured offset, through proj->view_proj, and scaled by the game's size rule.
+    bool frontend_frame_ = false;   // issue25: hud_list runs for frontend_frame (the front end's 2D; MENU LAYOUT Edges passes frontend false)
     bool hud_split_pass_ = false;   // promptround: hud_list runs for the split-screen own layout (prompts keep their quads)
     void hud_list(b3gfx::Device& dev, const std::shared_ptr<const HudFrame>& hud, const std::map<std::uint64_t, std::shared_ptr<const HudTexture>>& textures,
                   float aspect, std::vector<b3gfx::DrawItem>& out, int out_h, int out_w, const HudProjection* proj = nullptr,

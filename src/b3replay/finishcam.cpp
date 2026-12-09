@@ -84,7 +84,7 @@ void FinishShots::at(float t, int& set_piece, int& shot, float& into) {
     into = in_piece - float(j) * each;
 }
 
-void FinishView::step(const FinishShots& shots, float dt, const Mat34& car) {
+void FinishView::step(const FinishShots& shots, float dt, const Mat34& car, const Sight* sight) {
     if (!on) {
         on = true;
         t = 0;
@@ -106,27 +106,76 @@ void FinishView::step(const FinishShots& shots, float dt, const Mat34& car) {
     roam = std::sqrt(rx * rx + rz * rz);
     float aim[3];
     for (int k = 0; k < 3; ++k) aim[k] = (follow || roam <= kFollow ? car.r[3][k] : start[k]) + (k == 1 ? kAim : 0.0f);
-    if (follow) {   // camfixes: point-to-point: the shot travels with the car
-        if (s != shot) {   // a cut: the shot's frame from the car's level heading now
+    const bool cut = s != shot;
+    if (cut) {   // a cut: the shot's offset (following: in the car's level heading now), aimed at once
+        if (follow) {
             float x[3] = {car.r[0][0], 0.0f, car.r[0][2]}, z[3] = {car.r[2][0], 0.0f, car.r[2][2]};
             norm(x);
             norm(z);
             for (int k = 0; k < 3; ++k) { ax[k] = x[k]; az[k] = z[k]; }
         }
-        const float* o = shots.offset[s];
-        for (int k = 0; k < 3; ++k) eye[k] = car.r[3][k] + ax[k] * o[0] + az[k] * o[2] + (k == 1 ? o[1] : 0.0f);
-    }
-    if (s != shot) {   // a cut: the shot's camera, aimed at once
         shot = s;
         const float* o = shots.offset[s];
         for (int k = 0; k < 3; ++k) {
-            if (!follow) eye[k] = start[k] + ax[k] * o[0] + az[k] * o[2] + (k == 1 ? o[1] : 0.0f);
+            off[k] = ax[k] * o[0] + az[k] * o[2] + (k == 1 ? o[1] : 0.0f);
             look[k] = aim[k];
         }
+        scale = 1.0f;
+        blocked = 0;
+    } else if (follow) {   // finishfollow: the eye travels with the car, so the aim stays on it (an eased aim trails
+        for (int k = 0; k < 3; ++k) look[k] = aim[k];   // a car at 60 m/s by 15 m: the shot looked at the road behind it)
     } else {
         const float fa = std::min(1.0f, kAimRate * dt);
         for (int k = 0; k < 3; ++k) look[k] += (aim[k] - look[k]) * fa;
     }
+    // the eye: the anchor (camfixes / finishfollow: the car, travelling with it; else where it crossed the line) plus the
+    // offset x scale, the scale brought in where the line of sight is blocked (finishfollow)
+    const float* anchor = follow ? car.r[3] : start;
+    auto eye_at = [&](float sc, float e[3]) { for (int k = 0; k < 3; ++k) e[k] = anchor[k] + off[k] * sc; };
+    auto clear = [&](float sc) {
+        float e[3];
+        eye_at(sc, e);
+        float v[3] = {e[0] - look[0], e[1] - look[1], e[2] - look[2]};
+        const float n = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        if (n > 1e-3f) for (int k = 0; k < 3; ++k) e[k] += v[k] / n * 0.5f;   // (the near plane past the eye)
+        return !(*sight)(look, e);
+    };
+    if (sight && *sight) {
+        static constexpr float kScales[] = {0.8f, 0.65f, 0.5f, 0.38f, 0.28f, 0.2f};
+        const float least = kScales[std::size(kScales) - 1];
+        if (!clear(scale)) {
+            if (scale <= least) {   // in as far as it goes and still blocked: the next shot (the sequence moves on)
+                if (++blocked >= kBlockTicks) {
+                    t += FinishShots::kSetPieceSeconds / float(FinishShots::kSetPieceShots[sp]) - into + 1e-3f;
+                    blocked = 0;
+                    std::printf("[finishcam] shot %d: no clear line of sight to the car: the next shot\n", shot + 1);
+                }
+            } else if (cut || ++blocked >= kBlockTicks) {
+                float best = least;
+                for (const float sc : kScales)
+                    if (sc < scale && clear(sc)) { best = sc; break; }
+                scale = std::min(scale, best);
+                blocked = 0;
+            }
+        } else {
+            blocked = 0;
+            if (scale < 1.0f) {   // back out, towards the largest share that is itself clear (not up to the wall and in again)
+                float target = scale;
+                if (clear(1.0f)) target = 1.0f;
+                else
+                    for (const float sc : kScales)
+                        if (sc > scale && clear(sc)) { target = sc; break; }
+                scale = std::min(target, scale + kScaleOut * std::max(dt, 0.0f));
+            }
+        }
+    }
+    eye_at(scale, eye);
+    if (sight && *sight && (scale < logged_scale || (scale == 1.0f && logged_scale < 1.0f))) {   // (checks: $B3_FINISHCAM_LOG)
+        static const bool log = [] { const char* e = std::getenv("B3_FINISHCAM_LOG"); return e && *e && *e != '0'; }();
+        if (log) std::printf("[finishcam] shot %d: the eye at %.2f of its offset (%s)\n", shot + 1, double(scale),
+                             scale < logged_scale ? "the line of sight blocked" : "clear again");
+    }
+    logged_scale = scale;
     const float d = std::sqrt((look[0] - eye[0]) * (look[0] - eye[0]) + (look[1] - eye[1]) * (look[1] - eye[1]) +
                               (look[2] - eye[2]) * (look[2] - eye[2]));
     zoom = d > kZoomFrom ? std::max(kMinZoom, kZoomFrom / d) : 1.0f;
@@ -228,13 +277,16 @@ void FinishCam::on_tick(Tick& t) {
     if (!view_.on) {   // camfixes: the finish: point-to-point when the line is far from where the car started
         const float dx = car->main.r[3][0] - start_pos_[0], dz = car->main.r[3][2] - start_pos_[2];
         const float far = std::sqrt(dx * dx + dz * dz);
-        view_.follow = have_start_ && far > FinishView::kPointToPoint;
-        std::printf("[finishcam] poll %u: the finish %.0f m from the start: %s\n", t.poll, double(far),
-                    !have_start_ ? "no start seen (the line watched)" : view_.follow ? "point to point, the set pieces follow the car" : "a circuit, the set pieces watch the line");
+        view_.p2p = have_start_ && far > FinishView::kPointToPoint;
+        view_.follow = view_.p2p || whole_track_.load();   // finishfollow: the whole track drawn: every race follows
+        std::printf("[finishcam] poll %u: the finish %.0f m from the start: %s, %s\n", t.poll, double(far),
+                    !have_start_ ? "no start seen" : view_.p2p ? "point to point" : "a circuit",
+                    view_.follow ? "the set pieces follow the car" : "the set pieces watch the line");
         std::fflush(stdout);
     }
-    view_.step(shots_, dt, car->main);
-    if (view_.follow && view_.roam > FinishView::kFollowEnd) {   // camfixes: past the end of the route's world
+    static const bool sight_off = [] { const char* e = std::getenv("B3_FINISHCAM_SIGHT"); return e && *e == '0'; }();
+    view_.step(shots_, dt, car->main, sight_off ? nullptr : &sight_);
+    if (view_.p2p && view_.roam > FinishView::kFollowEnd) {   // camfixes: past the end of the route's world
         std::printf("[finishcam] poll %u: point to point: the car %.0f m past the line, the game's finish shot from here\n", t.poll, double(view_.roam));
         std::fflush(stdout);
         p2p_done_ = true;

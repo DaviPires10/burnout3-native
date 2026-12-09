@@ -14,6 +14,14 @@ All the modding pages: [README.md](README.md). Step by step, on your own disc:
 
 ## Installing and ordering mods
 
+**From the port's list:** the launcher's **Get Mods** page lists mods the port's maintainer has checked, each at one
+version. **Install** downloads it from GitHub, checks the file against the SHA-256 in the list before anything is
+unpacked (a file that differs is refused: nothing is written), checks that its `mod.ini` is the listed mod, and
+installs it into the mods folder, off, as step 2 below does; a mod that contains code is asked about first. **Update**
+appears when the list names a newer version than the one installed. **Open page** opens the mod's own page. Opening the
+page asks GitHub for the current list (nothing else is sent); with **Online list: Off**, or offline, it shows the list
+that came with your version. How a mod gets on the list, and what the hash means: [getting-listed.md](getting-listed.md).
+
 1. In the launcher, open the **Mods** page and press **Open mods folder**. It is `mods` in the game's user data
    folder:
    - Windows `%APPDATA%\b3port\native\mods`

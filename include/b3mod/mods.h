@@ -16,6 +16,9 @@
 //                              each applied to the user's own disc file when the overlay is built (see PatchEnv)
 //   [textures]
 //   pack = textures            a PCSX2-format HD replacement folder (b3asset/hdpack.h) for the renderer; none by default
+//   [lights]
+//   folder = lights            nightlights2: night mode's lights files (<region>/<place>.lights, src/b3replay/lights_file.h)
+//                              for the renderer; none by default. Drawn only: not part of the mod's hash, not gameplay
 //   [requires]
 //   other-mod = 1.2            another mod this one needs on, here version 1.2 or newer ("" or "*": any version)
 //   [code]                     sdk2b: a code mod (api = 2): its library per system and two statements
@@ -121,6 +124,7 @@ struct Manifest {
     std::string files_root = "data";
     std::string files_patches = "patches";   // [files] patches: the b3patch folder inside the mod
     std::string textures;                    // [textures] pack: the HD replacement folder inside the mod ("": none)
+    std::string lights;                      // [lights] folder: the night lights files' folder inside the mod ("": none)
     std::vector<Requirement> requirements;   // [requires], in the manifest's order
     CodeSpec code;                           // sdk2b: [code]
     ScriptSpec script;                       // lua6: [script]
@@ -217,6 +221,7 @@ struct ActiveMod {
     std::vector<OverlayFile> files;   // by key (plain and patched)
     std::size_t patched = 0;          // how many of `files` come from patches
     fs::path textures;                // [textures] pack: the mod's HD replacement folder (empty: none, or not there)
+    fs::path lights;                  // [lights] folder: the mod's night lights files (empty: none, or not there)
     std::uint64_t hash = 0;           // mod_hash(), and with a tuning preset its line (tune4)
     fs::path tuning;                  // tune4: the tuning preset file ("": none)
     std::string tuning_rel;           // as the manifest names it
@@ -264,6 +269,9 @@ public:
     // [textures]: the active mods' HD replacement folders, in priority order (the first wins over later ones and over
     // the user's own pack, which the renderer puts last)
     std::vector<fs::path> texture_packs() const;
+    // [lights]: the active mods' night lights folders, in priority order (the user's own folder comes before them, the
+    // port's shipped one after: the renderer's search, the first file found for a place wins)
+    std::vector<fs::path> lights_folders() const;
     // The file for a disc path (any form disc_key takes), or null: the disc's own. `who`: the mod that supplies it.
     const OverlayFile* find(std::string_view disc_path, const ActiveMod** who = nullptr) const;
     // The file that answers for each path (the winner of each key), by key: what a reader of the disc that is not the

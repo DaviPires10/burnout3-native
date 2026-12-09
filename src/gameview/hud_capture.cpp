@@ -41,6 +41,7 @@
 // DMAref'd packet; only when the header changed), so every texture decodes, the font included (it is not in a TXD).
 #include "b3gameview/gameview.h"
 
+#include <atomic>
 #include <algorithm>
 #include <iterator>
 #include <map>
@@ -77,6 +78,7 @@ enum Kind : std::uint32_t { kEvBegin = 1, kEvState = 2, kEvTexture = 3, kEvResum
 // (graphics manager +0x90), which the car view component's orbit attaches its CGtCamera to (AttachCameraToViewport
 // 0x19EA70) [L]: the scene capture's camera already. Recorded at the entry: a FECAR event {index, car, viewport 1's
 // RwCamera}; at the next poll the car is grabbed as a race car (b3scene_grab_vehicle + [0x18E0, 0x19A0)).
+namespace { std::atomic<std::uint32_t> g_last_fe_car{0}; }   // betafe: the last FECAR event's car
 constexpr std::uint32_t kRenderFrontEnd = 0x00275EF0U;
 // gamemods1 (tools/native/car_viewer.h): the retail CAR VIEWER draws the player's race car (*kWorldCars, set up for it)
 // outside RenderFrontEnd (its Render 0x24D520 is reached through dispatch only at its first frame, so it is not
@@ -170,7 +172,12 @@ constexpr std::uint32_t kObjectRender[] = {
     0x0041E120U, 0x00380250U, 0x003A2850U, 0x003CED40U, 0x003CF300U, 0x003CFE40U, 0x003D6050U, 0x003D7B40U,
     // unnamed in every table, found as HUD scene objects' callbacks by this hook's own check (race2 / roadrage1 runs
     // hud2b, hud2c) [C]: func_00381030, func_00381AB0, func_003D62A0, func_003D6C30, func_003D76C0, func_003CD920
-    0x00381030U, 0x00381AB0U, 0x003D62A0U, 0x003D6C30U, 0x003D76C0U, 0x003CD920U};
+    0x00381030U, 0x00381AB0U, 0x003D62A0U, 0x003D6C30U, 0x003D76C0U, 0x003CD920U,
+    // i19 (1.4.1): func_003B0160, Crash Nav's map icons (the highlighted location's icon and pulse, a route's start flag,
+    // a Crash junction's camera icon: func_003AD3E0 / func_003AE120 Prepare their objects with it) [C decomp]. Unhooked,
+    // their draws took the previous object's place in the record: the camera icon after the CAMERA preview was read as
+    // that movie's tiles (a grey square), the highlighted location's icon as part of another object (gone)
+    0x003B0160U};
 bool object_render(std::uint32_t pc) { return std::find(std::begin(kObjectRender), std::end(kObjectRender), pc) != std::end(kObjectRender); }
 
 bool env_off(const char* name) {
@@ -422,6 +429,7 @@ void observe(std::uint32_t pc, const std::uint32_t* arg, const b3gv::Memory& m) 
         const std::uint32_t w[4] = {idx, car, m.u32(0x00665EC0U + 0x90U + 0x58U), who};
         event(h, kEvFeCar, reinterpret_cast<const std::uint8_t*>(w), sizeof w);
         if (ram(car, 0x27D0) && std::find(h.fe_cars.begin(), h.fe_cars.end(), car) == h.fe_cars.end()) h.fe_cars.push_back(car);
+        g_last_fe_car.store(car, std::memory_order_relaxed);   // betafe
         ++h.fe_car_calls;
         return;   // not a Gt2d function: the write pointer is not checked here
     }
@@ -604,12 +612,15 @@ void b3gv::set_ticker_text(std::uint32_t text, const std::u16string& display) { 
     else ticker_texts()[text & 0x01FFFFFFU] = display;
 }
 
+std::uint32_t b3gv::last_fe_car() { return g_last_fe_car.load(std::memory_order_relaxed); }
+
 void b3gv::car_viewer_frame(std::uint32_t car, int background) {   // gamemods1 (above)
     Hud& h = hud();
     if (!h.on) return;
     const std::uint32_t w[4] = {kViewerIndex + std::uint32_t(background & 0xFF), car, 0U, 0U};
     event(h, kEvFeCar, reinterpret_cast<const std::uint8_t*>(w), sizeof w);
     if (car && std::find(h.fe_cars.begin(), h.fe_cars.end(), car) == h.fe_cars.end()) h.fe_cars.push_back(car);
+    g_last_fe_car.store(car, std::memory_order_relaxed);   // betafe
 }
 void b3gv::set_hud_publish_override(b3gv::PublishHook hook, void* ctx) { g_publish_override = hook; g_publish_ctx = ctx; }
 

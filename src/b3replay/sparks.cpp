@@ -1,3 +1,4 @@
+#include "b3port/spawn.h"   // spawnsafe
 #include "sparks.h"
 
 #include <algorithm>
@@ -183,7 +184,8 @@ bool build_sparks(const ContactFx& c, const std::uint32_t cam914[4], std::vector
         std::atomic<std::size_t> next{0};
         auto worker = [&]() { for (std::size_t k; (k = next.fetch_add(1)) < units.size();) build(units[k]); };
         std::vector<std::thread> pool;
-        for (unsigned t = 1; t < nthreads; ++t) pool.emplace_back(worker);
+        for (unsigned t = 1; t < nthreads; ++t)   // spawnsafe: a thread the system refuses is no worker (this one does the rest)
+            if (!b3port::try_thread(pool, worker)) break;
         worker();
         for (auto& t : pool) t.join();
     } else {

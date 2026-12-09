@@ -19,6 +19,7 @@ opens one of those paths it gets the mod's file instead of the disc's. With the 
 | The routes' look (road and scenery shape, vertex colours, UVs, triangles, the route's textures) | `TRACKS/<area>/<route>/STATIC.DAT`, `STREAMED.DAT` | `b3modtool track export` to glTF (a section or the whole route), edit, `track import` into a mod as patches (new: [tutorial 10](tutorials/10-edit-a-track.md)); visual only: the collision and the AI paths stay the disc's |
 | A change to any of these files, for sharing | the same paths | `b3modtool diff` makes a `.b3patch` (only your change); the game applies it to each player's own file when it starts ([tutorial 01](tutorials/01-replace-a-texture.md), step 9) |
 | HD textures (drawn by the renderer, over the player's own HD pack) | none: a `[textures]` folder of PCSX2-format replacements | [mod-format.md](mod-format.md) "[textures]" |
+| Night mode's lights (lamps, floodlights, neon halos, strip and panel lights, what a texture is at night) | none: a `[lights]` folder of `.lights` files | [night-lights.md](night-lights.md) |
 
 **Code mods**: a mod may also carry a small C library (built with the [SDK](../../sdk/README.md)) that the game loads
 before it starts. It can change what the game's functions do (hooks on their retail addresses), add rows to PC
@@ -49,6 +50,7 @@ instruction budget and a memory cap ([tutorial 06](tutorials/06-a-lua-script.md)
 ## Where to start
 
 1. [getting-started.md](getting-started.md): installing mods, the load order, the shape of a mod and its `mod.ini`.
+   Installing from the launcher's Get Mods list, and getting your mod listed: [getting-listed.md](getting-listed.md).
 2. [Tutorial 01: replace a texture](tutorials/01-replace-a-texture.md): a picture on a menu, from export to the game.
 3. [Tutorial 02: change menu text](tutorials/02-change-menu-text.md): rename a menu item; translations.
 4. Code mods: [tutorial 03: a settings row](tutorials/03-a-settings-row.md) and [tutorial 05: an overlay](tutorials/05-an-overlay.md), with the [SDK](../../sdk/README.md).
@@ -66,6 +68,7 @@ instruction budget and a memory cap ([tutorial 06](tutorials/06-a-lua-script.md)
 | Page | What it covers |
 |---|---|
 | [getting-started.md](getting-started.md) | installing and ordering mods, the mods folder, making a data mod, `mod.ini`, sharing mods the right way |
+| [getting-listed.md](getting-listed.md) | the launcher's Get Mods list (mods/catalogue.ini): installing from it, getting a mod listed, what its SHA-256 means |
 | [tutorials/01-replace-a-texture.md](tutorials/01-replace-a-texture.md) | `txd list / export / import`, a mod folder, `verify`, seeing it in the game, shipping a patch |
 | [tutorials/02-change-menu-text.md](tutorials/02-change-menu-text.md) | `strings export / import`, a partial text file, a mod folder, translations |
 | [tutorials/03-a-settings-row.md](tutorials/03-a-settings-row.md) | a code mod: a PC SETTINGS row, a hook on the game's string lookup, building, allowing its code |

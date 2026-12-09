@@ -20,6 +20,10 @@ the game runs and the final values written back into the defaults. Presentation 
 - Glass is darker (`glass_darken`) with a strong sky in it (`glass_weight`, `glass_fresnel`, `glass_gain`) and a bright
   rim (`rim`).
 - Traffic is drawn at `traffic` times the racers' strength. `strength` scales the whole effect.
+- The layer is drawn only where the game's own env pass reflects (its weight: the atlas alpha times the entry's Fresnel
+  alpha), so parts the game keeps unreflective stay as Original draws them. Issue #24 (2026-11-25) also softened the
+  shipped look: `paint_gain` 1.6 -> 1.2, `glint_gain` 1.5 -> 0.8, `glass_gain` 1.8 -> 1.3 (a race frame's paint +21 % over
+  Original's lightness before, +14 % after; its saturation unchanged).
 - Cars that see little sky (the upward share of their SH irradiance is low: tunnels, cover) show a dark surrounding, not
   a sky; night skies are dark by themselves. Where the game's env map holds the track (within 100 m of the followed car:
   tunnel walls and lights, bridges, buildings; docs/car-shading.md §9), the gloss mirrors that instead of the sky.

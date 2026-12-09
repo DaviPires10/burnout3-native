@@ -102,6 +102,9 @@ void set_ticker_text(std::uint32_t text, const std::u16string& display);
 // gamemods1 (tools/native/car_viewer.h): a frame of the CAR VIEWER: its car (the player's race car) and background colour
 // (0..14), recorded as a FECAR event of its own (hud_capture.cpp). From the game thread, once a frame.
 void car_viewer_frame(std::uint32_t car, int background);
+// betafe (Fable's review): the car the last FECAR event recorded (RenderFrontEnd's car slot, the car viewer's car), 0 none
+// yet: the front end's car on show, for native_play's extra-car record (include/b3live/extra_vehicles.h)
+std::uint32_t last_fe_car();
 
 // ---- split2: CB3World::Render(idx)'s entry (scene_capture.cpp; docs/native-renderer.md §29.6) ----
 // The adapter calls this at the entry of 0x276300 with a1 (the view index); reads only. In a 2-player split screen,

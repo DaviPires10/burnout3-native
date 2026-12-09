@@ -179,7 +179,7 @@ computed.
 | Row | Values | Default | Changes how the game responds? |
 |---|---|---|---|
 | Bindings editor (player, device, actions, restore) | **built** (remap1, §7.9: CONTROLS > BINDINGS, the launcher's Controllers page, controls.ini) | the default layout | No: the same logical buttons |
-| Stick dead zone | 0-50 % | 24 % (what the game sees today) | **Yes**: a smaller zone steers at smaller stick angles. Labelled |
+| Stick dead zone | 0-50 % | 24 % (what the game sees today) | **Yes**: a smaller zone steers at smaller stick angles. Labelled. **Built** (deadzone, §7.47: CONTROLS > DRIVING > STICK DEAD ZONE) |
 | Trigger threshold (digital accelerate / brake) | 1-100 % | 25 % | **Yes**. Labelled |
 | Vibration | Off / On (the game's own motor bytes to SDL rumble) | Off (built as RUMBLE, rumble1: §7.4) | No (the game sees its requests answered; gameplay does not read them) |
 
@@ -240,7 +240,7 @@ this table is where it is now. The files: §4.
 | Tab, section | Rows | Live |
 |---|---|---|
 | DISPLAY, WINDOW | FULLSCREEN, VSYNC, FRAME RATE LIMIT, (§7.18) BATTERY SAVER (Off / On, ini `battery_saver`, default off, row id 245) | live (VSYNC: §7.44) |
-| DISPLAY, LAYOUT | RACE HUD LAYOUT, MENU LAYOUT (fe3: edges / 4:3 / panels), MENU MOVIE SIDES (fe3: black / blur), (splitlayout1, §7.11) SPLIT SCREEN (Top / bottom / Side by side, ini `split_layout` 0-1, default 0, row id 180) | live |
+| DISPLAY, LAYOUT | RACE HUD LAYOUT, (issue #24) HUD FILTER (Sharp / Game, ini `hud_filter` 0 / 1, row id 395, default Sharp; PS2 ORIGINAL sets Game), MENU LAYOUT (fe3: edges / 4:3 / panels), MENU MOVIE SIDES (fe3: black / blur), (splitlayout1, §7.11) SPLIT SCREEN (Top / bottom / Side by side, ini `split_layout` 0-1, default 0, row id 180) | live |
 | DISPLAY, RACE HUD | (§7.35, hudmods) RPM METER (Off / On, ini `rpm_meter`, default off, row id 450), BOOST BAR SHAKE (Off / On, ini `boost_shake`, default off, row id 451); drawn only | live |
 | DISPLAY, CAMERA | FIELD OF VIEW (60-120, 90 = the game's), FOV CORRECTION, (§7.21, 1.1) CAMERA DISTANCE, CAMERA HEIGHT, (§7.32, orbitcam1) ORBIT CAMERA (Off / On, ini `orbit_camera`, default on, row id 440; drawn only), (§7.33, camroll1) CAMERA ROLL (Off / Subtle / Strong, ini `camera_roll` 0-2, default Off, row id 460; drawn only), (§7.34, finishcam1) FINISH CAMERA (Game / Set pieces, ini `finish_camera` 0-1, default Game, row id 461; drawn only), (§7.36, options3) CRASH CAMERA (Off / On, ini `crash_camera`, default on, row id 500; drawn only), (§7.43, replaycams) REPLAY CAMERA CUTS (Game / Stay, ini `replay_camera_stay` 0-1, default Game, row id 660; drawn only) | live |
 | DISPLAY, SMOOTHNESS | FRAME INTERPOLATION; LATENCY MODE (lat1: auto / low / smooth / newest), PREDICTION (auto / 0-100 % of a tick: `--lead`), FRAMES IN FLIGHT (auto / 1-3) | the latency rows at the next start (auto = the run's own choice: low in a window, smooth headless); the rest live |
@@ -255,7 +255,7 @@ this table is where it is now. The files: §4.
 | CAR, CAR LOOK | CAR DETAIL (game / highest), CAR REFLECTIONS (reflect1: Off / Original / Enhanced, default Enhanced; the PS2 original and Low presets use Original) | live |
 | CAR, GARAGE | (§7.26, garagecam1) GARAGE CAMERA (Off / On, ini `garage_camera`, default on, row id 290; drawn only); (§7.13, carsel1) CAR SERIES ON L1 / R1 (Off / On, ini `series_shoulders` 0-1, default 1, row id 200; **input-changing**, opt-in) | live |
 | CONTROLS, FEEDBACK | (§7.4, rumble1) RUMBLE (Off / On, ini `rumble` 0-1, default 0), RUMBLE STRENGTH (10-100 %, ini `rumble_strength`, default 100), TRIGGER RUMBLE (Off / On, ini `rumble_triggers`, default off); (§7.12, pad1) ADAPTIVE TRIGGERS (Off / On, ini `adaptive_triggers` 0-1, default 0, row id 190; DualSense only, presentation only), TRIGGER STRENGTH (10-100 %, ini `adaptive_triggers_strength`, default 100, row id 191) | live |
-| CONTROLS, DRIVING | (§7.20, 1.1) ANALOG TRIGGERS (Off / On, ini `analog_pedals`, default on, row id 272); (§7.1) BOOST (Hold / Toggle, ini `boost_mode` 0-1, default 0; **input-changing**, opt-in); (§7.3) INSTANT RESTART (Off / On, ini `instant_restart` 0-1, default 0; **input-injecting**, opt-in) | live |
+| CONTROLS, DRIVING | (§7.20, 1.1) ANALOG TRIGGERS (Off / On, ini `analog_pedals`, default on, row id 272); (§7.47, deadzone) STICK DEAD ZONE (0-50 % in steps of 2, ini `stick_dead_zone`, default 24, row id 273; **input-changing**); (§7.1) BOOST (Hold / Toggle, ini `boost_mode` 0-1, default 0; **input-changing**, opt-in); (§7.3) INSTANT RESTART (Off / On, ini `instant_restart` 0-1, default 0; **input-injecting**, opt-in) | live |
 | CONTROLS, BINDINGS / GYRO | (§7.9, remap1) PLAYER (Player 1 / Player 2 / Shortcuts), DEVICE, KEYS FOR, the actions, RESET TO DEFAULTS, RESET ALL CONTROLS; (§7.25, padlayout) with DEVICE Controller: CONTROLLER LAYOUT (Auto / Xbox / PlayStation / Nintendo / Custom, row id 351) and BUTTONS FOR (Driving / Menus); (§7.12, pad1) section GYRO with DEVICE Controller: GYRO STEERING (Off / Mix / Replace; **input-changing**, opt-in), GYRO AXIS, GYRO SENSITIVITY, GYRO DEAD ZONE, GYRO RECENTRE (row ids 305-309; saved per player in controls.ini `[playerN.gyro]`, default off). native_play's page; the launcher's has one row that opens its Controllers page | live |
 | AUDIO | VOLUMES AND DJ (a pointer to Driver Details > SETTINGS > AUDIO); section OUTPUT (audioq; the game and the launcher): SOUND OUTPUT (Clean / Original, ini `sound_output` 0-1, default 0 = the limiter, row id 93; the sound only, docs/audio.md §3.2); section RACE SOUNDS: (§7.35, hudmods) TAKEDOWN STREAK PITCH (Off / On, ini `takedown_pitch`, default off, row id 452; sound only); section MUSIC (native_play; remaster-features §6.1): MUSIC FOLDER (the system's folder dialog, $B3_MUSIC_DIALOG for scripts; ini key `music_folder`), REMOVE MUSIC FOLDER, PLAYLIST (EA Trax only / Custom only / Mixed, ini key `playlist_mode` 0-2, default 0 = the game's music untouched); (musicvol1, 1.2.1) CUSTOM MUSIC VOLUME (0-200 % in steps of 10, ini `custom_music_volume`, default 100, row id 92); (musicloud) CUSTOM MUSIC LOUDNESS (Off / Even out, ini `custom_music_loudness` 0-1, default 1 = Even out, row id 94; each song measured, EBU R128, cached in music_loudness.txt beside pc_settings.ini, and brought to the game songs' level, -10 LUFS; sound only, live); (§7.14, nowplaying1) OTHER MUSIC APPS (Off / Show now playing, ini `other_music_apps` 0-1, default 0, row id 91; disabled on macOS; drawn only). The launcher's has one row that opens its Music page | from the next song (OTHER MUSIC APPS, CUSTOM MUSIC VOLUME: live) |
 | GAME, INTERFACE | BUTTON PROMPTS (mac5: Auto / PlayStation / PS4 / PS5 / Xbox / Nintendo / Generic / Keyboard, ini key `button_prompts` 0-6 (6 = PS4 / PS5, listed second), default 0 = Auto); VIDEO SKIP HINT (mac5: on / off, ini key `skip_hint`, default on); (§7.17, photorow1) PHOTO MODE IN PAUSE MENU (Off / On, ini key `photo_row`, default on, row id 240); (§7.41, settingsback) SETTINGS BACK BUTTON (Keep changes / Cancel, ini key `settings_back_keeps`, default Keep changes, row id 241); FPS COUNTER (fpsoverlay2: Off / Minimal / Standard / Detailed, ini key `fps_view` 0-3, default 0, row id 255) and FPS COUNTER POSITION (ini key `fps_corner` 0-3, default 0 = top left, row id 256); (§7.36, options3) DRIVER LABELS (Off / Names / Names + distance / Distance, ini key `driver_labels` 0-3, default 0, row id 501; drawn only) | live |
@@ -273,7 +273,7 @@ Rows of §3 not built yet, with what each waits for:
 - Render scale, monitor choice, exclusive fullscreen, HUD safe area, colour rows, track detail "highest",
   extended draw distance, PS2 scenery distances (the far model at type +0x28 decoded), car reflections and water
   reflections switches: renderer work (M); next.
-- Master volume / mute when unfocused, dead zone: host-side rows, not on the page yet.
+- Master volume / mute when unfocused: host-side rows, not on the page yet (the dead zone is built: §7.47).
 - Particle and debris density: hidden until those effects are drawn. Glyphs: the atlas.
 
 ## 7. Native (mac5, 2026-11-09)
@@ -1501,6 +1501,17 @@ language.
   The launcher's own pages are translated where they are drawn (src/b3launcher/font.cpp `Text::set_language`: every
   text the launcher draws or measures goes through the same tables; its live status lines, made of parts, stay English).
   The ONLINE dialog's "Online play is coming soon." comes in the language too (tools/native/online_message.h).
+- **Text that fits (textfit, 1.5.0).** The page clips a text to its box, so every translation has to fit.
+  `B3_TEXT_AUDIT=<file>` (a check, not for players) lays out the page's every tab, row, value of every choice row and
+  description, the paint panel and the next-start question once in English and every imported language, measures each
+  text with the game's fonts and writes each one wider than its box to the file (`tools/native/race_check.sh`
+  SCENARIO=textfit: PASS when none is). A description that does not fit its three lines takes four smaller ones.
+  The launcher's Settings page has the same check in its screenshot mode (`b3launcher --screenshot`, "text fit check"):
+  every tab's labels, values, levels and button texts against their room and each description in the footer, in
+  English and every table's language, in the game's look and the plain one, with the TrueType face found (B3LAUNCHER_FONT
+  picks another, e.g. Segoe UI or Arial, to check other systems' widths); `B3LAUNCHER_TEXT_AUDIT=<file>` lists each
+  one too wide, and textfit_game.png / textfit_plain.png show the longest description. The footer shows a description
+  in two lines, a longer one in three smaller ones; a slider's bar gives way to a wide level text.
 - **The DJ's voice (1.3.0).** The European discs carry the Crash FM DJ's lines per language: `TRACKS/<L>_DJ*.RWS` (12
   general banks) and `TRACKS/<region>/<track>_V1/<L>_DJRACE.RWS` (18, one per track), with F (French, 286 MB), G
   (German, 353 MB), I (Italian, 331 MB) on SLES-52585 and S (Spanish, 350 MB) on SLES-52584, in place of the US disc's
@@ -1743,6 +1754,8 @@ the race's frames: live, photo mode, split screen, replays).
 | MOON | Off / On (`moon`) | On (used at night only; the row is disabled by day; at night it runs the SURFACE DETAIL relief path with the moon as light, a small extra cost, even with SURFACE DETAIL off) | 371 |
 | SURFACE DETAIL | Off / On (`surface_detail`) | Off | 372 |
 | AMBIENT OCCLUSION | Off / On (`ambient_occlusion`) | Off | 373 |
+| WINDOW LIGHT COLOUR (windowtint, remaster-features §35.10; shown while EXTRAS > NIGHT is on, after ROAD ARROWS AT NIGHT) | As set / Warm / Neutral / Cool / Mixed (`window_light` 0-4; `$B3_WINDOW_LIGHT` = set / warm / neutral / cool / mixed wins) | As set (each windows texture's tint from the night lights files; night only) | 376 |
+| ROAD ARROWS AT NIGHT (arrowglow, remaster-features §35.6; shown while EXTRAS > NIGHT is on, after MOON) | As by day / Glow (`road_arrows` 0-1; `$B3_ROAD_ARROWS` = day / glow wins) | Glow (the road-closure boards self-lit at night; night only) | 375 |
 
 The quality presets leave all four as they are. The environment wins over the rows (tests, the golden record):
 `B3_NIGHT=1` / `0`, `B3_MOON=1` / `0`, `B3_SURFACE` and its `B3_SURFACE_*` values (remaster-features §17 / §18 list the
@@ -1910,12 +1923,24 @@ classes 7 / 8 while they are offered: `traffic_series_cars(class)[index]`'s mode
 `paint_colour_picker`), `test_hud` (`picture_from_two_backgrounds`, `thumbnail_names`), `test_carousel_models`; `race_check.sh SCENARIO=paintsel` (every layer; `PAINTSEL_RESET=1`: Square, then FACTORY
 COLOURS; `PAINTSEL_P2=1`: player 2's).
 
+### 7.31.2 Rival paint (gh35, 2026-12-09; remaster-features §15.7)
+
+| Row (CAR tab, RIVALS, after player 2's paint) | Values (ini key) | Default | Row id |
+|---|---|---|---|
+| RIVAL PAINT | Game / Schemes (`rival_paint` 0 / 1) | Game | 296 |
+
+Schemes: every race car that is not a local player's in a scheme of `src/b3replay/rivalpaint.h` (16: body, decals,
+wheels, finish), by its slot in a permutation shuffled by the route: no two alike in a race, the same on a track every
+time. Drawn only (View::draw_paint, as a player's paint). `B3_RIVAL_PAINT=0/1` wins over the row; `B3_RIVAL_SCHEME=<n>`
+(checks only) gives every rival scheme n. Tests: `test_rivalpaint`, `test_settings` `rival_paint_row`.
+
 ### 7.32 Orbit camera in races (orbitcam1, 2026-11-21; remaster-features §21)
 
 | Row (DISPLAY tab, CAMERA, after CAMERA HEIGHT) | Values (ini key) | Default | Row id |
 |---|---|---|---|
 | ORBIT CAMERA | Off / On (`orbit_camera`) | On | 440 (440-444 kept for it) |
 | ORBIT STYLE (orbitcam2; disabled with ORBIT CAMERA Off) | Look / Swing (`orbit_style` 0 / 1) | Look | 441 |
+| ORBIT RETURN (gh36; disabled with ORBIT CAMERA Off) | Eased / Quick / Instant (`orbit_return` 0-2) | Eased | 442 |
 
 orbitcam2 (2026-11-21), ORBIT STYLE **Look** (the default; a right-stick camera as in Burnout Revenge): the stick's direction
 is where the view looks (atan2 of the stick: right turns the view right, left left, down looks behind, up the game's
@@ -1924,6 +1949,12 @@ about 0.36 s), held 0.4 s after the stick is let go, then eased back the same wa
 on the stick's length; no pitch from the stick. The field of view narrows by up to 20 degrees as the eye goes round to
 the car's front (20 x -cos(yaw) when the view is turned more than 90 degrees). A mouse drag moves
 the view itself and holds it there. ORBIT STYLE **Swing** (orbitcam1's, below) stays for those who prefer turning it.
+
+ORBIT RETURN (gh36, issue #36: "the delay before the view comes back makes it hard to glance at a rival"): **Eased** (the
+default) is the above (Look: held 0.4 s, then 10 % every 1/60 s; Swing: 0.75 s at rest, then 0.5 s). **Quick**: no hold;
+Look eases back at 30 % of the remaining angle every 1/60 s (from behind to the game's view in about 0.4 s), Swing over
+0.2 s. **Instant**: the game's view on the first tick without the stick (or a drag). The way towards the stick is the same
+in all three (`ChaseOrbit::ret_mode`; tests: `test_orbitcam` `return_modes`, `test_settings` `orbit_return_row`).
 
 **Walls** (orbitcam2, both styles): the eye stops 0.4 m before a wall between it and a point 1 m above the car.
 Its place only (the view's direction kept), never nearer than 1 m to that point (a
@@ -2106,6 +2137,16 @@ ROAD RAGE PARTS is on EXTRAS > GAMEPLAY (since extras, 1.4.0: SETTINGS > EXTRAS,
 CAR STATS More shows GRIP and ACCELERATION on SELECT CAR, in the game's style and words, next to TOP SPEED and WEIGHT
 (the four in one row), worked out from each car's handling values. It is the front end only, and on by default.
 TURN SIGNALS On makes the AI racers' indicators blink before bends, on every track. It changes their lights only.
+HEADLIGHT DAMAGE (gh37, issue #37; CAR > CAR LOOK after TURN SIGNALS, row 297, `headlight_damage` 0 / 1, Off): a
+player's headlights by its race car's health, drawn only (src/b3replay/lampdamage.h). The health is the game's (car
++0x16B4: the CB3Score at +0x10C0, its +0x5F4; 1.0 full), which only Road Rage lowers (measured: 1.000 for a whole race with
+crashes, 0.15 less a crash in Road Rage). native_play reads it each VBlank while the row is on (`b3r_headlight_damage`)
+and passes it in the host record 'HHL1' (0x41112700, published when it changes; never with the row off). Whole down to
+0.75; flickering (short dips, more often as it falls) to 0.45; the left lamp out and the right one flickering harder to
+0.2; both out (the right one sputtering now and then) below; a function of the health and the game time, so a replay
+draws the same. The beam (its gain, shifted to the lit side), the pool and each lamp's glow follow it.
+`B3_LAMP_HEALTH=<0..1>` (checks only) draws that health whatever the game's. Tests: `test_lampdamage`,
+`test_settings` `headlight_damage_row`.
 ROAD RAGE PARTS All loose lets every loose part come off a damaged car in a SINGLE EVENT Road Rage (World Tour stays
 the game's). That is gameplay (loose parts are physical), so that race's records are kept apart. The rows are game-side: native_play reads them each VBlank
 (`b3r_car_stats` / `b3r_turn_signals` / `b3r_road_rage_parts`), and a replay keeps them. `B3NATIVE_CAR_STATS=0` /
@@ -2301,6 +2342,17 @@ it drawing nothing, so the renderer is part of it but not all.
   loading screen's end starts again from 3 s. native_play logs the first five changes ("the game is behind real time ... the renderer holds
   to 60 frames a second until it keeps up for 3 s") and, at the end, how often and how long. Drawing only: the game,
   records and replays are untouched.
+- **A divisor of the refresh** (evencap, 1.5.0; `game_behind.h` `even_cap`): a limit of the renderer's own choosing --
+  Auto's 60, or the hold's 60 -- becomes the rate that divides the display's refresh nearest to it by ratio, so every
+  frame stays on screen for the same number of refreshes, with VSYNC on or off: 144 Hz -> 72, 120 -> 60, 165 -> 55,
+  240 -> 60, 75 -> 75, 90 -> 45, 100 -> 50; a display within 1 Hz of 60 or slower keeps 60. (60 on a 144 Hz screen
+  showed frames for 2, 3, 2, 3 refreshes, and a VSYNC frame counter swung between 72 and 144.) A number the player
+  chose is kept as chosen. The log names the limit the window starts with ("frame limit 72.0 (the port's own, a divisor
+  of the refresh; display 143.86 Hz)") and each change of it ("frame limit 72.0 -> 60.0 (the game is behind ...)"): the
+  first 40, then every 100th.
+  Dev only (not for players): `B3_AUTO_CAP_THREADS=<n>` makes Auto take n for the processor's threads (to try the cap
+  on any PC), `B3_REFRESH_HZ=<hz>` stands in for the display's refresh rate (the limit "as if" on another screen), `B3_FRAME_TRACE=<file>` writes each frame's start-to-start time in ms, the limit, the hold and whether a
+  race was drawn.
 - **The game's sampler** (`src/native/sampler.h`, for a report from a slow machine): `B3_SAMPLE=<file>` (and
   `B3_SAMPLE_FROM=<VBlank>`, `B3_SAMPLE_US=<interval>`) samples the host thread running the game every millisecond and
   writes, at the end, the guest functions by time (self and inclusive, from the native call chain) and the host
@@ -2320,7 +2372,9 @@ garage and orbit cameras) stay on.
 |---|---|---|---|
 | SINGLE EVENT | ELIMINATOR (`extra_eliminator`), MORE RIVALS (`extra_more_rivals`) | On, Off | 700, 701 |
 | SELECT OPTIONS | TRAFFIC, LAPS, ROAD RAGE RIVALS, TIMED ELIMINATION, TRANSMISSION, START, RIVAL STYLE, BURNOUT POINTS, TIME LIMIT, TRAFFIC PATTERN, RIVALS' CARS, TRAFFIC CHECK (`extra_traffic`, `extra_laps`, `extra_road_rage_rivals`, `extra_timed_elimination`, `extra_transmission`, `extra_start`, `extra_rival_style`, `extra_burnout_points`, `extra_time_limit`, `extra_traffic_pattern`, `extra_rivals_cars`, `extra_traffic_check`) | Off | 702-712, 718 |
-| SELECT CAR | HEAVYWEIGHTS, TRAFFIC SERIES, CUSTOM CARS, BETA CARS, CAR VIEWER (`extra_heavyweights`, `extra_traffic_series`, `extra_custom_cars` -1..1, `extra_beta_cars` -1..1, `extra_car_viewer`) | Off | 713-717 |
+| SELECT CAR | HEAVYWEIGHTS, TRAFFIC SERIES, CUSTOM CARS, BETA CARS, CAR VIEWER (`extra_heavyweights`, `extra_traffic_series`, `extra_custom_cars` -1..1, `extra_beta_cars` -1..1, `extra_car_viewer`); EXTRA CARS IN WORLD TOUR (`extra_world_tour_cars`, wtextra 1.5.0: shown with CUSTOM or BETA on; remaster-features §47) | Off | 713-717, 723 |
+| PROGRESS (the tab's first) | EXTRAS COUNT FOR PROGRESS (`extras_count`, the word's bit 30; not in "all"): races with extras count as the game's own (records_guard.h extras_count; the records word's bit 63: the usual ghost / best time folders), but an extra car's / a traffic vehicle's race keeps its records apart; extrascount 1.5.0, remaster-features §49 | Off | 726 |
+| WORLD TOUR | TRAFFIC IN WORLD TOUR (`world_tour_traffic`: the page's order 0 Off, 1 Light, 2 Normal, 3 Busy, 4 Heavy, 5 Extreme; race_choice.h kRaceTrafficOrder gives the race's value), TRAFFIC CHECK IN WORLD TOUR (`world_tour_traffic_check` 0 Off, 1 Revenge, 2 Extreme); wttraffic 1.5.0, remaster-features §48 | Normal, Off | 724, 725 |
 | GAMEPLAY | MIRROR MODE, CRASHBREAKER IN EVERY MODE (+ AFTER), TRAFFIC CHECK (2 PLAYERS), NO IDLE PAUSE (`idle_pause` 0), NO EVENT TIME LIMIT (`long_event_end` 0), DEFORMATION, ROAD RAGE PARTS (moved from GAME, keys as before) | Off / the game's | 430-433, 471, 472, 502, 492 |
 | PARTY MODES | the six rows (moved from GAME, §7.37) | Off | 530-535 |
 | EXPERIMENTAL | NIGHT (EXPERIMENTAL) (`extra_night`), RAIN (EXPERIMENTAL) (`extra_rain`): NIGHT gives SELECT OPTIONS a TIME OF DAY row (Day / Night), RAIN a WEATHER row (Clear / Rain); both: both rows, Night + Rain the race's Night rain; neither: none (condrows, the owner's; one race_time.h value 0-4 underneath, each row its half; weather §38). MOON (GRAPHICS > LIGHTING) shows with NIGHT, RAIN VOLUME (AUDIO) with RAIN. NIGHT IN WORLD TOUR / RAIN IN WORLD TOUR (`night_world_tour`, `rain_world_tour`: Off / Always / Random, each event as it starts), shown with NIGHT / RAIN | Off | 719, 720, 721, 722 |
@@ -2329,7 +2383,9 @@ garage and orbit cameras) stay on.
 **The word.** `b3settings::extras_bits` gives the rows as one word (bits 0..12: the SELECT OPTIONS rows by their RaceRow
 index, `tools/native/race_choice.h`; 16 ELIMINATOR, 17 MORE RIVALS, 18 HEAVYWEIGHTS, 19 TRAFFIC SERIES, 20 CUSTOM CARS,
 21 BETA CARS, 22 CAR VIEWER, 23 NIGHT, 24 RAIN, 25-26 NIGHT IN WORLD TOUR, 27-28 RAIN IN WORLD TOUR: 0 Off, 1 Always, 2
-Random, only with their row), handed to native_play by `b3r_extras`. `all` is every extra but the EXPERIMENTAL ones
+Random, only with their row; 29 EXTRA CARS IN WORLD TOUR, only with CUSTOM or BETA on), handed to native_play by
+`b3r_extras`. `all` is every extra but the EXPERIMENTAL ones and EXTRA CARS IN WORLD TOUR (a recording from before it
+raced its World Tour cars as their donors)
 (race_check's default leaves night and rain out, so the golden runs are as before). `$B3NATIVE_EXTRAS` (`all`, or the word as a number;
 set but empty: none) overrides it. Each feature's own switch (`B3NATIVE_RACE_OPTS`, `B3NATIVE_ELIMINATOR`,
 `B3NATIVE_MORE_RIVALS`, `B3NATIVE_HEAVY_SERIES`, `B3NATIVE_TRAFFIC_SERIES`, `B3NATIVE_CUSTOM_SERIES`,
@@ -2389,3 +2445,39 @@ Tests: test_settings `extras_tab_rows_and_bits`, `extras_older_install_extra_car
 `rows_masked_any_subset` (every subset of the rows, every mode); race_check `SCENARIO=retail` (`B3NATIVE_EXTRAS=0`, every extra off:
 SELECT MODE's four rows, SELECT OPTIONS the game's own, SELECT CAR the game's series); every other scenario runs with
 `B3NATIVE_EXTRAS=all` (race_check's default) and is unchanged; replay_check with `PLAY_ENV=B3NATIVE_EXTRAS=`.
+
+### 7.47 Stick dead zone (deadzone, 2026-11-25; 1.5.0)
+
+A player's report: the sticks felt dead around the centre. The port has always ignored 24 % of each stick axis around
+the centre (src/native/input_keys.h GamepadTuning::stick_dead_zone 0.24, applied per axis by
+src/native/input_bindings.cpp's half axes), with the travel past it rescaled to the full range: (|v| - z) / (1 - z).
+The row moves z; nothing else changes.
+
+| Row | Values (ini key) | Default | Row id |
+|---|---|---|---|
+| STICK DEAD ZONE (CONTROLS > DRIVING, after ANALOG TRIGGERS) | 0-50 % in steps of 2 (`stick_dead_zone`; an odd value in the file reads as the even one below it, as the row shows it) | 24 % | 273 |
+
+- **Driving only**: the steering and the pedals while driving (the stick inputs bound to steer, to accelerate or brake,
+  and the right stick's vertical axis: the game's analog throttle and brake). The menus, and the inputs that are not
+  driving (the left stick's vertical, the right stick's horizontal: cameras), keep the fixed 24 %, so a small zone never
+  lets a slightly off-centre stick scroll a menu (this page included) or turn a camera by itself
+  (src/native/input_bindings.cpp: kFixedStickZone outside the Drive context).
+- **Both players**, like ANALOG TRIGGERS: the driving rows are the settings file's, not per player (controls.ini holds
+  the bindings and the gyro).
+- **Input-changing, labelled so**: a smaller zone steers at smaller stick angles; past the zone the stick still reaches
+  full lock (the rescale), so the analog range the game sees is the same beyond the zone itself; what the game then
+  does with the values it is sent is its own, unchanged.
+- **Replays stay exact**: the zone acts in the window's pad layer (src/b3replay/nativepad.h tuning, set live from the
+  page), before the report the game reads and the run records; a replay plays the recorded reports.
+- At 24 % the reports are byte for byte the ones before, so the golden runs and every check are unchanged.
+- The launcher: the same row on its Settings page (CONTROLS); the Controllers page's TEST tab shows "What the game gets"
+  (in menus, through ANALOG TRIGGERS) and below it the steering as a race gets it ("Steering while driving +0.00 (dead
+  zone 24%)").
+- The port's own shortcut chords read on a controller (the race time, the replay viewer's bindings) keep the fixed 24 %:
+  they never reach the game.
+
+Tests: test_settings `stick_dead_zone_row` (the ini key's range, default and rounding, the row's 26 levels and value
+text, its setter, the six languages through the page's own check); test_input_keys `gamepad_stick_dead_zone` (24 %),
+`gamepad_dead_zone_setting` (0 %, 50 %: the zone and the rescale to full lock) and `gamepad_stick_table`;
+test_input_bindings `dead_zone_driving_only` (a stick 0.1 off centre at 0 %: steering while driving; at rest in the
+menus and on the non-driving axes).

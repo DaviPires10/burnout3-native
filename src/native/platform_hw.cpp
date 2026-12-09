@@ -79,14 +79,15 @@ void install_hw_model(b3host::NativeBackend& nb) {
     g_hw.on_vblank = [] { vblank(); };
     g_hw.on_dmac_interrupt = [](unsigned c) { return dmac_interrupt(c); };
     // vu0 (boot2-agreed): DMAC callbacks delivered kDmacCompletionDelay virtual EE cycles after the kick (hw_model.h)
-    g_hw.clock = [] { return virtual_cycles() + (guest_pending_cycles() ? guest_pending_cycles()() : 0u); };
+    g_hw.clock = [] { return virtual_cycles() + (guest_pending_cycles() ? guest_pending_cycles()() / work_scale() : 0u); };
     g_hw.has_dmac_handler = [](unsigned c) { return dmac_handler_exists(c); };
     g_hw.on_path3_latch = [] { gate_latched(); };   // H3: the gate's wake-up (platform_iop.cpp)
     nb.on_interrupts_enabled = [] { g_hw.poll_interrupts(); time_check(); };
     arm_virtual_time(nb);
     // COP0 Count (audio1's b3hw_cop0_count): the virtual EE clock, the cost counter in EE cycles (a VBlank every
     // 4,915,200), never host time (docs/audio.md 5)
-    nb.virtual_cycles = [&nb] { return nb.cost(); };
+    // (extreme5: the work at its rate, work_cycles: the cost counter itself while the scale is 1)
+    nb.virtual_cycles = [&nb] { return work_cycles(nb.cost()); };
     // vu0 (SPR DMA): the scratchpad buffer for fromSPR / toSPR (RAM writes: write_ram, below)
     g_hw.scratchpad = [&nb] { return nb.scratchpad().data(); };
     g_hw.read_ram = [](std::uint32_t a, void* out, unsigned len) {

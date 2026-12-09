@@ -26,6 +26,23 @@ inline double behind_limit(double max_fps, bool behind) {
     return max_fps > 0 && max_fps < kBehindFps ? max_fps : kBehindFps;
 }
 
+// evencap (issue #15, 1.4.1): a frame limit the renderer picks for itself (FRAME RATE LIMIT Auto on a CPU of few threads,
+// the hold above) at a rate that divides the display's refresh, so every frame stays on screen for the same number of
+// refreshes: 60 on a 144 Hz screen shows frames for 2, 3, 2, 3 ... refreshes (uneven, and a VSYNC frame counter swings
+// between 72 and 144). The divisor nearest `cap` by ratio: 144 -> 72, 120 -> 60, 165 -> 55, 240 -> 60, 75 -> 75,
+// 90 -> 45, 100 -> 50; a refresh within 1 Hz of the cap or below it, or none known (0), keeps `cap` (VSYNC paces there).
+// A limit the player chose is kept as chosen (the caller does not call this for it).
+inline double even_cap(double cap, double refresh_hz) {
+    if (!(cap > 0) || !(refresh_hz > 0) || refresh_hz < cap + 1.0) return cap;
+    double best = refresh_hz, best_d = 1e30;
+    for (int k = 1; k <= 16; ++k) {
+        const double r = refresh_hz / double(k);
+        const double d = r > cap ? r / cap : cap / r;   // the ratio's distance from 1
+        if (d < best_d) { best_d = d; best = r; }
+    }
+    return best;
+}
+
 }  // namespace b3replay
 
 #endif

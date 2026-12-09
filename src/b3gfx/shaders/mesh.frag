@@ -27,7 +27,8 @@ layout(set = 2, binding = 1) uniform sampler2D sun_shadow_map;   // shaders/sun_
 layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 tint;       // RGBA multiplier (simple model); track model: a >= 0 = blend by this constant (GS ALPHA FIX)
     vec4 light_dir;  // xyz: direction to the light (normalized); w: 1 = an env-map face (b3gfx::EnvPass: opaque alpha 1)
-    vec4 params;     // x: alpha reference (discard below), y: lighting amount, z: 1 = keep alpha / 0 = opaque,
+    vec4 params;     // x: alpha reference (discard below; below 0, the track model: nightcover's coverage), y: lighting amount,
+                     // z: 1 = keep alpha / 0 = opaque,
                      // w: 1 = track model
     vec4 gs;         // track model: x: GS TEST_1, y: 1 = textured, z: 1 = blended draw (keeps its alpha), w: the sharp alpha threshold (0: off)
                      // coverage alpha (magnified HUD fonts, hud2)
@@ -43,6 +44,9 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     // brighter, faces turned away darker, at any distance (the relief fades out, this does not); y (nightfix) the baked
     // daylight's contrast flattened (0: off): the vertex light's luminance l -> 0.5 (l / 0.5)^(1 - y), hue kept
     vec4 surf_night;
+    // nightlights6: the texture's opacity at night (the lights file's night_alpha): x its alpha x this (0: as by day),
+    // y 1: opaque
+    vec4 night_alpha;
 #ifdef SUN_SHADOW
     // SUN SHADOWS: world -> the map's clip space; sun_p: x the map's side, y the height the light drops over the box's
     // depth (m), z the kernel (1: 5 x 5), w the darkening at full shadow (the open road's colour x 1 - w); sun_q: x the
@@ -217,6 +221,8 @@ void main() {
         vec3 c = textured ? min(t.rgb * vc, vec3(1.0)) : min(vc * (128.0 / 255.0), vec3(1.0));
         if (surf_night.w > 0.0) c = mix(c, vec3(luma(c)) * vec3(0.96, 0.98, 1.02), surf_night.w);   // weather: the overcast sky
         float a = textured ? floor(t.a * 128.0 * v_color.a) : floor(v_color.a * 128.0);  // GS alpha byte
+        if (night_alpha.y > 0.5) a = 128.0;   // (nightlights6: the owner's opacity at night)
+        else if (night_alpha.x > 0.0) a = min(128.0, floor(a * night_alpha.x));
         // TEST_1: ATE bit 0, ATST bits 1-3, AREF bits 4-11, AFAIL bits 12-13 (0 = keep: the pixel is dropped).
         uint test = uint(gs.x);
         if ((test & 1u) != 0u && ((test >> 12) & 3u) == 0u) {
@@ -226,6 +232,9 @@ void main() {
                         (atst == 5u && a >= aref) || (atst == 6u && a > aref) || (atst == 7u && a != aref);
             if (!pass) discard;
         }
+        // nightcover: the depth of a blended draw before the night passes, where at least 3/4 covered (params.x < 0: the
+        // coverage asked for, -params.x; no other draw sets it below 0)
+        if (params.x < 0.0 && a < -params.x * 128.0) discard;
         // Alpha = As / 128: the blend factor of ALPHA (Cs-Cd)*As+Cd and the frame-buffer alpha the full-screen
         // specular pass reads; FIX blends use the constant instead.
         float oa = tint.a >= 0.0 ? tint.a : a / 128.0;
@@ -282,6 +291,8 @@ void main() {
         return;
     }
     vec4 c = v_color * tint * texture(tex, v_uv);
+    if (night_alpha.y > 0.5) c.a = 1.0;   // (nightlights6)
+    else if (night_alpha.x > 0.0) c.a = min(1.0, c.a * night_alpha.x);
     if (c.a < params.x) discard;
     float ndl = abs(dot(normalize(v_normal), light_dir.xyz));
     c.rgb *= mix(1.0, 0.45 + 0.55 * ndl, params.y);

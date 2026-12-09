@@ -1,4 +1,5 @@
 // trackrays.cpp -- ray tests against the route's walls (trackrays.h)
+#include "b3port/spawn.h"   // spawnsafe
 #include "trackrays.h"
 
 #include <algorithm>
@@ -117,7 +118,7 @@ bool TrackRays::segment(const float a[3], const float b[3], float* t) const {
 void TrackRaysJob::start(std::function<std::vector<TrackRays::Tri>()> collect) {
     reset();
     started_ = true;
-    job_ = std::async(std::launch::async, [collect = std::move(collect)] {
+    job_ = b3port::async_or_deferred([collect = std::move(collect)] {   // (spawnsafe: refused, built at the first get)
         const auto t0 = std::chrono::steady_clock::now();
         auto r = std::make_shared<TrackRays>();
         try {
@@ -148,7 +149,7 @@ const TrackRays* TrackRaysJob::get() {
 }
 
 void TrackRaysJob::reset() {
-    if (job_.valid()) job_.wait();   // (the worker reads the scene that is about to go)
+    b3port::settle(job_);   // (the worker reads the scene that is about to go)
     job_ = {};
     rays_.reset();
     started_ = false;

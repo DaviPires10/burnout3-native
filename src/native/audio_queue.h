@@ -18,6 +18,11 @@
 // time: each time the sound fades out and back in (where the old guard padded hard-edged silences). A wider reach when
 // the queue is low was weighed and left out: up to 3 % would be half a semitone of pitch drift, heard in the music,
 // to hide a game that is already running slow.
+// perf15 (issue #15 / #17: the sound hitching on a PC that runs just under real time): the cushion adapts. The game late
+// twice within kAdaptWindow (two starves that were not a quiet span) raises the target to kAdaptTarget (120 ms; at the
+// refill after the second starve, which waits for the cushion anyway), so the same hitches after it are absorbed instead
+// of heard; kAdaptCalm (a minute) without the game late lowers it back to the base target (set_target), which the rate
+// control then drains within its 0.5 %. Only the latency changes (by at most kAdaptTarget - target on such a PC).
 // The content of the game's mix, and every log the game writes, are not changed: this is the host's output only.
 #ifndef B3_NATIVE_AUDIO_QUEUE_H
 #define B3_NATIVE_AUDIO_QUEUE_H
@@ -41,10 +46,25 @@ public:
     static constexpr double kSmooth = 0.05;                // the level's smoothing per push (~20 pushes)
     static constexpr double kIntegrateWithin = 0.02;       // s: the integral moves only within 20 ms of the target
     static constexpr std::size_t kLateFrames = 1200;       // 25 ms of output without a push: the game is late (a VBlank is 16.7 ms)
+    static constexpr std::size_t kAdaptTarget = 5760;      // perf15: the raised target (120 ms)
+    static constexpr std::uint64_t kAdaptWindow = 48000ull * 10;   // two late starves within 10 s of output raise it
+    static constexpr std::uint64_t kAdaptCalm = 48000ull * 60;     // a minute of output without one lowers it again
 
-    explicit OutputQueue(std::size_t target = 2880, std::size_t band = 7200) : target_(target), band_(band) { buf_.resize(2 * kCapacity); }
+    explicit OutputQueue(std::size_t target = 2880, std::size_t band = 7200) : target_(target), band_(band), base_(target) { buf_.resize(2 * kCapacity); }
 
-    void set_target(std::size_t target) { std::lock_guard<std::mutex> l(mu_); target_ = std::max<std::size_t>(target, kFade * 2); }
+    void set_target(std::size_t target) {
+        std::lock_guard<std::mutex> l(mu_);
+        base_ = std::max<std::size_t>(target, kFade * 2);
+        target_ = raised_ ? std::max(base_, kAdaptTarget) : base_;
+    }
+    // perf15: the adaptive cushion on (the default) or off (the fixed target, as before; the checks' comparison)
+    void set_adaptive(bool on) {
+        std::lock_guard<std::mutex> l(mu_);
+        adaptive_ = on;
+        if (!on && raised_) { raised_ = false; target_ = base_; }
+    }
+    bool raised() const { std::lock_guard<std::mutex> l(mu_); return raised_; }
+    std::uint64_t raises() const { std::lock_guard<std::mutex> l(mu_); return raises_; }   // times it was raised
     std::size_t target() const { std::lock_guard<std::mutex> l(mu_); return target_; }
     // The target for a device pulling `block` frames at a time: at least `target`, and the block plus a fade and two
     // VBlanks (a pull always finds a block while the game is on time, one late VBlank included)
@@ -74,6 +94,11 @@ public:
     // Audio thread: exactly `n` frames into `out` (the device asks; silence where the queue has nothing to give).
     void pull(std::int16_t* out, std::size_t n) {
         std::lock_guard<std::mutex> l(mu_);
+        out_frames_ += n;
+        if (raised_ && out_frames_ - last_late_ > kAdaptCalm) {   // perf15: calm again: back to the base target
+            raised_ = false;
+            target_ = base_;
+        }
         if (!playing_) {
             if (size_ < target_) {   // filling (at the start, after starving): silence until the cushion is there
                 std::fill(out, out + 2 * n, std::int16_t(0));
@@ -113,6 +138,14 @@ public:
         (starve_quiet_ ? quiet_padded_ : padded_) += n - m;
         ++(starve_quiet_ ? quiet_underruns_ : underruns_);
         playing_ = false;
+        if (!starve_quiet_ && adaptive_) {   // perf15: late twice within kAdaptWindow: the cushion this refill fills is raised
+            if (last_late_ && out_frames_ - last_late_ <= kAdaptWindow && !raised_) {
+                raised_ = true;
+                ++raises_;
+                target_ = std::max(base_, kAdaptTarget);
+            }
+            last_late_ = out_frames_;
+        }
     }
     // loadaudio (game thread): the game's sound is silent on purpose from here (a fast load's or a hidden save screen's
     // muted span, its wait for the renderer's race scene included: tools/native/fast_load.h AudioGate) until
@@ -141,6 +174,9 @@ public:
         ratio_ = 1.0;
         ema_ = -1.0;
         integ_ = 0.0;
+        out_frames_ = last_late_ = 0;   // perf15
+        raised_ = false;
+        target_ = base_;
     }
 
 private:
@@ -208,6 +244,10 @@ private:
     std::uint64_t quiet_padded_ = 0, quiet_underruns_ = 0;   // loadaudio
     bool quiet_ = false, starve_quiet_ = false;
     std::size_t since_push_ = 0;   // audioq2: frames pulled since the last push
+    // perf15: the adaptive cushion
+    std::size_t base_;                 // the target set_target asked for
+    bool adaptive_ = true, raised_ = false;
+    std::uint64_t out_frames_ = 0, last_late_ = 0, raises_ = 0;   // frames pulled in all; at the last late starve
 };
 
 }  // namespace b3native

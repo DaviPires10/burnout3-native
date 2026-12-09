@@ -55,6 +55,11 @@ namespace b3audio {
 
 namespace {
 #include "spu2_tables.inc"
+namespace {
+// spu2opt: kReverbFir's non-zero taps (the even ones, and the centre: a half-band filter)
+constexpr int kFirTap[] = {0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 19, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38};
+constexpr int kFirTaps = int(sizeof kFirTap / sizeof kFirTap[0]);
+}  // namespace
 
 constexpr int32_t clamp16(int32_t v) { return v < -32768 ? -32768 : (v > 32767 ? 32767 : v); }
 constexpr uint32_t kMask = Spu2MixerImpl::kRamBytes - 1;
@@ -142,6 +147,7 @@ void Spu2MixerImpl::decode_block(const uint8_t* block, int32_t& h1, int32_t& h2,
 
 const int16_t* Spu2MixerImpl::gauss_table() { return kGauss; }
 const int16_t* Spu2MixerImpl::reverb_fir() { return kReverbFir; }
+const int* Spu2MixerImpl::reverb_fir_taps(int* n) { *n = kFirTaps; return kFirTap; }
 
 int16_t Spu2MixerImpl::soft_limit(int64_t v) {
     const int64_t a = v < 0 ? -v : v;
@@ -160,10 +166,13 @@ void Spu2MixerImpl::Limiter::step(int64_t l, int64_t r, int16_t& out_l, int16_t&
     ring[pos][0] = l;
     ring[pos][1] = r;
     const int64_t peak = std::max(l < 0 ? -l : l, r < 0 ? -r : r);
+    below -= need[pos] < 1.0;
     need[pos] = peak > kSoftKnee ? double(kSoftKnee) / double(peak) : 1.0;
-    pos = (pos + 1) % (kLookahead + 1);
+    below += need[pos] < 1.0;
+    pos = pos == kLookahead ? 0 : pos + 1;
     double gmin = 1.0;
-    for (const double n : need) gmin = std::min(gmin, n);   // the lowest gain the coming millisecond needs
+    if (below > 0)   // (spu2opt: with every entry 1 the lowest is 1: the scan only when one is under it)
+        for (const double n : need) gmin = std::min(gmin, n);   // the lowest gain the coming millisecond needs
     if (gmin < g) g += (gmin - g) * kAttack;
     else if (g < 1.0) g = 1.0 - g < 1e-6 ? 1.0 : std::min(1.0, g + (1.0 - g) * kRelease);   // release (to exactly 1)
     if (g >= 1.0) {   // (the identity: the hardware's value whenever it was in range)
@@ -394,10 +403,19 @@ void Spu2MixerImpl::reverb_step(Core& k, int32_t in_l, int32_t in_r, int32_t& ou
     if (eea < esa) return;
     const int64_t size = static_cast<int64_t>(eea) - esa + 1;
     const bool en = k.fx_enable;
+    // spu2opt: the work area's position, exactly ((cur - esa + off) mod size) as before, in 32 bits and without a
+    // division for the usual offsets (within one wrap either way: a compare and an add or subtract)
+    const int32_t size32 = static_cast<int32_t>(size), base = static_cast<int32_t>(static_cast<int64_t>(k.rev_cur) - esa);
     const auto addr = [&](int64_t off) -> uint32_t {
-        int64_t r = (static_cast<int64_t>(k.rev_cur) - esa + off) % size;
-        if (r < 0) r += size;
-        return static_cast<uint32_t>(esa + r);
+        int32_t r = base + static_cast<int32_t>(off);
+        if (r >= size32) {
+            r -= size32;
+            if (r >= size32) r %= size32;
+        } else if (r < 0) {
+            r += size32;
+            if (r < 0) { r %= size32; if (r < 0) r += size32; }
+        }
+        return esa + static_cast<uint32_t>(r);
     };
     const auto rd = [&](int64_t off) -> int32_t {
         const uint32_t a = addr(off);
@@ -494,9 +512,10 @@ void Spu2MixerImpl::render_one() {
         if ((t_ & 1) == 0) {
             int32_t ol = 0, orr = 0;
             if (active) {
+                // spu2opt: kReverbFir is half-band: its 21 non-zero taps (the even ones and the centre), the same sums
                 int32_t il = 0, ir = 0;
-                for (int j = 0; j < 39; ++j) {
-                    if (kReverbFir[j] == 0) continue;
+                for (int n = 0; n < kFirTaps; ++n) {
+                    const int j = kFirTap[n];
                     il += kReverbFir[j] * k.fin_l[(t_ - j) & 63];
                     ir += kReverbFir[j] * k.fin_r[(t_ - j) & 63];
                 }
@@ -511,11 +530,17 @@ void Spu2MixerImpl::render_one() {
             k.fout_r[hi] = 0;
         }
         if (active) {
+            // spu2opt: fout holds 0 on every odd sample (above), so on an odd t only the centre tap (j 19) meets a value
+            // and on an even t only the even taps: the same sums without the products that are 0
             int32_t yl = 0, yr = 0;
-            for (int j = 0; j < 39; ++j) {
-                if (kReverbFir[j] == 0) continue;
-                yl += kReverbFir[j] * k.fout_l[(t_ - j) & 63];
-                yr += kReverbFir[j] * k.fout_r[(t_ - j) & 63];
+            if (t_ & 1) {
+                yl = kReverbFir[19] * k.fout_l[(t_ - 19) & 63];
+                yr = kReverbFir[19] * k.fout_r[(t_ - 19) & 63];
+            } else {
+                for (int j = 0; j < 39; j += 2) {
+                    yl += kReverbFir[j] * k.fout_l[(t_ - j) & 63];
+                    yr += kReverbFir[j] * k.fout_r[(t_ - j) & 63];
+                }
             }
             rev_l = clamp16(yl >> 14);
             rev_r = clamp16(yr >> 14);
