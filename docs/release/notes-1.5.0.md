@@ -183,8 +183,9 @@ frame limit on high-refresh screens.
 
 ## Known limits
 
-- **Night and rain are experimental:** still being finished, so expect bugs: it isn't perfect yet. For example, distant
-  lamps and headlights can light up late, only once they are close (seen on a Mac). Feedback, suggestions and help with
+- **Night and rain are experimental:** still being finished, so expect bugs: it isn't perfect yet. Being fixed for the
+  next update: in the distance, the light from street lamps and headlights appears late (it fills in as you get
+  closer), and there is a slight haze in the distance at night. Feedback, suggestions and help with
   night mode are very welcome.
 - **The Signature Takedown's flash** is still being looked into. (Issue #17.)
 - **Races with 6 or 7 rivals:** the 6th and 7th rival drive the same cars as two of the others, in another paint, and
