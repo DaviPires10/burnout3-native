@@ -208,4 +208,38 @@ TEST(known_pack_names_and_groups) {
 
 }  // namespace
 
+TEST(cars_in_folders_named_after_them) {   // importloose: "MISC/Black Elite Racer/CAR4.BGV" (no class folder) -- Set up's guess
+    Fixture f;
+    const std::vector<InFile> files = {
+        {"MISC/Black Elite Racer/CAR4.BGV", game_car(44)},
+        {"MISC/Black Elite Racer/CAR4.HWD", bank(44)},
+        {"MISC/Red Racer/CAR1.BGV", game_car(45)},
+        {"MISC/Two/CAR1.BGV", game_car(46)},
+        {"MISC/Two/CAR2.BGV", game_car(47)},
+        {"MISC/readme.txt", {1}},
+    };
+    const Plan p = plan(files, "MISC", f.reader(), nullptr, f.custom, f.beta, {}, {});
+    int custom = 0;
+    std::set<std::string> folders;
+    for (const Item& i : p.items) {
+        if (i.dest != Dest::kCustom) continue;
+        ++custom;
+        folders.insert(i.folder);
+        CHECK(i.slot == "COMP/CAR1" || i.slot == "COMP/CAR7");   // (a car of the disc's)
+        if (i.folder == "Black Elite Racer") CHECK(i.name == "Black Elite Racer" && i.hwd != SIZE_MAX);
+    }
+    CHECK(custom == 4 && folders.count("Black Elite Racer") && folders.count("Red Racer") && folders.count("Two - CAR1") &&
+          folders.count("Two - CAR2"));
+    const Done d = write(p, f.custom, f.beta);
+    CHECK(d.imported.size() == 4);
+    const b3native::ExtraScan s = b3native::extra_scan(f.custom);
+    CHECK(s.cars.size() == 4);
+    bool named = false;
+    for (const b3native::ExtraCar& c : s.cars) named = named || c.name == "BLACK ELITE RACER";
+    CHECK(named);
+    // no disc to guess from: left out with the reason, nothing imported
+    const Plan none = plan(files, "MISC", nullptr, nullptr, f.custom, f.beta, {}, {});
+    CHECK(none.left_out.size() == 4);
+}
+
 TEST_MAIN("carpacks: Import car pack (src/b3launcher/carpack.h)")

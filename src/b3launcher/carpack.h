@@ -165,6 +165,7 @@ struct Item {
     std::string why;           // kSkip: why ("already in the game", ...)
     std::size_t file = SIZE_MAX, hwd = SIZE_MAX, lwd = SIZE_MAX;   // indices into Plan::files
     std::string beta_key;      // kBeta: the BETA car it is
+    std::string folder;        // importloose: a car file not named after a race car: its folder under the pack (else <CLS>-<CAR>)
     std::uint64_t hash = 0;
     bool chosen = true;        // the player's choice (the launcher's group toggles)
 };
@@ -244,21 +245,57 @@ inline Plan plan(std::vector<InFile> files, const std::string& pack_name, const 
     }
     if (known) out.by = known->by;   // (the label stays the player's own zip / folder name)
     std::set<std::uint64_t> seen;   // (the same file twice in a pack: once)
+    // importloose (a player's report after 1.5.0: a pack of cars in folders named after them, "MISC/Black Elite Racer/
+    // CAR4.BGV", gave "Import 0 cars"): a car file not named after a race car takes the car Game Data's Set up would
+    // guess (b3native::extra_guess_donor: engine sound, then body) and its folder's name
+    std::vector<b3native::ExtraDonorCandidate> cands;
+    bool cands_read = false;
+    std::set<std::string> loose_folders;
+    auto upper = [](const std::string& r) {
+        std::string u;
+        for (char c : r) u += c == '\\' ? '/' : char(std::toupper(static_cast<unsigned char>(c)));
+        return u;
+    };
     for (std::size_t i = 0; i < out.files.size(); ++i) {
         const InFile& f = out.files[i];
-        std::string cls, car, ext;
+        std::string cls, car, ext, loose_dir;
         if (!car_path(f.rel, &cls, &car, &ext)) {
-            std::string u;
-            for (char c : f.rel) u += char(std::toupper(static_cast<unsigned char>(c)));
+            const std::string u = upper(f.rel);
             if (u.size() >= 9 && u.compare(u.size() - 9, 9, "VLIST.BIN") == 0)
                 out.left_out.emplace_back(f.rel, "the pack's vehicle list: not used (the game's own is kept)");
             else if (u.size() >= 7 && u.compare(u.size() - 7, 7, "VDB.XML") == 0)
                 out.left_out.emplace_back(f.rel, "the pack's handling and camera values: not applied (the game's own are kept)");
-            continue;
+            else if (u.size() >= 4 && u.compare(u.size() - 4, 4, ".BGV") == 0) {
+                if (!cands_read) cands_read = true, cands = disc ? b3native::extra_donor_candidates(disc) : cands;
+                const b3native::ExtraDonorGuess g = cands.empty() ? b3native::ExtraDonorGuess{} : b3native::extra_guess_donor(f.bytes, cands);
+                if (g.cls.empty() || !b3native::extra_car_file_problem(f.bytes).empty()) {
+                    out.left_out.emplace_back(f.rel, b3native::extra_car_file_problem(f.bytes).empty()
+                                                         ? std::string("no race car it fits was found (Game Data's Set up can choose one)")
+                                                         : b3native::extra_car_file_problem(f.bytes));
+                    continue;
+                }
+                cls = g.cls, car = g.car, ext = "BGV";
+                const std::string r = f.rel;
+                const std::size_t sl = r.find_last_of("/\\");
+                const std::string dir = sl == std::string::npos ? std::string() : r.substr(0, sl);
+                const std::size_t sl2 = dir.find_last_of("/\\");
+                loose_dir = dir.substr(sl2 == std::string::npos ? 0 : sl2 + 1);
+                const std::string stem = r.substr(sl == std::string::npos ? 0 : sl + 1, r.size() - 4 - (sl == std::string::npos ? 0 : sl + 1));
+                if (loose_dir.empty()) loose_dir = stem;
+                for (std::size_t j = 0; j < out.files.size(); ++j)   // (two such files in one folder: each by its file's name too)
+                    if (j != i) {
+                        const std::string o = upper(out.files[j].rel);
+                        if (o.size() > 4 && o.compare(o.size() - 4, 4, ".BGV") == 0 && o.compare(0, dir.size(), upper(dir)) == 0 &&
+                            o.find('/', dir.size() + 1) == std::string::npos) { loose_dir += " - " + stem; break; }
+                    }
+                loose_dir = pack_folder_name(loose_dir);
+                for (int n = 2; loose_folders.count(upper(loose_dir)); ++n) loose_dir = pack_folder_name(loose_dir + " " + std::to_string(n));
+                loose_folders.insert(upper(loose_dir));
+            } else continue;
         }
         if (ext == "HWD" || ext == "LWD" || cls == "TSPC") continue;   // (banks: with their car below; the trams: never)
         Item it;
-        it.rel = f.rel, it.slot = cls + "/" + car, it.file = i;
+        it.rel = f.rel, it.slot = cls + "/" + car, it.file = i, it.folder = loose_dir;
         it.hash = b3native::extra_hash(f.bytes);
         std::vector<std::uint8_t> retail;
         const std::string disc_path = "PVEH/" + cls + "/" + car + "." + ext;
@@ -329,9 +366,21 @@ inline Plan plan(std::vector<InFile> files, const std::string& pack_name, const 
                     it.name = c.name, it.group = c.group;
                     if (c.group == Group::kRecolour) it.name += " (" + out.pack + ")";   // the game's car, new paint: "<car> (<pack>)"
                 }
+        if (it.name.empty() && !loose_dir.empty()) it.name = loose_dir;   // importloose: its folder's name
         if (it.name.empty()) {
             const std::string n = slot_name ? slot_name(it.slot) : std::string();
             it.name = (n.empty() ? it.slot : n) + " (" + out.pack + ")";
+        }
+        if (!loose_dir.empty()) {   // importloose: its banks beside it (the same name, .HWD / .LWD)
+            const std::string base = upper(f.rel).substr(0, f.rel.size() - 4);
+            for (std::size_t j = 0; j < out.files.size(); ++j) {
+                const std::string o = upper(out.files[j].rel);
+                if (o == base + ".HWD") it.hwd = j;
+                else if (o == base + ".LWD") it.lwd = j;
+            }
+            it.chosen = group_default(it.group);
+            out.items.push_back(it);
+            continue;
         }
         for (std::size_t j = 0; j < out.files.size(); ++j) {
             std::string c2, k2, e2;
@@ -397,7 +446,7 @@ inline Done write(const Plan& p, const fs::path& custom, const fs::path& beta, c
             continue;
         }
         const std::string cls = it.slot.substr(0, it.slot.find('/')), car = it.slot.substr(it.slot.find('/') + 1);
-        const fs::path dst = custom / b3io::u8path(p.pack) / (cls + "-" + car);
+        const fs::path dst = custom / b3io::u8path(p.pack) / (it.folder.empty() ? cls + "-" + car : it.folder);
         if (fs::exists(dst, ec)) { d.skipped.emplace_back(it.rel, "already imported"); continue; }
         std::string ini = "# A car of " + p.pack +
                           " (Burnout 3 PC port: Import car pack). The game reads it from this folder.\n";

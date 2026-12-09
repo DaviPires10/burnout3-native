@@ -4312,6 +4312,8 @@ const Credit kCreditList[] = {
     {"KaylinMajeure", "The Traffic Checking mod restoring Burnout Revenge's code, the reference for TRAFFIC CHECK (2 PLAYERS) "
      "Revenge.", nullptr},
     {"Remco (SuperType1)", "The Revenge-style orbit camera mod behind the orbit camera's feel.", nullptr},
+    {"Zezacle", "Mods made for this port (Difficulty Tweaks, Paradise Boost, Relentless Road Rage and Shutup Stryker, on "
+     "the Get Mods page), and a video showing the project off.", "https://github.com/Zezacle"},
     {"librw (aap)", "A reference for RenderWare's PS2 rasters and geometry packets.", "https://github.com/aap/librw"},
     {"Burn3 (UwUCammie)", "Another PC project for the game.", "https://github.com/UwUCammie/Burn3"},
     {"PS2Recomp (ran-j)", "Another PC project for the game.", "https://github.com/ran-j/PS2Recomp"},

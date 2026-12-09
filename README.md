@@ -66,7 +66,7 @@ layer and a renderer of our own. Nothing pretends to be a PS2 and no PS2 code ru
 | **Loading** | The PS2's load times | Fast loading (on by default) |
 | **Online** | Gone with EA's servers | Coming in a future release |
 
-> **Version 1.5.0.** Found a problem? Please [report it](#reporting-a-bug).
+> **Version 1.5.1.** Found a problem? Please [report it](#reporting-a-bug).
 
 ## Screenshots
 
@@ -653,6 +653,8 @@ Thank you to everyone whose work this port stands on.
   TRAFFIC CHECK (2 PLAYERS) Revenge.
 - Remco (SuperType1), for the Revenge-style orbit camera mod behind the orbit camera's feel (stopping at walls, its
   easing).
+- [Zezacle](https://github.com/Zezacle), for the mods made for this port (Difficulty Tweaks, Paradise Boost, Relentless
+  Road Rage and Shutup Stryker, on the launcher's Get Mods page) and a video showing the project off.
 - [librw](https://github.com/aap/librw) (aap) as a reference for RenderWare's PS2 rasters and geometry packets.
 - [Burn3](https://github.com/UwUCammie/Burn3) (UwUCammie), [PS2Recomp](https://github.com/ran-j/PS2Recomp) (ran-j) and
   [burnout3-pc](https://github.com/danielgomesvieira2000/burnout3-pc): other PC projects for the game.

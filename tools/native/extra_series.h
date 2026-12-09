@@ -636,8 +636,34 @@ inline ExtraImport extra_import(const std::filesystem::path& from, const std::fi
         const std::string rel = cls + "/" + b3io::u8string(f.filename());
         std::string dc, dcar;
         if (!extra_named_entry(rel, &dc, &dcar)) {
-            out.refused.emplace_back(b3io::u8string(fs::relative(f, from, ec)),
-                                     "not named after a race car in a folder named after its class (COMP/CAR7.BGV)");
+            // importloose (1.5.x; a player's report: a pack's "Black Elite Racer/CAR4.BGV" refused here though Game Data's
+            // Set up takes it): a car file not named after a race car goes into a folder of its own in the custom cars
+            // folder -- its folder's name (the pack's own name when it lies loose in `from`; its file's name added when
+            // that folder holds more such files) -- with its .HWD / .LWD, where Set up then chooses the car it replaces
+            const std::string what = b3io::u8string(fs::relative(f, from, ec));
+            if (!check(f, what)) continue;
+            int alone = 0;   // (the other such car files beside it)
+            for (const fs::path& g : files) {
+                std::string gc, gk;
+                if (g.parent_path() == f.parent_path() &&
+                    !extra_named_entry(traffic_upper_path(b3io::u8string(g.parent_path().filename())) + "/" + b3io::u8string(g.filename()), &gc, &gk))
+                    ++alone;
+            }
+            std::string own = b3io::u8string((f.parent_path() == from ? from : f.parent_path()).filename());
+            if (own.empty() || own == "." || own == "..") own = b3io::u8string(f.stem());
+            if (alone > 1) own += " - " + b3io::u8string(f.stem());
+            if (extra_donor_class(traffic_upper_path(own))) own += " (car)";   // (never a class folder's name)
+            const fs::path dst = custom / b3io::u8path(own);
+            if (fs::exists(dst, ec)) { out.refused.emplace_back(what, kThere); continue; }
+            bool ok = copy(f, dst / f.filename());
+            for (const char* ext : {".HWD", ".LWD"})
+                if (const fs::path bank = extra_sibling(f, ext); !bank.empty() && !fs::is_symlink(bank, ec))
+                    ok = copy(bank, dst / bank.filename()) && ok;
+            if (ok) out.done.push_back(own + "/" + b3io::u8string(f.filename()) + " (Set up)");
+            else {
+                fs::remove_all(dst, ec);
+                out.refused.emplace_back(what, "could not be copied");
+            }
             continue;
         }
         if (!check(f, rel)) continue;

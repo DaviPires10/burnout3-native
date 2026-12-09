@@ -326,21 +326,23 @@ TEST(import_and_remove) {   // the launcher's Import from folder / Remove
     put(mod / "gt" / "notes.txt", {1});                                                 // not the car's: not copied
     std::ofstream(mod / "gt" / "car.ini") << "name = GT\ndonor = SPRT/CAR3\n";
     const ExtraImport r = extra_import(mod, custom);
-    CHECK(r.done.size() == 2 && r.refused.size() == 2);
+    CHECK(r.done.size() == 3 && r.refused.size() == 1);   // importloose: readme/CAR9.BGV in a folder of its own, for Set up
+    CHECK(fs::is_regular_file(custom / "readme" / "CAR9.BGV"));
     CHECK(fs::is_regular_file(custom / "COMP" / "CAR2.BGV") && fs::is_regular_file(custom / "COMP" / "CAR2.HWD"));
     CHECK(fs::is_regular_file(custom / "gt" / "car.ini") && fs::is_regular_file(custom / "gt" / "gt.bgv") && !fs::exists(custom / "gt" / "notes.txt"));
     {   // again: both are there already (refused, nothing replaced)
         const ExtraImport again = extra_import(mod, custom);
         int there = 0;
         for (const auto& [w, why] : again.refused) there += why.find("already in the custom cars folder") != std::string::npos;
-        CHECK(again.done.empty() && there == 2);
+        CHECK(again.done.empty() && there == 3);
     }
     CHECK(!fs::exists(custom / "MSCL"));
     bool proto = false;
     for (const auto& [w, why] : r.refused) proto = proto || (w == "MSCL/CAR5.BGV" && why.find("Beta / Prototype cars") != std::string::npos);
     CHECK(proto);
     const ExtraScan s = extra_scan(custom);
-    CHECK(s.cars.size() == 2 && s.refused.empty());
+    CHECK(s.cars.size() == 2 && s.loose.size() == 1 && s.loose[0].own_folder);   // (the loose one waits for Set up)
+    CHECK(fs::remove_all(custom / "readme", ec) > 0);
     CHECK(s.cars.size() == 2 && extra_remove(custom, s.cars[0]) && extra_remove(custom, s.cars[1]));
     CHECK(extra_scan(custom).cars.empty() && !fs::exists(custom / "COMP" / "CAR2.HWD") && !fs::exists(custom / "gt"));
     CHECK(!extra_import(d / "none", custom).refused.empty());
